@@ -34,12 +34,41 @@ function checkoutPath(revision){
   return '/checkout.html?'+query;
 }
 async function proof(){const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design first.');const account=await member();if(!account){login(location.pathname+location.search);return;}const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('That saved design is unavailable.');const d=validateDesign(r.data);validatePrintText(d);const back=new Image();back.className='proof-art';back.alt='Back print proof. Unique QR assigned after ordering.';back.style.background=d.shirt_color==='white'?'#fff':'#252525';back.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(d));root.append(el('h2','Front'),proofImage(d),el('h2','Back'),back,el('p',`Saved version ${r.data.revision_number}. ${d.shirt_color} shirt.`),button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')),link('Choose size and order',checkoutPath(id)));notify('Review your wording and colors. You can confirm the shirt size at checkout.');}
-async function checkout(){const account=await member();if(!account){login(location.pathname+location.search);return;}if(!account.profile)throw new Error('Complete your account profile before ordering.');const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design to order.');const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('Design unavailable.');const d=validateDesign(r.data);validatePrintText(d);const {data:auth}=await client.auth.getSession();const response=await fetch('/api/shop-status',{headers:{Authorization:'Bearer '+auth.session.access_token}});const shop=await response.json();if(!response.ok)throw new Error(shop.error||'Ordering is temporarily unavailable.');const variants=await client.from('product_variants').select('id,product_name,size_key,color_key,price_minor,currency').eq('active',true).eq('color_key',d.shirt_color);if(variants.error)throw variants.error;root.append(proofImage(d));
+async function checkout(){const account=await member();if(!account){login(location.pathname+location.search);return;}if(!account.profile)throw new Error('Complete your account profile before ordering.');const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design to order.');const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('Design unavailable.');const d=validateDesign(r.data);validatePrintText(d);const {data:auth}=await client.auth.getSession();const response=await fetch('/api/shop-status',{headers:{Authorization:'Bearer '+auth.session.access_token}});const shop=await response.json();if(!response.ok)throw new Error(shop.error||'Ordering is temporarily unavailable.');const catalog=await client.from('product_variants').select('id,product_name,size_key,color_key,price_minor,currency').eq('active',true);if(catalog.error)throw catalog.error;const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};root.append(proofImage(d));
  if(!params.get('gift')){
    const gift=el('aside',undefined,'card');gift.append(el('strong','Buying for someone else?'),el('p','Let them choose their words and size. You review their design and pay. Their shirt grows their Human Network.'),link('Create a gift invitation','/gifts.html'));root.append(gift);
  }
  if(!shop.ordering_open){root.append(el('p',shop.message),link('Back to my saved designs','/designs.html'));notify('Your design is saved. Ordering is currently closed.');return;}if(shop.owner_pilot)root.append(el('p','Owner sample checkout. This is a real purchase. Printful production requires your approval.','card'));
- if(!variants.data.length){notify('There are no available sizes in this shirt color. Your design is saved.');return;}
+ if(!variants.data.length){
+   const available=[...new Set(catalog.data.map(v=>v.color_key))].sort();
+   const colors=el('section',undefined,'card');
+   colors.append(el('h2',available.length?'Choose an available shirt color':'Your design is saved'),
+     el('p','This saved design uses '+d.shirt_color+'. There are no sizes available in that color right now.'));
+   if(params.get('gift')){
+     colors.append(el('p','This gift cannot be ordered in the chosen color. A new gift invitation lets the recipient choose an available shirt color.'),
+       link('Back to my gift invitations','/gifts.html'));
+   }else{
+     colors.append(el('p',available.length?'Choose a color below to save a new copy and review both sides of your shirt.':'Your design is saved. Shirt ordering is currently unavailable.'));
+     const choices=el('div',undefined,'card-actions');
+     for(const color of available){
+       const label=color[0].toUpperCase()+color.slice(1);
+       choices.append(button('Review in '+label,async()=>{
+         requireWrites();
+         const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,
+           p_name:'My '+color+' shirt',p_design:validateDesign({...d,shirt_color:color})});
+         if(saved.error)throw saved.error;
+         const query=new URLSearchParams({revision:saved.data.revision_id});
+         const preferred=params.get('size');
+         if(shirtSizes.includes(preferred))query.set('size',preferred);
+         location.assign('/proof.html?'+query);
+       }));
+     }
+     colors.append(choices,link('Back to my saved designs','/designs.html'));
+   }
+   root.prepend(colors);
+   notify('This shirt color is currently unavailable. Your design is saved.');
+   return;
+ }
  const form=el('form');const summary=el('p');summary.className='message';const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of variants.data.sort(compareVariantSizes)){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';const variantId=params.get('variant');
  const preferredSize=params.get('size');
  if(variantId)size.value=variantId;

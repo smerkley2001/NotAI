@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {reviewPrintful,approvePrintful,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
-import {printfulClient,externalId,placements,verifyDraft} from '../lib/printful.js';
+import {previewPrintFiles,reviewPrintful,approvePrintful,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
+import {printfulClient,externalId,placements,verifyDraft,costs} from '../lib/printful.js';
+import {garmentLayouts} from '../lib/printful-layout.js';
 import {hookKey,ensureTrackingHook,receiveTracking,sameSecret} from '../lib/printful-tracking.js';
 
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -200,4 +201,68 @@ test('provider wiring and payment checks fail closed',async()=>{
   assert.equal(await ensureTrackingHook(p,secret),'connected');assert.equal(await ensureTrackingHook(p,secret),'connected');
   assert.ok(sameSecret(new URL(saved.url).searchParams.get('hook'),hookKey(secret)));assert.equal(sameSecret('no',hookKey(secret)),false);
   saved={url:'https://elsewhere.example/events',types:['package_shipped']};assert.equal(await ensureTrackingHook(p,secret),'another_store_callback');
+});
+
+test('archived proofs and a delayed estimate can be reviewed without creating or approving an order',async()=>{
+  const {pg,query,seed,store}=await database();
+  try{
+    const id=await seed(900),second=await seed(1000),taskId=uuid(777);
+    const proofs=await previewPrintFiles(store,id);
+    assert.equal(proofs.units.length,2);
+    assert.equal(proofs.units[0].front,proofs.units[1].front);
+    assert.notEqual(proofs.units[0].back,proofs.units[1].back);
+    let completed=false,creationCount=0;
+    const provider=printfulClient({VERCEL_ENV:'production',PRINTFUL_TOKEN:'test-credential',PRINTFUL_STORE_ID:'19166916'},async(url,options)=>{
+      const path=new URL(url).pathname,body=options.body&&JSON.parse(options.body);
+      let response;
+      if(path==='/mockup-generator/printfiles/71')response={code:200,result:catalog};
+      else if(path==='/orders/estimate-costs')response={code:200,result:{costs:{currency:null,total:null},retail_costs:usd(66)}};
+      else if(path==='/v2/order-estimation-tasks'&&options.method==='POST'){
+        creationCount++;
+        assert.equal(body.order_items.length,2);
+        assert.deepEqual(body.order_items[0].placements.map(p=>[p.placement,p.technique,p.layers[0].url]),[
+          ['front','dtg',proofs.units[0].front],['back','dtg',proofs.units[0].back]]);
+        assert.equal(body.order_items[1].placements[1].layers[0].url,proofs.units[1].back);
+        assert.deepEqual(body.order_items[0].placements[0].layers[0].position,{width:10,height:12,left:1,top:0});
+        response={data:{id:taskId,status:'pending',costs:null}};
+      }else{
+        assert.equal(path,'/v2/order-estimation-tasks');assert.equal(options.method,'GET');
+        assert.equal(new URL(url).searchParams.get('id'),taskId);
+        response={data:{id:taskId,status:completed?'completed':'pending',costs:completed?usd('32.4700'):null}};
+      }
+      return Response.json(response);
+    });
+    const pending=await reviewPrintful(store,provider,id);
+    assert.equal(pending.pending,true);assert.equal(pending.quote_id,undefined);
+    const ticket=pending.estimate_ticket;
+    await assert.rejects(reviewPrintful(store,provider,second,ticket),/expired or the order changed/);
+    await assert.rejects(reviewPrintful(store,provider,id,{...ticket,id:uuid(778)}),/expired or the order changed/);
+    const waiting=await reviewPrintful(store,provider,id,ticket);
+    assert.deepEqual(waiting.estimate_ticket,ticket);
+    const state=()=>query('select quoted_at,approved_at,provider_id from printful_submissions where order_id=$1',[id]);
+    assert.deepEqual((await state())[0],{quoted_at:null,approved_at:null,provider_id:null});
+    completed=true;
+    const ready=await reviewPrintful(store,provider,id,ticket);
+    assert.equal(ready.cost.total,3247);assert.ok(ready.quote_id);assert.equal(creationCount,1);
+    assert.equal((await state())[0].approved_at,null);
+  }finally{await pg.close();}
+});
+
+test('costs accept cents represented as numbers or strings and require a positive USD total',()=>{
+  assert.equal(costs({currency:'USD',total:19.1+0.2,tax:'1.2300',vat:''}).total,1930);
+  for(const total of [0,-1,'','2.525',3.14159,null,'2e1',Infinity])
+    assert.throws(()=>costs({currency:'USD',total}));
+  assert.throws(()=>costs({currency:'CAD',total:30}),/currency/);
+});
+
+test('garment preview applies each side’s submitted placement to its matching variant template',()=>{
+  const t={template_width:800,template_height:1000,print_area_width:400,print_area_height:600,
+    print_area_left:200,print_area_top:300,image_url:'https://images.example/black.png',is_template_on_front:true,printfile_id:1};
+  const templates={variant_mapping:[{variant_id:4020,templates:[{placement:'front',template_id:8},{placement:'back',template_id:9}]}],
+    templates:[{...t,template_id:8},{...t,template_id:9,print_area_top:200,background_url:'https://images.example/back.png'}]};
+  const {front,back}=garmentLayouts(catalog,templates,[4020])[4020];
+  assert.equal(front.aspect,0.8);assert.equal(front.top,30);assert.equal(back.top,20);
+  assert.ok(Math.abs(front.left-(200+400/12)/8)<1e-9);assert.equal(front.height,45);
+  assert.equal(back.background,'https://images.example/back.png');assert.equal(back.overlay,true);
+  templates.templates[1].printfile_id=99;assert.equal(garmentLayouts(catalog,templates,[4020])[4020].back,null);
 });

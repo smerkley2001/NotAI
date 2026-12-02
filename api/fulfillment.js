@@ -4,7 +4,7 @@ import {zipSync,strToU8} from 'fflate';
 import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
 import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
 import {printfulClient,issue} from '../lib/printful.js';
-import {reviewPrintful,approvePrintful,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
+import {previewPrintFiles,previewGarments,reviewPrintful,approvePrintful,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
 export default async function handler(req,res){
   noStore(res);
   if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -13,7 +13,9 @@ export default async function handler(req,res){
     if(req.method==='POST'){
       const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
       if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
-      if(b.action==='review_printful')return res.status(200).json(await reviewPrintful(store,printfulClient(),b.order_id));
+      if(b.action==='preview_print_files')return res.status(200).json(await previewPrintFiles(store,b.order_id));
+      if(b.action==='preview_garments')return res.status(200).json(await previewGarments(store,printfulClient(),b.order_id));
+      if(b.action==='review_printful')return res.status(200).json(await reviewPrintful(store,printfulClient(),b.order_id,b.estimate_ticket));
       if(b.action==='approve_printful'){
         if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
         return res.status(200).json(await approvePrintful(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order)));

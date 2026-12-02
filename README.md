@@ -18,6 +18,10 @@ authentication and the intended store. The check only reads store metadata; it
 does not submit or confirm orders and never prints the credential. It is an
 explicit setup check, separate from the normal build.
 
+For a one-time verification in Vercel, set `PRINTFUL_VERIFY_ON_BUILD=true` for
+Production and redeploy. Check the build log for the verified store, then remove
+that flag so ordinary deployments do not depend on Printful's availability.
+
 The connection alone does not open sales or send shirts to production. Completing
 Printful fulfillment still requires the garment variant mapping, final front and
 per-shirt QR back print files, and the paid-order/draft-order/tracking workflow.

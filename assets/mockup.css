@@ -1,0 +1,23 @@
+.shirt-mockup {
+  position: relative;
+  aspect-ratio: 384 / 479;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.shirt-mockup .shirt-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* The photos have a narrow white border, widest along the bottom. */
+  transform: scale(1.025);
+  transform-origin: center 12%;
+}
+/* Account for the transparent margin above the lettering in the print proof. */
+.shirt-mockup .mockup-art {
+  position: absolute;
+  top: 37%;
+  left: 49%;
+  transform: translateX(-50%);
+  width: 44%;
+  height: auto;
+}

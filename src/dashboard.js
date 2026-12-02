@@ -1,18 +1,17 @@
 import {demoActive,demoEntry} from './guest.js';
-import {iconSvg} from './icons-svg.js';
+import {shirtPreview} from './proof.js';
 import {qrSvg,qrPng,shirtUrl,download} from './qr.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {icons,fonts,money,uuidPattern,validateDesign} from './design-model.js';
+import {money,uuidPattern,validateDesign} from './design-model.js';
 const mode=document.body.dataset.page;const list=document.getElementById('items');let archived=false,offset=0;
 function el(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
 function link(text,href){const a=el('a',text,'secondary');a.href=href;return a;}
 async function act(button,fn){button.disabled=true;try{await fn();}catch(e){fail(e);}finally{button.disabled=false;}}
-function preview(d){const wrap=el('div',undefined,'design-preview');const img=el('img');img.src=`/shirt-${d.shirt_color}-front.png`;img.alt=`${d.shirt_color} shirt design`;wrap.append(img);const art=el('div',undefined,'mini-art');art.style.color=d.shirt_color==='white'?'#111':'#fff';art.style.fontFamily=fonts[d.font_key];const headline=el('strong');headline.append(el('div','Not AI,'));const second=el('div','Just ');const accent=el('b','I.');accent.style.color=d.accent_color;second.append(accent);headline.append(second);art.append(headline);const lines=el('div');lines.append(el('div',d.line1),el('div',d.line2));art.append(lines);const icon=el('span');icon.innerHTML=iconSvg(d.icon_key,d.accent_color);icon.style.color=d.accent_color;art.append(icon);wrap.append(art);return wrap;}
 async function designs(){
  const r=await client.rpc('list_my_designs',{p_archived:archived,p_offset:offset});if(r.error)throw r.error;
  const rows=r.data||[];if(offset===0)list.replaceChildren();
  if(!rows.length&&offset===0){list.append(el('p',archived?'Your archive is empty.':'No saved designs yet. Make your first one.','empty'));}
- for(const d of rows){const card=el('article',undefined,'card design-card');if(d.revision)card.append(preview(d.revision));card.append(el('h2',d.name),el('p',`Version ${d.revision?.revision_number||0} · ${new Date(d.updated_at).toLocaleDateString()}`,'meta'));
+ for(const d of rows){const card=el('article',undefined,'card design-card');if(d.revision)card.append(shirtPreview(d.revision));card.append(el('h2',d.name),el('p',`Version ${d.revision?.revision_number||0} · ${new Date(d.updated_at).toLocaleDateString()}`,'meta'));
  const buttons=el('div',undefined,'card-actions');if(!archived){buttons.append(link('Edit design','/index.html?design='+d.id));if(d.revision)buttons.append(link('Review and order','/proof.html?revision='+d.revision.id));}
  const duplicate=el('button','Duplicate','secondary');duplicate.onclick=()=>act(duplicate,async()=>{requireWrites();const result=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:d.name.slice(0,113)+' (copy)',p_design:validateDesign(d.revision)});if(result.error)throw result.error;archived=false;offset=0;document.getElementById('archive-toggle').checked=false;await designs();notify('A new copy is saved in your designs.');});
  const archive=el('button',archived?'Restore':'Archive','secondary');archive.onclick=()=>act(archive,async()=>{requireWrites();const result=await client.rpc('archive_design',{p_design_id:d.id,p_archived:!archived});if(result.error)throw result.error;offset=0;await designs();notify(archived?'Design restored.':'Design archived. You can restore it anytime.');});buttons.append(duplicate,archive);card.append(buttons);list.append(card);}

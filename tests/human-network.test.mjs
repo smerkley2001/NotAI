@@ -41,17 +41,17 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
     await q('insert into public.profiles(id,auth_user_id,full_name,handle) values($1,$2,$3,$4)',[user.profile,user.id,user.name,user.name]);
   }
   async function customer(name){const user=await signup(name);await profile(user);return user;}
-  async function order(user,ref=null,beforePayment=null){
+  async function order(user,ref=null,beforePayment=null,quantity=1,gift=null){
     await role('authenticated',user);
     const rev=(await first("select public.save_design(null,0,'My shirt',$1) as r",[design])).r.revision_id;
     await role('service_role');
-    const order=(await first('select public.prepare_order($1,$2,$3,1,599,$4,$5,null,false) as r',[user.id,rev,variant,ref,randomUUID()])).r;
+    const order=(await first('select public.prepare_order($1,$2,$3,$4,599,$5,$6,$7,false) as r',[user.id,rev,variant,quantity,ref,randomUUID(),gift])).r;
     const session='cs_'+order.id,intent='pi_'+order.id;
     await q('update public.orders set stripe_session_id=$2 where id=$1',[order.id,session]);
     const pay=()=>q("select public.process_payment($1,$2,'paid',$3,$4,$5,0,'USD',$6)",['evt_'+order.id,order.id,session,intent,order.total_minor,{address:{line1:'Test'}}]);
     if(beforePayment)await beforePayment();
     await pay();await pay();
-    const shirt=await first('select qr_token from public.shirts s join public.order_items i on i.id=s.order_item_id where i.order_id=$1',[order.id]);
+    const shirt=await first('select qr_token from public.shirts s join public.order_items i on i.id=s.order_item_id where i.order_id=$1 order by s.unit_number limit 1',[order.id]);
     return {...order,token:shirt.qr_token,intent};
   }
   async function refund(order,amount){
@@ -154,15 +154,35 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.equal(new Set([...page1.children,...page2.children].map(p=>p.handle)).size,26);
   await db.exec('reset role');
   const giver=await customer('giver'),wearer=await customer('wearer'),firstFan=await customer('firstfan'),secondFan=await customer('secondfan');
-  const original=await order(giver),past=await order(firstFan,original.token);
+  const original=await order(giver,null,null,2),past=await order(firstFan,original.token);
   await db.exec('reset role');const shirt=(await first('select id from public.shirts where qr_token=$1',[original.token])).id;
   await role('authenticated',giver);
   const issue=async()=>(await first('select public.manage_shirt_handoff($1,false) as token',[shirt])).token;
-  const cancelled=await issue();await q('select public.manage_shirt_handoff($1,true)',[shirt]);
+  const receipt=(orderId=original.id)=>q('select * from public.buyer_shirt_handoffs($1)',[orderId]);
+  const states=async()=>(await receipt()).map(row=>row.state);
+  const initialReceipt=await receipt();
+  assert.deepEqual(initialReceipt.map(row=>row.unit_number),[1,2]);
+  assert.deepEqual(Object.keys(initialReceipt[0]).sort(),['order_item_id','state','unit_number']);
+  assert.deepEqual(await states(),['with_buyer','with_buyer']);
+  const cancelled=await issue();
+  assert.deepEqual(await states(),['pending','with_buyer']);
+  await db.exec('reset role');
+  await q("update notai_private.shirt_handoffs set expires_at=now()-interval '1 minute' where shirt_id=$1",[shirt]);
+  await role('authenticated',giver);assert.deepEqual(await states(),['expired','with_buyer']);
+  await q('select public.manage_shirt_handoff($1,true)',[shirt]);
+  assert.deepEqual(await states(),['with_buyer','with_buyer']);
   const oldLink=await issue(),liveLink=await issue();const claim=token=>q('select public.claim_shirt_handoff($1)',[token]);
-  await assert.rejects(claim(liveLink));await role('anon');await assert.rejects(claim(liveLink));
-  await role('authenticated',wearer);for(const token of [original.token,cancelled,oldLink])await assert.rejects(claim(token));
+  await assert.rejects(claim(liveLink));await role('anon');await assert.rejects(claim(liveLink));await assert.rejects(receipt(),/permission/);
+  await role('authenticated',wearer);assert.deepEqual(await receipt(),[]);for(const token of [original.token,alexCode,cancelled,oldLink])await assert.rejects(claim(token));
   await claim(liveLink);await assert.rejects(claim(liveLink));await role('authenticated',giver);await assert.rejects(issue());assert.equal((await q('select id from public.shirts where id=$1',[shirt])).length,0);
+  assert.deepEqual(await states(),['accepted','with_buyer']);
+  const giftToken=(await first("select public.gift_invite('Choose your shirt',null) as token")).token;
+  await role('authenticated',wearer);
+  const giftRev=(await first("select public.save_design(null,0,'My gift',$1) as r",[design])).r.revision_id;
+  await q('select public.gift_reply($1,$2,$3)',[giftToken,giftRev,variant]);
+  const namedGift=await order(giver,null,null,1,giftToken);
+  await role('authenticated',giver);assert.deepEqual((await receipt(namedGift.id)).map(r=>r.state),['gift_assigned']);
+  await role('authenticated',wearer);assert.deepEqual(await receipt(namedGift.id),[]);
   const future=await order(secondFan,original.token);await db.exec('reset role');
   for(const [purchase,expected] of [[past,giver],[future,wearer]])assert.equal((await first('select referrer_id from public.referral_attributions where order_id=$1',[purchase.id])).referrer_id,expected.profile);
   assert.equal((await first('select count(*)::int n from public.credit_ledger where user_id=$1 and kind=$2',[giver.profile,'earn'])).n,1);

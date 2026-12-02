@@ -23,8 +23,8 @@ Production and redeploy. Check the build log for the verified store, then remove
 that flag so ordinary deployments do not depend on Printful's availability.
 
 The connection alone does not open sales or send shirts to production. Completing
-Printful fulfillment still requires the garment variant mapping, final front and
-per-shirt QR back print files, and the paid-order/draft-order/tracking workflow.
+Printful fulfillment still requires the garment variant/placement mapping and
+the paid-order/draft-order/tracking workflow. Archived print files are described below.
 ## Archived order print files
 
 After a verified Stripe payment, the payment transaction queues an `order_print_jobs` row. The webhook waits for front/back generation before acknowledging the event. A rendering or storage failure returns 5xx so Stripe can retry; payment processing remains idempotent. If retries are exhausted, an owner can use **Fulfillment desk → Download saved print files** to resume preparation. A two-minute database lease excludes duplicate workers and permits recovery after an interrupted function.

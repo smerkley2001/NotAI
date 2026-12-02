@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {PNG} from 'pngjs';
 import jsQR from 'jsqr';
 import {createHash} from 'node:crypto';
+import {createClient} from '@supabase/supabase-js';
 import {renderFront,renderBack,validatePrintableDesign,rendererVersion} from '../lib/print-renderer.js';
 import {ensureOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
 const design={line1:'modest, but handsome',line2:'and a great soccer player',font_key:'modern',icon_key:'soccer',accent_color:'#22b8ff',shirt_color:'charcoal'};
@@ -116,4 +117,15 @@ test('storage conflicts cannot silently overwrite archived print bytes',async()=
   const f=fixture();f.state.failCommit=true;await assert.rejects(ensureOrderPrintFiles(f.client,'order',f.renderer));
   const path=[...f.state.objects.keys()][0];f.state.objects.set(path,Buffer.from('wrong'));
   await assert.rejects(ensureOrderPrintFiles(f.client,'order',f.renderer));assert.equal(f.state.job,'failed');assert.equal(f.state.manifest.length,0);
+});
+
+test('real Supabase RPC builders record a failed rendering attempt and remain retryable',async()=>{
+  const f=fixture(),calls=[];
+  const provider=createClient('https://test.invalid','test',{global:{fetch:async(url)=>{
+    const name=String(url).split('/').pop();calls.push(name);
+    return new Response(JSON.stringify(name==='claim_order_print_job'?{state:'claimed',lease:'lease',renderer_version:rendererVersion}:null),{status:200,headers:{'Content-Type':'application/json'}});
+  }}});
+  f.client.rpc=(...args)=>provider.rpc(...args);
+  await assert.rejects(ensureOrderPrintFiles(f.client,'order',{...f.renderer,front:async()=>{throw new Error('render failure');}}),e=>e.status===503);
+  assert.deepEqual(calls,['claim_order_print_job','fail_order_print_job']);
 });

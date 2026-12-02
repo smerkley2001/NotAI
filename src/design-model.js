@@ -1,6 +1,12 @@
 export const icons={soccer:'⚽',volleyball:'🏐',basketball:'🏀',guitar:'🎸',art:'🎨',paw:'🐾',books:'📚',star:'⭐',heart:'❤️',gaming:'🎮'};
 export const fonts={modern:'Arial',classic:'Georgia','tech-mono':'Courier New',friendly:'Trebuchet MS',clean:'Verdana'};
 export const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const shirtSizes=Object.freeze(['XS','S','M','L','XL','2XL']);
+const sizeRanks=new Map(shirtSizes.map((size,index)=>[size,index]));
+export function compareVariantSizes(a,b){
+  return (sizeRanks.get(a.size_key)??shirtSizes.length)-(sizeRanks.get(b.size_key)??shirtSizes.length)
+    || a.size_key.localeCompare(b.size_key);
+}
 export function validateDesign(d){
  if(!d||typeof d!=='object')throw new Error('Invalid design.');
  for(const k of ['line1','line2'])if(typeof d[k]!=='string'||Array.from(d[k]).length>32)throw new Error('Each line can have up to 32 characters.');

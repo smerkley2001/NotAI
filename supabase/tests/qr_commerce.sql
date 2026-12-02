@@ -2,7 +2,7 @@ insert into auth.users(id,email,is_anonymous) values
 ('00000000-0000-4000-8000-000000000031','qr-a@example.invalid',false),('00000000-0000-4000-8000-000000000032','qr-b@example.invalid',false),('00000000-0000-4000-8000-000000000033','qr-c@example.invalid',false);
 insert into public.profiles(id,auth_user_id,full_name) values
 ('10000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000031','Alice'),('10000000-0000-4000-8000-000000000032','00000000-0000-4000-8000-000000000032','Bob'),('10000000-0000-4000-8000-000000000033','00000000-0000-4000-8000-000000000033','Carol');
-insert into public.product_variants(id,sku,product_name,color_key,size_key,currency,price_minor) values('30000000-0000-4000-8000-000000000031','test-qr-black-M','Test shirt','black','M','USD',2799);
+insert into public.product_variants(id,sku,product_name,color_key,size_key,currency,price_minor,fulfillment_provider,provider_variant_id) values('30000000-0000-4000-8000-000000000031','test-qr-black-M','Test shirt','black','M','USD',2799,'Printful','4017');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated","is_anonymous":false}',true);
 set local role authenticated;
 do $$declare r jsonb;t text;begin
@@ -17,6 +17,10 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);set local
 do $$declare o jsonb;s text;begin
  o:=public.prepare_order('00000000-0000-4000-8000-000000000031',current_setting('notai.rev_a')::uuid,'30000000-0000-4000-8000-000000000031',2,500,null,'40000000-0000-4000-8000-000000000031',null,false);
  perform set_config('notai.order_a',o->>'id',true);if (select count(*) from public.shirts where user_id='10000000-0000-4000-8000-000000000031')<>2 then raise exception 'Per-unit shirts missing';end if;
+ update public.product_variants set provider_variant_id='later-edit' where sku='test-qr-black-M';
+ if not exists(select 1 from public.order_items where order_id=(o->>'id')::uuid
+   and product_snapshot @> '{"size":"M","color":"black","fulfillment_provider":"Printful","provider_variant_id":"4017"}'::jsonb)
+ then raise exception 'The order lost its purchased supplier variant'; end if;
  update public.orders set stripe_session_id='cs_a' where id=(o->>'id')::uuid;
  perform public.process_payment('evt_a',(o->>'id')::uuid,'paid','cs_a','pi_a',6098,0,'USD','{"address":{"line1":"Test"}}');
  perform public.record_shipment((o->>'id')::uuid,'Test carrier','TRACK', '60000000-0000-4000-8000-000000000031',false);

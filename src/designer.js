@@ -3,7 +3,7 @@ import {iconSvg} from './icons-svg.js';
 import {artwork} from './proof.js';
 import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {icons,fonts,validateDesign,validateName,uuidPattern} from './design-model.js';
+import {icons,fonts,validateDesign,validateName,uuidPattern,shirtSizes} from './design-model.js';
 
 let draftId=null;
 let current=null,revision=0,dirty=false,loading=false,account=null;
@@ -15,6 +15,7 @@ const restore=document.getElementById('restore-revision');
 const history=document.getElementById('design-history');
 const revisionSelect=document.getElementById('revision-select');
 const proofLink=document.getElementById('proof-link');
+const sizeInput=document.getElementById('shirt-size');
 const draftKey='notai-unsaved-design';
 
 function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt});}
@@ -25,13 +26,13 @@ function apply(d){
 }
 function updateProofLink(){
   proofLink.hidden=!proofHref;
-  proofLink.href=dirty?'#':proofHref||'#';
+  proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value);
   proofLink.textContent=dirty?'Save and review print proof':'Review print proof and order';
 }
 function rememberDraft(){
   try{
     sessionStorage.setItem(draftKey,JSON.stringify({
-      name:name.value,design:payload(),design_id:current,expected_revision:revision,
+      name:name.value,design:payload(),preferred_size:sizeInput.value,design_id:current,expected_revision:revision,
       account_id:account?.user.id||null
     }));
     return true;
@@ -137,11 +138,15 @@ proofLink.addEventListener('click',async e=>{
   try{
     if(pendingSave)await pendingSave;
     if(dirty&&!await persist())return;
-    if(proofHref)location.assign(proofHref);
+    if(proofHref)location.assign(proofLink.href);
   }catch(error){fail(error);}
 });
 window.addEventListener('notai:design-changed',changed);
 name.addEventListener('input',changed);
+sizeInput.addEventListener('change',()=>{
+  if(dirty&&!demoActive())rememberDraft();
+  updateProofLink();
+});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 function loadDraft(d){
   name.value=d.name;
@@ -194,6 +199,7 @@ async function init(){
   }
   if(saved&&(!id||saved.design_id===id)&&editVersion===atVersion){
     name.value=saved.name;
+    if(shirtSizes.includes(saved.preferred_size))sizeInput.value=saved.preferred_size;
     apply(saved.design);
     // Retain the original revision check if another tab saved in the meantime.
     if(id&&Number.isInteger(saved.expected_revision))revision=saved.expected_revision;

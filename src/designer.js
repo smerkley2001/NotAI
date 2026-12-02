@@ -27,7 +27,7 @@ function displayPrice(){
   document.getElementById('preview-price').textContent=price;return price;
 }
 client.from('product_variants').select('color_key,size_key,price_minor,currency').eq('active',true)
-  .then(({data})=>{if(data){catalogPrices=data;displayPrice();}}).catch(()=>{});
+  .then(({data})=>{if(Array.isArray(data)){catalogPrices=data;displayPrice();}}).catch(()=>{});
 
 function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt});}
 function apply(d){

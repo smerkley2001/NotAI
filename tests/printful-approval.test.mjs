@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {previewPrintFiles,reviewPrintful,approvePrintful,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
+import {readPrintfulCosts,previewPrintFiles,reviewPrintful,approvePrintful,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
 import {printfulClient,externalId,placements,verifyDraft,costs} from '../lib/printful.js';
+import {trackPrintfulAttempt} from '../lib/printful-errors.js';
 import {garmentLayouts} from '../lib/printful-layout.js';
 import {hookKey,ensureTrackingHook,receiveTracking,sameSecret} from '../lib/printful-tracking.js';
 
@@ -15,9 +16,9 @@ const usd=total=>({currency:'USD',subtotal:'30.00',shipping:'5.00',tax:'0.00',to
 // The adapter exercises the app's actual PostgreSQL transactions and order tables.
 async function database(){
   const pg=new PGlite();
-  await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);create function auth.uid() returns uuid language sql as $$select null::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
+  await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
   const files=await readdir('supabase/migrations');
-  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval','shipment_mail_and_returns']){
+  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval','shipment_mail_and_returns','owner_financial_reporting','stable_financial_entry_paging','order_cost_sources','printful_failure_history']){
     await pg.exec(await readFile('supabase/migrations/'+files.find(f=>f.endsWith('_'+name+'.sql')),'utf8'));
   }
   await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',[owner,'owner@example.invalid',other,'buyer@example.invalid']);
@@ -99,6 +100,96 @@ function fakeProvider(){
   return provider;
 }
 const paid=async()=>{};
+test('failed submissions retain their identity, diagnostics and a fresh owner approval path',async t=>{
+  const {pg,store,query,seed}=await database();
+  t.after(()=>pg.close());
+  const provider=fakeProvider(),id=await seed(1300);
+  const original=await reviewPrintful(store,provider,id);
+  await approvePrintful(store,provider,id,owner,original.quote_id,paid);
+  const remote=provider.orders.get(externalId(id));
+  const status=async()=> (await query('select fulfillment_status from orders where id=$1',[id]))[0].fulfillment_status;
+  const submitted=()=>provider.calls.filter(([,path])=>path.endsWith('/confirm')).length;
+  const before=provider.calls.length;
+  assert.deepEqual(await readPrintfulCosts(store,provider,id),{total:3500,breakdown:{subtotal:3000,shipping:500,tax:0}});
+  assert.deepEqual(provider.calls.slice(before),[['GET','/orders/'+remote.id]]);
+  await assert.rejects(readPrintfulCosts(store,{...provider,call:async()=>({...remote,id:remote.id+1})},id),/ID changed/);
+
+  remote.status='failed';remote.updated++;
+  const event={type:'order_failed',store:Number(provider.storeId),created:1200,
+    data:{order:{id:remote.id},code:'FileUnavailable',reason:'Download failed at https://example.invalid/art?token=private'}};
+  await receiveTracking(store,provider,event,paid);
+  await receiveTracking(store,provider,event,paid);
+  assert.equal(await status(),'unfulfilled');
+  assert.equal(submitted(),1);
+  const errors=await query('select code,detail from printful_order_errors where order_id=$1 order by stage',[id]);
+  assert.deepEqual(errors.map(e=>e.code),['FileUnavailable','failed']);
+  assert.equal(errors[0].detail,'Download failed at [link]');
+  await query('select sync_printful_order($1,$2,$3,$4,$5)',[id,remote.id,'pending',remote.updated,'[]']);
+  assert.equal(await status(),'unfulfilled');
+  remote.status='draft';remote.updated++;
+  await refreshPrintful(store,provider,id,paid);
+  assert.equal(submitted(),1);
+  const row=(await query('select state,provider_id,quote_id,submitted_at from printful_submissions where order_id=$1',[id]))[0];
+  assert.equal(row.state,'awaiting_approval');assert.equal(Number(row.provider_id),remote.id);
+  assert.equal(row.quote_id,null);assert.equal(row.submitted_at,null);
+  await assert.rejects(approvePrintful(store,provider,id,owner,original.quote_id,paid));
+  const fresh=await reviewPrintful(store,provider,id);
+  await approvePrintful(store,provider,id,owner,fresh.quote_id,paid);
+  assert.equal(provider.calls.filter(([m,path])=>m==='POST'&&path==='/orders').length,1);
+  assert.equal(submitted(),2);assert.equal(await status(),'in_production');
+  remote.status='partial';remote.updated++;
+  remote.shipments=[{id:75,shipped_at:1200,items:[{item_id:11,quantity:1}]}];
+  await refreshPrintful(store,provider,id,paid);
+  remote.status='failed';remote.updated++;
+  await refreshPrintful(store,provider,id,paid);
+  assert.equal(await status(),'partially_shipped');
+  const badClient=printfulClient({VERCEL_ENV:'production',PRINTFUL_TOKEN:'local-credential',PRINTFUL_STORE_ID:'42'},
+    async()=>new Response(JSON.stringify({code:400,error:{reason:'BadRequest',message:'File https://invalid.example/a?key=private for wearer@example.invalid'}}),
+      {status:400,headers:{'x-request-id':'request-123'}}));
+  const fail=()=>trackPrintfulAttempt(store,id,'approval',()=>badClient.call('POST','/orders/123/confirm'));
+  await assert.rejects(fail);await assert.rejects(fail);
+  const rows=await query("select stage,code,http_status,request_id,detail from printful_order_errors where stage='confirm' and order_id=$1",[id]);
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows[0],{stage:'confirm',code:'BadRequest',http_status:400,request_id:'request-123',detail:'File [link] for [email]'});
+  await pg.exec('set role authenticated');
+  await assert.rejects(query('select * from printful_order_errors'),/permission denied/);
+  await assert.rejects(query("select record_printful_error($1,'status',null,null,null,'x',null,null)",[id]),/permission denied/);
+});
+
+test('owner finances show the saved quote, distinguish missing and reconciled costs, and isolate orders',async t=>{
+  const {pg,store,query,seed}=await database();
+  t.after(()=>pg.close());
+  const id=await seed(1400),otherOrder=await seed(1500);
+  await reviewPrintful(store,fakeProvider(),id);
+  async function report(order,offset=0){
+    return (await query("select public.finance_report('2025-01-01','2035-01-01',$1,$2) as data",[offset,order]))[0].data;
+  }
+  await pg.exec('set role authenticated');
+  await query("select set_config('request.jwt.claim.sub',$1,false)",[other]);
+  await assert.rejects(report(id),/Owner access required/);
+  await query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+  const first=await report(id);
+  assert.equal(first.cost_sources.printful.quote_minor,3500);
+  assert.equal(first.cost_sources.cogs_actual,false);assert.equal(first.cost_sources.fees_actual,false);
+  assert.equal(first.orders[0].gross_profit,null);
+  assert.equal((await report(otherOrder)).cost_sources.printful.quote_minor,null);
+  let n=1600;
+  const entry=async(data)=>(await query('select finance_record($1::jsonb) as id',[JSON.stringify({request_key:uuid(++n),
+    order_id:id,category:'cogs_product',basis:'estimate',amount_minor:500,occurred_on:'2026-12-01',note:'Test cost',...data})]))[0].id;
+  const manual=await entry({});
+  assert.equal((await report(id)).orders[0].cogs_estimate,500);
+  assert.equal((await report(id)).cost_sources.printful.quote_minor,3500);
+  await entry({reverses_id:manual});
+  assert.equal((await report(id)).cost_sources.cogs_estimate,false);
+  await entry({basis:'actual'});await entry({basis:'actual',amount_minor:-500});
+  const net=await report(id,20);
+  assert.equal(net.cost_sources.cogs_actual,true);assert.deepEqual(net.entries,[]);
+  assert.equal((await report(id)).orders[0].cogs_actual,0);
+  await query('select finance_review($1,true,true,null)',[id]);
+  const complete=(await report(id)).orders[0];
+  assert.equal(complete.gross_profit,complete.net_revenue);
+  assert.equal(complete.fees_complete,true);assert.equal(complete.fees_actual,0);
+});
 test('paid Printful orders require individual approval and recover without duplicate costs or shipments',async t=>{
   const {pg,store,query,seed}=await database();
   t.after(()=>pg.close());

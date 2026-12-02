@@ -4,7 +4,8 @@ import {zipSync,strToU8} from 'fflate';
 import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
 import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
 import {printfulClient,issue} from '../lib/printful.js';
-import {previewPrintFiles,previewGarments,reviewPrintful,approvePrintful,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
+import {trackPrintfulAttempt} from '../lib/printful-errors.js';
+import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,approvePrintful,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
 export default async function handler(req,res){
   noStore(res);
   if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -15,10 +16,12 @@ export default async function handler(req,res){
       if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
       if(b.action==='preview_print_files')return res.status(200).json(await previewPrintFiles(store,b.order_id));
       if(b.action==='preview_garments')return res.status(200).json(await previewGarments(store,printfulClient(),b.order_id));
-      if(b.action==='review_printful')return res.status(200).json(await reviewPrintful(store,printfulClient(),b.order_id,b.estimate_ticket));
+      if(b.action==='review_printful')return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'review',
+        ()=>reviewPrintful(store,printfulClient(),b.order_id,b.estimate_ticket)));
       if(b.action==='approve_printful'){
         if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
-        return res.status(200).json(await approvePrintful(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order)));
+        return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'approval',
+          ()=>approvePrintful(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order))));
       }
       if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await dispatchQuietly(store,b.order_id);return res.status(200).json(refreshed);}
       if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));
@@ -31,6 +34,17 @@ export default async function handler(req,res){
       if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});
       const email=await dispatchQuietly(store,b.order_id);
       return res.status(200).json({shipment_id:result.data,email});
+    }
+    if(req.query.costs){
+      if(!validUuid(req.query.costs))throw issue('Invalid order.',400);
+      return res.status(200).json(await readPrintfulCosts(store,printfulClient(),req.query.costs));
+    }
+    if(req.query.errors){
+      if(!validUuid(req.query.errors))throw issue('Invalid order.',400);
+      const errors=await store.from('printful_order_errors').select('occurred_at,stage,http_status,code,request_id,detail')
+        .eq('order_id',req.query.errors).order('occurred_at',{ascending:false}).order('id',{ascending:false}).limit(20);
+      if(errors.error)throw errors.error;
+      return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
       let query=store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_items(quantity,product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).order('order_number').order('id',{referencedTable:'order_items'}).limit(51);

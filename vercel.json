@@ -210,5 +210,14 @@
       "path": "/api/printful-tracking",
       "schedule": "13 9 * * *"
     }
+  ],
+  "routes": [
+    {
+      "src": "^/(?:Index\\.html|index-3\\.html)$",
+      "status": 308,
+      "headers": {
+        "Location": "/"
+      }
+    }
   ]
 }

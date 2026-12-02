@@ -17,3 +17,9 @@ await copyFile('assets/fonts/OFL.txt','dist/assets/fonts/OFL.txt');
 await copyFile('assets/editor.css','dist/assets/editor.css');
 
 await copyFile('assets/mockup.css','dist/assets/mockup.css');
+
+if(process.env.PRINTFUL_VERIFY_ON_BUILD==='true') {
+  const {verifyPrintful}=await import('./verify-printful.mjs');
+  const store=await verifyPrintful();
+  console.log(`Printful connection verified: ${store.name} (store ${store.id}).`);
+}

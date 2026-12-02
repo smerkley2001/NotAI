@@ -14,6 +14,7 @@ test('natural lettering and immutable legacy front/back',()=>{
   assert.ok(Number(transforms[1][2])<1);assert.equal(transforms[1][2],transforms[1][3]);
   assert.deepEqual(unsupportedCharacters('Hi 🥑','modern'),['🥑']);
   assert.equal(sha(artwork(d,{legacy:true})),'fa57b22de4d112e61f7938b9d50c8695848144a93d8ca8778444337f7716ae2f');
+  assert.equal(sha(backArtwork(d,'a'.repeat(32),{shortAddress:false})),'4a0269879f44d19d891e26aa16e32904886bf0fa09ef958e5b309a28979dfac0');
   assert.equal(sha(backArtwork(d,'a'.repeat(32),{legacy:true})),'21be7a7351624167861a3a0e786ce8a0b4478f7ea1e0b19ab838a334285e8e06');
 });
 test('branded package emails carry safe, exact return links and a monitored reply address',async()=>{

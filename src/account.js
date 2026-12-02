@@ -80,6 +80,7 @@ bind('profile-form',async f=>{
  else result=await client.from('profiles').insert({...fields,auth_user_id:user.id}).select('id').single();
  if(result.error)throw result.error;
  await loadProfile();
+ if(firstProfile&&sessionStorage.getItem('notai-private-shirt-handoff')){location.assign('/wearer.html');return;}
  if(firstProfile){
    await bindShirt(client,user,shirtState(user.id,true));
    const destination=await resumeShirt(client);

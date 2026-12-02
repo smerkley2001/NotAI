@@ -123,7 +123,16 @@ async function initialize(){
  if(page==='account'){
   if(!user){routeLogin();return;}
   await loadProfile();
-  if(writesEnabled)await bindShirt(client,user,shirtState(user.id,!profile));
+  if(writesEnabled){
+    await bindShirt(client,user,shirtState(user.id,!profile));
+    if(profile){
+      const destination=await resumeShirt(client);
+      if(destination){
+        const link=document.createElement('a');link.href=destination;link.className='secondary';
+        link.textContent='Continue my shirt';$('account-content').prepend(link);
+      }
+    }
+  }
   importPanel();
  }
  if(page==='reset'){

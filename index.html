@@ -29,23 +29,14 @@ input,select{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:8px;
 .tabs{text-align:center;margin-bottom:12px}
 .tabs button{border:0;padding:9px 20px;border-radius:8px;margin:0 3px;font-weight:700;cursor:pointer}
 .tabs .active{background:#101828;color:white}
-.stage{min-height:570px;display:flex;justify-content:center;align-items:center;background:radial-gradient(circle at 50% 25%,#fff 0,#f5f7fa 45%,#e8edf3 100%);border-radius:12px;overflow:hidden}
-.tee{position:relative;width:min(100%,430px);aspect-ratio:384/479;filter:drop-shadow(0 18px 20px #0002)}
-.tee img{display:block;width:100%;height:100%;object-fit:cover;border-radius:10px}
 .art{visibility:hidden;position:absolute;left:50%;top:48.5%;transform:translate(-50%,-50%);width:44%;text-align:center;color:white;text-shadow:0 1px 2px #0005}
 .main{font-size:25px;line-height:1.02;font-weight:800;text-align:center;letter-spacing:-.5px}
 .accent{display:inline-block}
 .underline{height:3px;width:42px;margin:7px auto 11px}
 .sub{font-size:10px;line-height:1.28;letter-spacing:.25px;margin:3px auto;max-width:185px;text-align:center}
 .symbol{text-align:center;margin-top:9px;font-size:20px}
-.back{position:absolute;left:50%;top:51%;transform:translate(-50%,-50%);width:46%;text-align:center;color:white;display:none;text-shadow:0 1px 2px #0005}
-.qr{width:108px;height:108px;background:repeating-conic-gradient(#111 0 25%,white 0 50%) 0/13px 13px;border:7px solid white;margin:10px auto}
-.back h2{margin:0}.back p{margin:5px}
-.credit{font-size:12px;color:#bfe8ff}
 .note{text-align:center;color:#667085;font-size:12px;margin-top:10px}
-.aiResult{display:none;margin-top:16px;border-top:1px solid #eaecf0;padding-top:16px}
 .aiResult h3{margin:0 0 8px;font-size:16px}
-.aiResult img{display:block;width:100%;max-width:430px;margin:0 auto;border-radius:12px;box-shadow:0 10px 26px #10182820}
 .aiBadge{display:inline-block;font-size:11px;background:#f2f4f7;color:#475467;border-radius:999px;padding:5px 9px;margin-bottom:9px}
 .aiStatus{font-size:13px;color:#667085;text-align:center;padding:10px}
 @media(max-width:800px){
@@ -56,14 +47,10 @@ input,select{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:8px;
   .grid{grid-template-columns:1fr}
   .panel,.preview{padding:16px}
   .preview{order:-1}
-  .stage{min-height:auto;padding:0}
-  .tee{width:min(100%,390px)}
   .art{top:48.5%;width:45%}
   .main{font-size:24px}
   .sub{font-size:9.5px;max-width:175px}
   .symbol{font-size:20px}
-  .back{top:51%;width:48%}
-  .qr{width:88px;height:88px}
   .top{height:58px}
 }
 .icon svg{width:22px;height:22px}.panel #share-design,.panel #save-copy,.panel #restore-revision{border:1px solid #aab8c4;border-radius:8px;background:white;padding:10px;margin-top:10px}.panel #proof-link{display:block;margin:14px 0;font-weight:700}.panel #proof-link[hidden]{display:none}.panel details{margin:16px 0}.panel #word-suggestions button{display:block;padding:8px;margin:8px 0}
@@ -79,9 +66,16 @@ input,select{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:8px;
 <label for='design-name'>Design name</label><input id='design-name' value='My first design' maxlength='120'><button class='buy' id='save-design'>Save my design</button><button id='share-design'>Share saved design</button><input id='share-url' aria-label='Shared design link' readonly hidden><a id='proof-link' href='/designs.html' hidden>Review print proof and order →</a><p><a href='/shares.html'>My shares</a> · <a href='/gifts.html'>Gifts</a> · <a href='/sizes.html'>Size guide</a></p><details><summary>Optional AI wording help</summary><p>AI can suggest wording. You choose the final words.</p><label for='word-idea'>What would you like your shirt to say about you?</label><input id='word-idea' maxlength='300'><button id='suggest-words' type='button'>Suggest two-line ideas with AI</button><div id='word-suggestions'></div></details><button id='save-copy' hidden>Save as a new copy</button><div id='design-history' hidden><label for='revision-select'>Earlier versions</label><select id='revision-select'></select><button id='restore-revision'>Restore as a new version</button></div><p id='status' role='status' aria-live='polite'></p><p>Save, review your proof, then choose an available size to order. <a href='/designs.html'>My saved designs</a></p>
 </section></div>
 <div class='preview'><div class='preview-heading'><div><span class='hero-kicker'>Your idea, taking shape</span><h2>Your shirt.</h2></div><span class='preview-pill' id='preview-kind'>Live design</span></div><div class='preview-mode' aria-label='Preview mode'><button id='designView' aria-pressed='true'>Design view</button><button id='aiView' aria-pressed='false' disabled>AI preview</button></div><div class='tabs'><button id='frontBtn' class='active'>FRONT</button><button id='backBtn'>BACK</button></div><div class='stage'><div class='tee'>
-<img id='shirtPhoto' src='shirt-charcoal-front.png' alt='Customized charcoal T-shirt preview'>
+<img id='shirtPhoto' width='384' height='479' src='shirt-charcoal-front.png' alt='Customized charcoal T-shirt preview'>
 <div class='art' id='front'><div class='main'>Not AI,<br>Just <span class='accent'>I.</span></div><div class='underline'></div><div class='sub' id='p1'></div><div class='sub' id='p2'></div><div class='symbol' id='symbol'></div></div>
-<img id='canonical-art' alt='Your print artwork' style='position:absolute;left:50%;top:48.5%;transform:translate(-50%,-50%);width:44%;height:auto;object-fit:contain'><div class='back' id='back'><h2>LIKE THE SHIRT?</h2><div class='qr' style='background:white;display:flex;align-items:center;justify-content:center;color:#111;font-size:12px'>Your unique QR<br>is created with<br>your order</div><p>Make yours.</p><div style='font-size:10px;margin-top:6px'>notaijusti.com/s/your-shirt</div><div class='credit'>Earn $3 when your shirt inspires an order.</div></div>
+<img id='canonical-art' alt='Your print artwork'>
+<div class='back' id='back'>
+  <h2>LIKE THE SHIRT?</h2>
+  <div class='qr'>Your unique QR<br>is created with<br>your order</div>
+  <p>Make yours.</p>
+  <div class='back-url'>notaijusti.com/s/your-shirt</div>
+  <div class='credit'>Earn $3 when your shirt inspires an order.</div>
+</div>
 </div><div class='aiResult' id='aiResult' hidden><div id='aiProgress' class='ai-progress' hidden><span class='preview-spinner' aria-hidden='true'></span><strong>Bringing your idea to life</strong><p>Your design is being rendered onto the shirt. This may take a minute or two.</p></div><img id='aiImage' alt='AI illustration of your current shirt design' hidden></div></div><div class='preview-actions'><button class='aiButton' id='aiPreviewBtn'>See a realistic AI preview <span aria-hidden='true'>↗</span></button><a class='edit-jump' href='#edit-controls'>Make it yours ↓</a></div><p id='aiStatus' class='ai-status' role='status' aria-live='polite'>Edit instantly in Design view. Optional AI previews show the front of your shirt.</p><details class='personal-preview' id='personal-preview'><summary>See it on me <span>Use your own photo</span></summary><p>A clear photo of one adult, facing the camera, with the upper body visible works best. Wear a regular top and use good lighting.</p><label for='personal-photo'>Choose your photo</label><input id='personal-photo' type='file' accept='image/jpeg,image/png,image/webp'><div id='photo-selected' hidden><img id='photo-thumb' alt='Your selected reference photo'><button id='remove-photo' type='button'>Remove photo</button></div><label class='check'><input id='photo-consent' type='checkbox'><span>I am 18 or older, this is a photo of me, and I agree to send it to OpenAI to create this preview.</span></label><p class='photo-privacy'>We do not save your original photo or generated preview. Your photo stays in this page until you generate; it is then sent to OpenAI. Provider retention policies apply. Removing it clears it from this page, but cannot recall an already submitted request.</p><p class='photo-account'>Sign-in and a completed profile are required. Up to three image-preview attempts per account in 24 hours, including unsuccessful attempts.</p><a href='/signin.html?next=/index.html' id='preview-signin' class='secondary'>Sign in to create previews</a><p id='photo-status' role='status' aria-live='polite'></p></details><a id='download-preview' class='secondary' download='notai-my-preview.png' hidden>Download my preview</a><p class='preview-disclaimer'>AI previews are illustrations, not fit predictions. Review your saved print proof before ordering.</p></div></div><div class='note'>Live customizer preview • Production shirts will receive a unique notaijusti.com QR</div></div></div></div>
 
 <script>

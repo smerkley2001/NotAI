@@ -26,6 +26,8 @@
 .network-people{list-style:none;padding:0;margin:0}
 .network-people>li{margin:.45rem 0}
 .connection-row{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .8rem}
+.connection-identity{display:grid;gap:.1rem;min-width:0}
 .connection-name{font-weight:600;overflow-wrap:anywhere}
+.connection-distance{font-size:.875rem;color:var(--muted,#52636a)}
 .branch-toggle{font-size:.9rem;margin:0}
 .network-branch.indented{border-inline-start:2px solid var(--line,#d4e1dc);margin:.4rem 0 .55rem .25rem;padding-inline-start:clamp(.5rem,2.5vw,1.2rem)}

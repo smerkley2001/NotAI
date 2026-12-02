@@ -54,7 +54,10 @@ function fillBranch(container,page,parentKey,depth){
   const people=el('ul',undefined,'network-people');
   for(const person of page.children){
     const item=el('li'),row=el('div',undefined,'connection-row');
-    row.append(el('span',personName(person),'connection-name'));
+    const identity=el('div',undefined,'connection-identity');
+    identity.append(el('span',personName(person),'connection-name'),
+      el('span',depth===1?'Inspired by you':depth+' connections away','connection-distance'));
+    row.append(identity);
     item.append(row);
     if(person.branch){
       const toggle=el('button','Show connections','secondary branch-toggle');

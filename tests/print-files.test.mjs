@@ -38,6 +38,10 @@ test('finished back prints decode to the right unique shirt for dark and white f
     assert.doesNotMatch(svg.toString(),/<text\b|font-family/);
     const address='notaijusti.com/s/'+code.slice(0,4)+'-'+code.slice(4);
     assert.ok(svg.toString().includes(address));
+    if(shirt_color==='black'){
+      const replacement=renderBack({...design,shirt_color},t,rendererVersion,'JKLM4567');
+      assert.notEqual(digest(png),digest(replacement.png),'The typed code must change the visible ink even with the same QR');
+    }
     const qr=jsQR(new Uint8ClampedArray(decoded.data),decoded.width,decoded.height);
     assert.equal(qr?.data,'https://notaijusti.com/s/'+t);
     assert.equal(decoded.data[3],0);hashes.add(digest(png));

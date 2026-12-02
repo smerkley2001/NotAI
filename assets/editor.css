@@ -25,6 +25,9 @@
   display: block;
   width: 100%;
   height: auto;
+  /* The photos have a narrow white border, widest along the bottom. */
+  transform: scale(1.025);
+  transform-origin: center 12%;
 }
 
 #canonical-art,

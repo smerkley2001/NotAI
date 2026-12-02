@@ -5,7 +5,7 @@ async function checkShirtPlacement(page, width) {
   const front = await page.locator('#canonical-art').evaluate(async art => {
     const photo = document.getElementById('shirtPhoto');
     await Promise.all([art.decode(), photo.decode()]);
-    const shirt = photo.getBoundingClientRect();
+    const shirt = photo.closest('.tee').getBoundingClientRect();
     const print = art.getBoundingClientRect();
     const frame = photo.closest('.stage').getBoundingClientRect();
 
@@ -35,7 +35,7 @@ async function checkShirtPlacement(page, width) {
   await page.locator('#backBtn').click();
   assert.equal(await page.locator('#canonical-art').isVisible(), false);
   const back = await page.locator('#back').boundingBox();
-  const shirt = await page.locator('#shirtPhoto').boundingBox();
+  const shirt = await page.locator('.tee').boundingBox();
   assert.ok(back.y > shirt.y + shirt.height * 0.31, 'Back print clears the collar');
   assert.ok(back.y + back.height < shirt.y + shirt.height * 0.78, 'Back print fits the shirt');
   await page.locator('#frontBtn').click();

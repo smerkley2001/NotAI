@@ -5,7 +5,7 @@ import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
 import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
 import {printfulClient,issue} from '../lib/printful.js';
 import {trackPrintfulAttempt} from '../lib/printful-errors.js';
-import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,approvePrintful,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
+import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,reviewPrintfulRetry,approvePrintful,approvePrintfulRetry,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
 export default async function handler(req,res){
   noStore(res);
   if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -18,10 +18,13 @@ export default async function handler(req,res){
       if(b.action==='preview_garments')return res.status(200).json(await previewGarments(store,printfulClient(),b.order_id));
       if(b.action==='review_printful')return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'review',
         ()=>reviewPrintful(store,printfulClient(),b.order_id,b.estimate_ticket)));
-      if(b.action==='approve_printful'){
+      if(b.action==='review_printful_retry')return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'review',
+        ()=>reviewPrintfulRetry(store,printfulClient(),b.order_id)));
+      if(b.action==='approve_printful'||b.action==='approve_printful_retry'){
         if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
+        const approve=b.action==='approve_printful_retry'?approvePrintfulRetry:approvePrintful;
         return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'approval',
-          ()=>approvePrintful(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order))));
+          ()=>approve(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order))));
       }
       if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await dispatchQuietly(store,b.order_id);return res.status(200).json(refreshed);}
       if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));

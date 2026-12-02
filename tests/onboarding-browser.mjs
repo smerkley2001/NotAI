@@ -35,7 +35,10 @@ try{
     await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async route=>{
       const req=route.request(),endpoint=new URL(req.url()).pathname.split('/').pop();
       let body=null;
-      if(endpoint==='read_shirt')body={handle:'the_wearer',story:null,design:null};
+      if(endpoint==='read_shirt'){
+        assert.equal(req.postDataJSON().p_token,'p7km-3t6b');
+        body={handle:'the_wearer',story:null,design:null,token:'af'.repeat(16)};
+      }
       if(endpoint==='user')body=user;
       if(endpoint==='signup'){staged=req.postDataJSON().data.notai_resume;body={...user,identities:[{id}],session:null};}
       if(endpoint==='profiles'){
@@ -50,7 +53,7 @@ try{
   }
   const page=await phone.newPage();page.on('pageerror',e=>errors.push(e.message));
   const token='af'.repeat(16);
-  await page.goto(origin+'/s/'+token);
+  await page.goto(origin+'/s/p7km-3t6b');
   await page.getByRole('link',{name:'Sign in to keep this connection'}).waitFor();
   await page.getByRole('link',{name:'Start my own design'}).click();
   await page.locator('#l1').fill('Carried across devices');

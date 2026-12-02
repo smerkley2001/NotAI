@@ -33,9 +33,11 @@ test('print PNG has explicit 300 DPI and sRGB metadata',()=>{
 
 test('finished back prints decode to the right unique shirt for dark and white fabric',()=>{
   const hashes=new Set();
-  for(const [shirt_color,t] of [['black',token],['white','1234abcd1234abcd1234abcd1234abcd']]){
-    const {svg,png}=renderBack({...design,shirt_color},t);const decoded=PNG.sync.read(png);
+  for(const [shirt_color,t,code] of [['black',token,'P7KM3T6B'],['white','1234abcd1234abcd1234abcd1234abcd','582Q7PYZ']]){
+    const {svg,png}=renderBack({...design,shirt_color},t,rendererVersion,code);const decoded=PNG.sync.read(png);
     assert.doesNotMatch(svg.toString(),/<text\b|font-family/);
+    const address='notaijusti.com/s/'+code.slice(0,4)+'-'+code.slice(4);
+    assert.ok(svg.toString().includes(address));
     const qr=jsQR(new Uint8ClampedArray(decoded.data),decoded.width,decoded.height);
     assert.equal(qr?.data,'https://notaijusti.com/s/'+t);
     assert.equal(decoded.data[3],0);hashes.add(digest(png));
@@ -43,6 +45,8 @@ test('finished back prints decode to the right unique shirt for dark and white f
   }
   assert.equal(hashes.size,2);
   assert.throws(()=>renderBack(design,'../invalid'));
+  assert.throws(()=>renderBack(design,token),/shirt code/);
+  assert.throws(()=>renderBack(design,null),/shirt token/);
 });
 
 test('missing glyphs and control characters are rejected before payment; accented letters work',()=>{
@@ -53,7 +57,7 @@ test('missing glyphs and control characters are rejected before payment; accente
 function fixture(){
   const state={job:'pending',attempts:0,manifest:[],objects:new Map(),uploads:0,failUpload:0,failCommit:false,paid:true};
   const items=[{id:'item',quantity:2,personalization_snapshot:{...design},product_snapshot:{color:'charcoal',size:'M'}}];
-  const shirts=[{id:'shirt1',unit_number:1,qr_token:token},{id:'shirt2',unit_number:2,qr_token:'1234abcd1234abcd1234abcd1234abcd'}];
+  const shirts=[{id:'shirt1',unit_number:1,qr_token:token,shirt_addresses:{code:'P7KM3T6B'}},{id:'shirt2',unit_number:2,qr_token:'1234abcd1234abcd1234abcd1234abcd',shirt_addresses:{code:'582Q7PYZ'}}];
   const client={
     rpc:async(name,args)=>{
       if(name==='claim_order_print_job'){
@@ -75,7 +79,7 @@ function fixture(){
       async download(path){return state.objects.has(path)?{data:new Blob([state.objects.get(path)])}:{error:new Error('missing')};}
     };}}
   };
-  const renderer={front:async d=>({svg:Buffer.from('front:'+d.line1),png:Buffer.from('front-png:'+d.line1)}),back:async(d,t)=>({svg:Buffer.from('back:'+t),png:Buffer.from('back-png:'+t)})};
+  const renderer={front:async d=>({svg:Buffer.from('front:'+d.line1),png:Buffer.from('front-png:'+d.line1)}),back:async(d,t,v,code)=>{assert.equal(v,rendererVersion);assert.equal(code,shirts.find(s=>s.qr_token===t).shirt_addresses.code);return {svg:Buffer.from('back:'+t+code),png:Buffer.from('back-png:'+t+code)};}};
   return {state,client,items,shirts,renderer};
 }
 

@@ -1,7 +1,7 @@
 import {handoffControls} from './wearer.js';
 import {demoActive,demoEntry} from './guest.js';
 import {shirtPreview} from './proof.js';
-import {qrSvg,qrPng,shirtUrl,download} from './qr.js';
+import {qrSvg,qrPng,shirtUrl,printedShirtAddress,download} from './qr.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
 import {money,uuidPattern,validateDesign} from './design-model.js';
 const mode=document.body.dataset.page;const list=document.getElementById('items');let archived=false,offset=0;
@@ -97,7 +97,7 @@ function fillBranch(container,page,parentKey,depth){
   }
 }
 async function network(){
- const account=await member();const r=await client.from('shirts').select('id,user_id,wearer_id,unit_number,qr_token,qr_state,story,story_public,design_public,created_at').order('created_at',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
+ const account=await member();const r=await client.from('shirts').select('id,user_id,wearer_id,unit_number,qr_token,qr_state,story,story_public,design_public,created_at,shirt_addresses(code)').order('created_at',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
  if(offset===0){
    const page=await branch();
    list.replaceChildren();
@@ -109,7 +109,7 @@ async function network(){
    list.append(section);
  }
  if(!r.data.length&&offset===0)list.append(el('p','Your purchased shirts will appear here. Each shirt will have its own QR identity.','empty'));
- for(const shirt of r.data){const c=el('article',undefined,'card');c.append(el('h2','Shirt '+shirt.unit_number+' · '+shirt.qr_token.slice(-6)),el('p',new Date(shirt.created_at).toLocaleDateString()),el('p','QR status: '+shirt.qr_state));const qr=el('img');qr.className='qr-image';qr.alt='QR code linking to this shirt’s permanent page';qr.src=await qrPng(shirt.qr_token);c.append(qr,link('Open shirt page',shirtUrl(shirt.qr_token)));const downloadSvg=el('button','Download QR SVG','secondary');downloadSvg.onclick=()=>act(downloadSvg,async()=>download(await qrSvg(shirt.qr_token),'notai-shirt-'+shirt.qr_token+'.svg'));c.append(downloadSvg);const downloadPng=el('button','Download QR PNG','secondary');downloadPng.onclick=()=>act(downloadPng,async()=>{const a=el('a');a.href=await qrPng(shirt.qr_token);a.download='notai-shirt-'+shirt.qr_token+'.png';a.click();});c.append(downloadPng);if(shirt.qr_state==='pending')c.append(el('p','This code is reserved for your shirt. Scanning will work after payment is confirmed.'));
+ for(const shirt of r.data){const c=el('article',undefined,'card');c.append(el('h2','Shirt '+shirt.unit_number+' · '+shirt.qr_token.slice(-6)),el('p',new Date(shirt.created_at).toLocaleDateString()),el('p','QR status: '+shirt.qr_state));const qr=el('img');qr.className='qr-image';qr.alt='QR code linking to this shirt’s permanent page';qr.src=await qrPng(shirt.qr_token);const address=shirt.shirt_addresses?.code?printedShirtAddress(shirt.shirt_addresses.code):null;c.append(qr,address?link(address,'https://'+address):link('Open shirt page',shirtUrl(shirt.qr_token)));const downloadSvg=el('button','Download QR SVG','secondary');downloadSvg.onclick=()=>act(downloadSvg,async()=>download(await qrSvg(shirt.qr_token),'notai-shirt-'+shirt.qr_token+'.svg'));c.append(downloadSvg);const downloadPng=el('button','Download QR PNG','secondary');downloadPng.onclick=()=>act(downloadPng,async()=>{const a=el('a');a.href=await qrPng(shirt.qr_token);a.download='notai-shirt-'+shirt.qr_token+'.png';a.click();});c.append(downloadPng);if(shirt.qr_state==='pending')c.append(el('p','This code is reserved for your shirt. Scanning will work after payment is confirmed.'));
  if((shirt.wearer_id||shirt.user_id)===account.profile.id){const form=el('form');const story=el('textarea');story.id='story-'+shirt.id;story.maxLength=1000;story.value=shirt.story;const label=el('label','The story behind this shirt (optional)');label.htmlFor=story.id;const publicStory=el('input');publicStory.type='checkbox';publicStory.checked=shirt.story_public;const sl=el('label');sl.className='check';sl.append(publicStory,el('span','Show my story to anyone who scans this shirt'));const publicDesign=el('input');publicDesign.type='checkbox';publicDesign.checked=shirt.design_public;const dl=el('label');dl.className='check';dl.append(publicDesign,el('span','Show my design on the public shirt page'));const save=el('button','Save shirt privacy','primary');save.type='submit';form.append(label,story,sl,dl,save);form.onsubmit=async e=>{e.preventDefault();await act(save,async()=>{requireWrites();const done=await client.rpc('shirt_settings',{p_id:shirt.id,p_story:story.value,p_story_public:publicStory.checked,p_design_public:publicDesign.checked});if(done.error)throw done.error;notify('Shirt story and privacy settings saved.');});};c.append(form);if(!shirt.wearer_id&&shirt.qr_state==='active')c.append(handoffControls(shirt.id));}else c.append(el('p','This shirt belongs to its wearer. They control its story and future referrals.'));list.append(c);
  }document.getElementById('load-more').hidden=r.data.length<24;
 }

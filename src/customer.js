@@ -3,15 +3,21 @@ import {demoActive,demoEntry} from './guest.js';
 import {backArtwork} from './back-artwork.js';
 import {validatePrintText} from './print-lettering.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork} from './proof.js';import {download,qrSvg,qrPng,shirtUrl,canonicalOrigin} from './qr.js';
+import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork} from './proof.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
 const mode=document.body.dataset.page;const params=new URLSearchParams(location.search);const root=document.getElementById('items');
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function link(text,href){const a=el('a',text,'secondary');a.href=href;return a;}
 function button(text,fn){const b=el('button',text,'secondary');b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){fail(e);}finally{b.disabled=false;}};return b;}
-function token(prefix){const t=params.get('token')||location.pathname.split('/').pop();if(!/^[a-f0-9]{32}$/.test(t))throw new Error('That link is invalid.');return t;}
+function token(){
+  const t=params.get('token')||location.pathname.replace(/\/$/,'').split('/').pop();
+  if(!shirtTokenPattern.test(t)&&!(mode==='shirt'&&shirtCodePattern.test(t)))throw new Error('That link is invalid.');
+  return t;
+}
 function draft(design){sessionStorage.setItem('notai-unsaved-design',JSON.stringify({name:'My inspired design',design:validateDesign(design)}));location.assign('/index.html');}
 async function publicPage(){let keepOnAccount=false;const t=token();const rpc=mode==='share'?'read_share':'read_shirt';const r=await client.rpc(rpc,{p_token:t});if(r.error)throw r.error;if(!r.data)throw new Error(mode==='share'?'This design link is no longer available.':'This shirt link is not active.');root.replaceChildren();
- if(mode==='shirt'){root.append(el('h2',r.data.handle?'A shirt from @'+r.data.handle:'A shirt from another human.'));if(r.data.story)root.append(el('p',r.data.story,'shirt-story'));else root.append(el('p','Their story is theirs to share. Make a shirt that tells yours.'));const scan=rememberScan(t);
+ if(mode==='shirt'){root.append(el('h2',r.data.handle?'A shirt from @'+r.data.handle:'A shirt from another human.'));if(r.data.story)root.append(el('p',r.data.story,'shirt-story'));else root.append(el('p','Their story is theirs to share. Make a shirt that tells yours.'));const source=shirtTokenPattern.test(t)?t:r.data.token;
+   if(!shirtTokenPattern.test(source))throw new Error('This shirt link is not active.');
+   const scan=rememberScan(source);
    if(writesEnabled){
      const {data}=await client.auth.getSession();
      if(data.session?.user)await bindShirt(client,data.session.user,scan).catch(()=>{});

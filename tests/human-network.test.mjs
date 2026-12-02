@@ -72,6 +72,20 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   await refund(beaOrder,100);
   await db.exec('reset role');
   for(const path of paths.filter(name=>name>=migration))await migrate(path);
+  // A shirt made before the change keeps its QR and frozen print job. Both addresses use the same privacy rules.
+  const addressFor=async token=>(await first('select a.code from public.shirt_addresses a join public.shirts s on s.id=a.shirt_id where s.qr_token=$1',[token])).code;
+  const readShirt=async address=>(await first('select public.read_shirt($1) as r',[address])).r;
+  const alexCode=await addressFor(alexOrder.token),beaCode=await addressFor(beaOrder.token);
+  assert.match(alexCode,/^[2-9A-HJ-NP-Z]{8}$/);assert.notEqual(alexCode,beaCode);
+  assert.equal((await first('select renderer_version from public.order_print_jobs where order_id=$1',[alexOrder.id])).renderer_version,'notai-print-v1');
+  await role('anon');
+  const pageForAlex=await readShirt(alexOrder.token);
+  for(const code of [alexCode,alexCode.toLowerCase(),alexCode.slice(0,4)+'-'+alexCode.slice(4)])
+    assert.deepEqual(await readShirt(code),{...pageForAlex,token:alexOrder.token});
+  assert.equal(await readShirt(alexCode.slice(0,2)+'-'+alexCode.slice(2)),null);
+  await assert.rejects(q('select * from public.shirt_addresses'),/permission/);
+  await role('authenticated',bea);
+  assert.deepEqual(await q('select code from public.shirt_addresses'),[{code:beaCode}]);
   assert.deepEqual((await network(alex)).children,[{handle:null,branch:null}]);
   assert.deepEqual((await network(bea)).inspired_by,{handle:null});
 
@@ -93,6 +107,7 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   // An older device reconnecting must not overwrite the signup scan.
   await q('select public.remember_my_shirt($1)',[{token:alexOrder.token,scanned_at:Date.now()-86400000}]);
   const camOrder=await order(cam);
+  assert.match(await addressFor(camOrder.token),/^[2-9A-HJ-NP-Z]{8}$/);
   const attr=await first('select referrer_id from public.referral_attributions where order_id=$1',[camOrder.id]);
   assert.equal(attr.referrer_id,bea.profile);
   const dee=await customer('dee'),em=await customer('emma'),fox=await customer('fox');
@@ -116,7 +131,8 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   await refund(beaOrder,beaOrder.total_minor);
   assert.equal((await network(alex)).children[0].handle,'bea');
   await role('anon');
-  assert.equal((await first('select public.read_shirt($1) as r',[beaOrder.token])).r,null);
+  assert.equal(await readShirt(beaOrder.token),null);
+  assert.equal(await readShirt(beaCode),null);
   await assert.rejects(q('select public.network_branch()'),/permission/);
   await assert.rejects(q("select public.remember_my_shirt('{}')"),/permission/);
   await assert.rejects(q('select * from notai_private.shirt_continuations'),/permission/);

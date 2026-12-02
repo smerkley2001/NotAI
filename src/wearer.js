@@ -11,7 +11,7 @@ export function handoffControls(id){
     input.value=cancel?'':new URL('/wearer.html#'+data,location.origin).href;input.hidden=cancel;
     if(!cancel){input.focus();input.select();}notify(cancel?'Handoff link cancelled.':'Copy this private link and send it to the wearer.');
   }
-  panel.append(el('summary','Give this shirt to its wearer'),el('p','Scan the shirt and match the last six characters of its address to the shirt listed here. Send the private link to its wearer. It expires in seven days. Creating a new link cancels the previous one. After acceptance, the wearer controls the story and future referral credits.'),button('Create private handoff link',()=>manage(false)),input,button('Cancel handoff link',()=>manage(true)));return panel;
+  panel.append(el('summary','Give this shirt to its wearer'),el('p','Match the short address on the shirt to its listing. You can also scan the QR and match the last six characters of its address. Send the private link to its wearer. It expires in seven days. Creating a new link cancels the previous one. After acceptance, the wearer controls the story and future referral credits.'),button('Create private handoff link',()=>manage(false)),input,button('Cancel handoff link',()=>manage(true)));return panel;
 }
 async function claimPage(){
   const key='notai-private-shirt-handoff',fragment=location.hash.slice(1);

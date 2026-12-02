@@ -1,3 +1,4 @@
+import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{try{let file=new URL(req.url,'http://localhost').pathname;if(/^\/s\//.test(file))file='/shirt.html';if(/^\/d\//.test(file))file='/share.html';if(/^\/gift\//.test(file))file='/gift.html';if(file==='/')file='/index.html';const target=path.resolve('dist','.'+file);if(!target.startsWith(path.resolve('dist')+path.sep))throw new Error();const data=await readFile(target);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html');res.end(data);}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(4179,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/tmp/chromium',args:['--no-sandbox']});
 try{const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));const uid='00000000-0000-4000-8000-000000000041';const profile='10000000-0000-4000-8000-000000000041';const revision='20000000-0000-4000-8000-000000000041';const variantUuid='30000000-0000-4000-8000-000000000041';const order='40000000-0000-4000-8000-000000000041';const shirt='50000000-0000-4000-8000-000000000041';const token='a'.repeat(32);const user={id:uid,email:'test@example.invalid',aud:'authenticated',is_anonymous:false,role:'authenticated',app_metadata:{},user_metadata:{}};const jwt=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.test';const session={access_token:jwt,refresh_token:'test',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user};await context.addInitScript(({session})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{session});
@@ -6,7 +7,7 @@ const variant={id:variantUuid,sku:'BLACK_M',product_name:'Cotton tee',color_key:
 let body={readiness:{database:true,stripe:false,webhook:false,enabled:false,mode:'missing'},settings:{ordering_open:false,shipping_minor:599,fulfillment_note:'Made to order'},variants:[variant],orders:[{id:order,order_number:7,payment_status:'paid',fulfillment_status:'unfulfilled',total_minor:3398,currency:'USD'}]};const requests=[];
 await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({auth_user_id:uid})}));
 await context.route('**/api/owner',async r=>{if(r.request().method()==='POST'){const b=r.request().postDataJSON();requests.push(b);if(b.action==='settings')body.settings=b;if(b.action==='production')body.orders[0].fulfillment_status='in_production';}await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(r.request().method()==='POST'?{saved:true}:body)});});
-await page.goto('http://127.0.0.1:4179/owner.html');await page.getByText('Payment mode: missing.',{exact:false}).waitFor();await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:'/tmp/notai-owner-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
+await page.goto('http://127.0.0.1:4179/owner.html');await page.getByText('Payment mode: missing.',{exact:false}).waitFor();await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
 await context.unroute('**/api/owner');await context.route('**/api/owner',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Owner access required.'})}));await page.reload();await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();assert.equal(await page.locator('#owner-content').isVisible(),false);console.log('PASS owner setup/product/shipping/production, non-owner denial, mobile layout');
 
 await context.unroute('https://dompwdardnqvmoncawrk.supabase.co/**');
@@ -18,12 +19,22 @@ const queue={id:order,order_number:42,order_items:[{product_snapshot:{fulfillmen
  order_print_jobs:{state:'ready'},printful_submissions:{state:'awaiting_approval'}};
 const quote={quote_id:revision,paid_minor:5598,cost:{total:3500,breakdown:{subtotal:3000,shipping:500,tax:0}},
  recipient:{name:'Test Human',address1:'123 Test Way',city:'Austin',state_code:'TX',zip:'78701',country_code:'US'},
- units:[1,2].map(n=>({id:String(n),product:'Bella+Canvas 3001',size:'2XL',color:'Black',front:'/shirt-black-front.png',back:'/shirt-black-back.png?shirt='+n}))};
-const deskActions=[];let priceChanged=true;
+ units:[1,2].map(n=>({id:String(n),product:'Bella+Canvas 3001',variant:4020,size:'2XL',color:'Black',front:'/shirt-black-front.png',back:'/shirt-black-back.png?shirt='+n}))};
+const deskActions=[];let priceChanged=true,priceFails=true,pending=true,layoutFails=true;
+const layout={image:'/shirt-black-front.png',background:null,color:'#fff',aspect:0.8,overlay:false,left:25,top:30,width:50,height:45};
 await context.route('**/api/fulfillment',async route=>{
  if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue]}});
  const b=route.request().postDataJSON();deskActions.push(b);
- if(b.action==='review_printful')return route.fulfill({json:quote});
+ if(b.action==='preview_print_files')return route.fulfill({json:{units:quote.units}});
+ if(b.action==='preview_garments'){
+   if(layoutFails){layoutFails=false;return route.fulfill({status:503,json:{error:'Layout unavailable'}});}
+   return route.fulfill({json:{layouts:{4020:{front:layout,back:{...layout,image:'/shirt-black-back.png'}}}}});
+ }
+ if(b.action==='review_printful'){
+   if(priceFails){priceFails=false;return route.fulfill({status:503,json:{error:'Printful could not be reached.'}});}
+   if(pending){pending=false;return route.fulfill({json:{pending:true,estimate_ticket:{id:'ticket'}}});}
+   return route.fulfill({json:quote});
+ }
  if(b.action==='refresh_printful')return route.fulfill({json:{state:'pending'}});
  assert.equal(b.action,'approve_printful');assert.equal(b.quote_id,quote.quote_id);
  if(priceChanged){priceChanged=false;quote.cost.total=3975;return route.fulfill({status:409,json:{error:'Printful’s cost increased. Review the new total before sending.'}});}
@@ -34,12 +45,27 @@ await page.goto('http://127.0.0.1:4179/fulfillment.html');await page.getByText('
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 assert.equal(await page.getByRole('button',{name:'Record shipment'}).count(),0);
 await page.getByRole('button',{name:'Review for Printful'}).click();
+await page.getByRole('button',{name:'Retry estimate'}).waitFor();
+assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
+await page.getByRole('button',{name:'Enlarge Personalized front'}).first().click();
+await page.getByRole('dialog').waitFor();
+assert.equal(await page.getByRole('dialog').locator('.print-view').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 21, 21)');
+await page.keyboard.press('Escape');
+await page.getByText('See placement on the shirt',{exact:true}).click();
+await page.getByRole('button',{name:'Retry garment preview'}).click();
+await page.getByText(/These previews use Printful/).waitFor();
+assert.equal(await page.locator('.garment-layout .fulfillment-proofs').count(),2);
+await page.getByText('See placement on the shirt',{exact:true}).click();
+await page.getByRole('button',{name:'Retry estimate'}).click();
+await page.getByText('Printful is calculating the cost. Your order is on hold.').waitFor();
+assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 await page.getByText('Maximum Printful charge to approve').waitFor();
-assert.equal(await page.locator('.fulfillment-proofs img').count(),4);
+assert.equal(await page.locator('.fulfillment-proofs:visible img').count(),4);
 assert.equal(await page.locator('address').innerText().then(s=>s.includes('78701')),true);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.getByRole('button',{name:'Keep on hold'}).click();
-assert.deepEqual(deskActions.map(a=>a.action),['review_printful']);
+assert.equal(deskActions.filter(a=>a.action==='approve_printful').length,0);
+assert.deepEqual(deskActions.filter(a=>a.estimate_ticket).map(a=>a.estimate_ticket),[{id:'ticket'}]);
 await page.setViewportSize({width:1280,height:850});
 await page.getByRole('button',{name:'Review for Printful'}).click();
 await page.getByRole('button',{name:'Approve and send to Printful'}).click();

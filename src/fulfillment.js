@@ -28,16 +28,81 @@ function button(label,style,action){
   };
   return node;
 }
-function proof(url,label){
-  const link=el('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-  const img=el('img');img.src=url;img.alt=label+' print file, open full size';img.loading='lazy';img.referrerPolicy='no-referrer';
-  link.append(img);
-  const figure=el('figure');figure.append(link,el('figcaption',label));
-  return figure;
+const fabric={black:'#151515',charcoal:'#46474a',navy:'#17263c',white:'#fff'};
+function picture(url,alt=''){
+  const img=el('img');img.src=url;img.alt=alt;img.referrerPolicy='no-referrer';return img;
+}
+function printView(url,label,color,layout){
+  const frame=el('span',null,'print-view');
+  const art=picture(url,label);
+  if(!layout){
+    frame.style.aspectRatio='5 / 6';frame.style.backgroundColor=fabric[String(color).toLowerCase()]||'#555';
+    frame.append(art);return frame;
+  }
+  frame.style.aspectRatio=String(layout.aspect);
+  frame.style.backgroundColor=layout.color||'#fff';
+  const template=picture(layout.image);
+  if(layout.background)frame.append(picture(layout.background));
+  if(!layout.overlay)frame.append(template);
+  Object.assign(art.style,{left:layout.left+'%',top:layout.top+'%',width:layout.width+'%',height:layout.height+'%'});
+  frame.append(art);
+  if(layout.overlay)frame.append(template);
+  return frame;
+}
+function proof(unit,side,index,layout=null){
+  const label=side==='front'?'Personalized front':'QR back · shirt '+(index+1);
+  if(!unit[side])return el('p',label+' is unavailable.');
+  const figure=el('figure'),zoom=el('button',null,'proof-zoom');
+  zoom.type='button';zoom.setAttribute('aria-label','Enlarge '+label);
+  const view=()=>printView(unit[side],label,unit.color,layout);
+  const small=view();
+  if(layout)for(const img of small.querySelectorAll('img'))img.addEventListener('error',()=>{
+    if(zoom.isConnected)zoom.replaceWith(el('p','Garment image unavailable. See the saved print file above.'));
+  },{once:true});
+  zoom.append(small);zoom.onclick=()=>{
+    const dialog=el('dialog',null,'artwork-dialog');dialog.setAttribute('aria-label',label);
+    const close=el('button','Close','secondary');close.type='button';close.onclick=()=>dialog.close();
+    dialog.append(close,view());document.body.append(dialog);
+    dialog.addEventListener('close',()=>{dialog.remove();zoom.focus();},{once:true});
+    dialog.showModal();close.focus();
+  };
+  figure.append(zoom,el('figcaption',label));return figure;
+}
+function showProofs(target,order,units,canShowGarment){
+  target.replaceChildren();
+  const draw=(where,layouts)=>{
+    for(const [index,unit] of units.entries()){
+      where.append(el('h3','Shirt '+(index+1)+' · '+[unit.product,unit.color,unit.size].join(' · ')));
+      const pair=el('div',null,'fulfillment-proofs');
+      for(const side of ['front','back']){
+        const layout=layouts?.[unit.variant]?.[side];
+        pair.append(layouts&&!layout?el('p',side+' layout unavailable.'):proof(unit,side,index,layout));
+      }
+      where.append(pair);
+    }
+  };
+  draw(target,null);
+  if(!canShowGarment)return;
+  const details=el('details',null,'garment-layout');
+  const summary=el('summary','See placement on the shirt'),body=el('div');
+  let loaded=false,loading=false;
+  const fetchLayouts=async()=>{
+    if(loaded||loading||!details.open)return;
+    loading=true;body.replaceChildren(el('p','Loading Printful garment layouts…'));
+    try{
+      const {layouts}=await post(order,'preview_garments');
+      if(!units.some(u=>layouts?.[u.variant]?.front||layouts?.[u.variant]?.back))throw new Error('Printful has no matching template for this garment.');
+      body.replaceChildren(el('p','These previews use Printful’s garment templates and the placement set for printing. Fabric and final placement can vary.'));
+      draw(body,layouts);loaded=true;
+    }catch{
+      body.replaceChildren(el('p','The Printful garment layout is unavailable. The saved print files are shown above.'),button('Retry garment preview','secondary',fetchLayouts));
+    }finally{loading=false;}
+  };
+  details.append(summary,body);details.ontoggle=fetchLayouts;target.append(details);
 }
 const costLabels={subtotal:'Shirts and printing',discount:'Printful discount',shipping:'Shipping',tax:'Tax',vat:'VAT',
   additional_fee:'Additional fee',fulfillment_fee:'Fulfillment fee',digitization:'Digitization',retail_delivery_fee:'Delivery fee'};
-function showReview(section,order,review,reviewButton){
+function showQuote(section,order,review,hold,closeReview){
   section.replaceChildren();
   const recipient=review.recipient;
   const address=el('address',[recipient.name,recipient.address1,recipient.address2,[recipient.city,recipient.state_code,recipient.zip].filter(Boolean).join(' '),recipient.country_code].filter(Boolean).join('\n'));
@@ -49,12 +114,7 @@ function showReview(section,order,review,reviewButton){
   }
   amount('Maximum Printful charge to approve',review.cost.total);
   section.append(el('h3','Ship to'),address,cost);
-  for(const [i,unit] of review.units.entries()){
-    section.append(el('h3','Shirt '+(i+1)+' · '+unit.product+' · '+unit.color+' · '+unit.size));
-    const proofs=el('div',null,'fulfillment-proofs');proofs.append(proof(unit.front,'Personalized front'),proof(unit.back,'QR back · shirt '+(i+1)));section.append(proofs);
-  }
   const actions=el('div',null,'card-actions');
-  const hold=button('Keep on hold','secondary',()=>{section.replaceChildren();reviewButton.hidden=false;reviewButton.focus();});
   const send=button('Approve and send to Printful','primary',async()=>{
     hold.disabled=true;
     try{
@@ -62,13 +122,53 @@ function showReview(section,order,review,reviewButton){
       notify(result.state==='waiting_for_printful'?'Approval saved. Printful is checking the files and costs.':'Order #'+order.order_number+' was submitted to Printful.');
       await load();
     }catch(error){
-      section.replaceChildren(el('p',error.message));
-      reviewButton.hidden=false;reviewButton.focus();throw error;
+      closeReview();throw error;
     }finally{hold.disabled=false;}
   });
-  actions.append(send,hold);
+  actions.append(send);
   section.append(el('p','Approval authorizes Printful to charge up to '+money(review.cost.total)+' and print this order.'),actions);
-  section.querySelector('h3').tabIndex=-1;section.querySelector('h3').focus();
+}
+function openReview(section,order,trigger,price){
+  trigger.hidden=true;notify('');
+  const artwork=el('div'),pricing=el('div'),view=el('div');
+  const heading=el('h3','Saved print artwork');heading.tabIndex=-1;
+  const hold=button(price?'Keep on hold':'Close artwork','secondary',closeReview);
+  let timer,loaded=false,ticket=null,polls=0;
+  function closeReview(){
+    clearTimeout(timer);section.replaceChildren();trigger.hidden=false;trigger.focus();
+  }
+  const active=()=>view.isConnected;
+  function display(units){
+    if(active()&&!loaded){showProofs(artwork,order,units,price||order.order_items?.some(i=>i.product_snapshot?.fulfillment_provider==='Printful'));loaded=true;}
+  }
+  async function loadArtwork(){
+    try{display((await post(order,'preview_print_files')).units);}
+    catch(error){if(active()&&!loaded)artwork.replaceChildren(el('p',error.message),button('Retry artwork','secondary',loadArtwork));}
+  }
+  async function priceOrder(){
+    if(!active())return;
+    pricing.replaceChildren(el('p','Getting the Printful estimate…'));
+    try{
+      const review=await post(order,'review_printful',ticket?{estimate_ticket:ticket}:{});
+      if(!active())return;
+      if(review.pending){
+        ticket=review.estimate_ticket;
+        pricing.replaceChildren(el('p','Printful is calculating the cost. Your order is on hold.'));
+        if(++polls<=4)timer=setTimeout(priceOrder,3000);
+        else pricing.append(button('Check estimate','secondary',priceOrder));
+        return;
+      }
+      display(review.units);showQuote(pricing,order,review,hold,closeReview);
+    }catch(error){
+      if(!active())return;
+      ticket=null;polls=0;
+      pricing.replaceChildren(el('p',error.message),button('Retry estimate','secondary',priceOrder));
+    }
+  }
+  artwork.append(el('p','Opening the saved front and back…'));
+  pricing.setAttribute('aria-live','polite');
+  view.append(heading,artwork,pricing,hold);section.replaceChildren(view);heading.focus();
+  loadArtwork();if(price)priceOrder();
 }
 function manualForm(order,card){
   const form=el('form');
@@ -97,11 +197,9 @@ function orderCard(order){
   if(item?.state==='awaiting_approval'&&item.review_reason)status=item.review_reason==='price_changed'?'Printful’s price changed. Review the new total.':'Review the current order and artwork before sending.';
   card.append(el('h2','Order #'+order.order_number),el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
   const actions=el('div',null,'card-actions'),section=el('div',null,'fulfillment-review');
-  if(mapped&&ready&&!item?.submitted_at&&!['needs_attention','waiting_for_printful'].includes(item?.state)){
-    const review=button('Review for Printful','secondary',async()=>{
-      const data=await post(order,'review_printful');
-      review.hidden=true;showReview(section,order,data,review);
-    });
+  if(ready){
+    const price=mapped&&!item?.submitted_at&&!['needs_attention','waiting_for_printful','submitting'].includes(item?.state);
+    const review=button(price?'Review for Printful':'Preview artwork','secondary',()=>openReview(section,order,review,price));
     actions.append(review);
   }
   if(item?.provider_id)actions.append(button('Refresh Printful status','secondary',async()=>{

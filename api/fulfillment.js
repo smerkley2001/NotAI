@@ -1,15 +1,23 @@
 import {owner,merchantWrites} from '../lib/shop.js';
 import {zipSync,strToU8} from 'fflate';
-import {db,respondError,noStore,validUuid} from '../lib/server.js';
+import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
 import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
+import {printfulClient,issue} from '../lib/printful.js';
+import {reviewPrintful,approvePrintful,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
 export default async function handler(req,res){
   noStore(res);
   if(!['GET','POST'].includes(req.method))return res.status(405).end();
   try{
-    await owner(req);merchantWrites();const store=db();
+    const user=await owner(req);merchantWrites();const store=db();
     if(req.method==='POST'){
       const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
       if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
+      if(b.action==='review_printful')return res.status(200).json(await reviewPrintful(store,printfulClient(),b.order_id));
+      if(b.action==='approve_printful'){
+        if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
+        return res.status(200).json(await approvePrintful(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order)));
+      }
+      if(b.action==='refresh_printful')return res.status(200).json(await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order)));
       if(b.action==='prepare_print_files'){
         const files=await requireOrderPrintFiles(store,b.order_id);
         return res.status(200).json({state:'ready',file_count:files.length});
@@ -20,9 +28,14 @@ export default async function handler(req,res){
       return res.status(200).json({shipment_id:result.data});
     }
     if(!req.query.order){
-      const orders=await store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_print_jobs(state,attempts,updated_at)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production']).order('created_at').limit(50);
+      let query=store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_items(product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).order('order_number').limit(51);
+      if(req.query.after){
+        if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
+        query=query.gt('order_number',req.query.after);
+      }
+      const orders=await query;
       if(orders.error)throw orders.error;
-      return res.status(200).json({orders:orders.data});
+      return res.status(200).json({orders:orders.data.slice(0,50),next:orders.data.length>50?orders.data[49].order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

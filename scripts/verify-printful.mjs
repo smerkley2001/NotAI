@@ -1,5 +1,6 @@
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
+import {printfulClient,placements} from '../lib/printful.js';
 
 // Read-only verification. Never create, confirm, or charge an order here.
 export async function verifyPrintful({env=process.env,request=fetch}={}) {
@@ -42,6 +43,15 @@ export async function verifyPrintful({env=process.env,request=fetch}={}) {
     throw new Error('Printful returned an invalid store name.');
   }
   return {id:Number(storeId),name};
+}
+
+export async function verifyLaunchConfiguration(provider=printfulClient()){
+  const [access,catalog]=await Promise.all([
+    provider.call('GET','/oauth/scopes'),provider.call('GET','/mockup-generator/printfiles/71?technique=DTG')
+  ]);
+  const scopes=new Set(access.scopes?.map(row=>row.scope));
+  if(!scopes.has('orders')||!scopes.has('webhooks'))throw new Error('The store token needs order and webhook write permissions.');
+  for(const id of [9527,4016,4017,4018,4019,4020])placements(catalog,id);
 }
 
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])) {

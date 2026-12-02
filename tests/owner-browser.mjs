@@ -8,4 +8,49 @@ await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>r.fulfill({
 await context.route('**/api/owner',async r=>{if(r.request().method()==='POST'){const b=r.request().postDataJSON();requests.push(b);if(b.action==='settings')body.settings=b;if(b.action==='production')body.orders[0].fulfillment_status='in_production';}await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(r.request().method()==='POST'?{saved:true}:body)});});
 await page.goto('http://127.0.0.1:4179/owner.html');await page.getByText('Payment mode: missing.',{exact:false}).waitFor();await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:'/tmp/notai-owner-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
 await context.unroute('**/api/owner');await context.route('**/api/owner',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Owner access required.'})}));await page.reload();await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();assert.equal(await page.locator('#owner-content').isVisible(),false);console.log('PASS owner setup/product/shipping/production, non-owner denial, mobile layout');
+
+await context.unroute('https://dompwdardnqvmoncawrk.supabase.co/**');
+await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>{
+ const api=new URL(r.request().url()).pathname;
+ return r.fulfill({json:api.endsWith('/user')?user:api.endsWith('/profiles')?{id:profile,archived_at:null}:{auth_user_id:uid}});
+});
+const queue={id:order,order_number:42,order_items:[{product_snapshot:{fulfillment_provider:'Printful'}}],
+ order_print_jobs:{state:'ready'},printful_submissions:{state:'awaiting_approval'}};
+const quote={quote_id:revision,paid_minor:5598,cost:{total:3500,breakdown:{subtotal:3000,shipping:500,tax:0}},
+ recipient:{name:'Test Human',address1:'123 Test Way',city:'Austin',state_code:'TX',zip:'78701',country_code:'US'},
+ units:[1,2].map(n=>({id:String(n),product:'Bella+Canvas 3001',size:'2XL',color:'Black',front:'/shirt-black-front.png',back:'/shirt-black-back.png?shirt='+n}))};
+const deskActions=[];let priceChanged=true;
+await context.route('**/api/fulfillment',async route=>{
+ if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue]}});
+ const b=route.request().postDataJSON();deskActions.push(b);
+ if(b.action==='review_printful')return route.fulfill({json:quote});
+ if(b.action==='refresh_printful')return route.fulfill({json:{state:'pending'}});
+ assert.equal(b.action,'approve_printful');assert.equal(b.quote_id,quote.quote_id);
+ if(priceChanged){priceChanged=false;quote.cost.total=3975;return route.fulfill({status:409,json:{error:'Printful’s cost increased. Review the new total before sending.'}});}
+ queue.printful_submissions={state:'submitted',provider_status:'pending',provider_id:4321,submitted_at:new Date().toISOString()};
+ return route.fulfill({json:{state:'submitted',provider_id:4321}});
+});
+await page.goto('http://127.0.0.1:4179/fulfillment.html');await page.getByText('Awaiting your approval.').waitFor();
+assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
+assert.equal(await page.getByRole('button',{name:'Record shipment'}).count(),0);
+await page.getByRole('button',{name:'Review for Printful'}).click();
+await page.getByText('Maximum Printful charge to approve').waitFor();
+assert.equal(await page.locator('.fulfillment-proofs img').count(),4);
+assert.equal(await page.locator('address').innerText().then(s=>s.includes('78701')),true);
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+await page.getByRole('button',{name:'Keep on hold'}).click();
+assert.deepEqual(deskActions.map(a=>a.action),['review_printful']);
+await page.setViewportSize({width:1280,height:850});
+await page.getByRole('button',{name:'Review for Printful'}).click();
+await page.getByRole('button',{name:'Approve and send to Printful'}).click();
+await page.getByRole('status').filter({hasText:'cost increased'}).waitFor();
+await page.getByRole('button',{name:'Review for Printful'}).click();
+await page.getByText('Approval authorizes Printful to charge up to $39.75 and print this order.').waitFor();
+await page.getByRole('button',{name:'Approve and send to Printful'}).click();
+await page.getByText(/pending · Printful order #4321/).waitFor();
+assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
+await page.getByRole('button',{name:'Refresh Printful status'}).click();
+await page.getByRole('status').filter({hasText:'Printful status refreshed'}).waitFor();
+assert.deepEqual(errors,[]);
+console.log('PASS Fulfillment desk proofs, hold, price reapproval, submission, and tracking on mobile and desktop');
 }finally{await browser.close();server.close();}

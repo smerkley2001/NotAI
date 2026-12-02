@@ -87,8 +87,8 @@ try{
   await s.page.locator('#l1').fill('Current words for my proof');
   assert.equal(await s.page.locator('#proof-link').getAttribute('href'),'#');
   await s.page.locator('#proof-link').click();
-  await s.page.locator('.proof-art').waitFor();
-  assert.match(await s.page.locator('.proof-art').getAttribute('alt'),/Current words for my proof/);
+  await s.page.getByRole('img',{name:/^Print proof:/}).waitFor();
+  assert.match(await s.page.getByRole('img',{name:/^Print proof:/}).getAttribute('alt'),/Current words for my proof/);
   await s.editor();
 
   let started;

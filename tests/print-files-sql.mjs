@@ -13,7 +13,7 @@ await db.exec(`
   create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 `);
 await db.exec(await readFile('supabase/migrations/20261002233722_initial_notai_schema.sql','utf8'));
-await db.exec(await readFile('supabase/migrations/20261202041957_order_print_files.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261202043950_order_print_files.sql','utf8'));
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const [user,profile,design,revision,variant,order,item,shirt]=Array.from({length:8},(_,i)=>id(i+1));
 await db.exec(`

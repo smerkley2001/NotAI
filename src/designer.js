@@ -1,6 +1,7 @@
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {iconSvg} from './icons-svg.js';
-import {artwork} from './proof.js';
+import {artwork,shirtPreview} from './proof.js';
+import {unsupportedCharacters} from './print-lettering.js';
 import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
 import {icons,fonts,validateDesign,validateName,uuidPattern,shirtSizes} from './design-model.js';
@@ -29,11 +30,12 @@ function updateProofLink(){
   proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value);
   proofLink.textContent=dirty?'Save and review print proof':'Review print proof and order';
 }
+let reviewRequested=false;
 function rememberDraft(){
   try{
     sessionStorage.setItem(draftKey,JSON.stringify({
       name:name.value,design:payload(),preferred_size:sizeInput.value,design_id:current,expected_revision:revision,
-      account_id:account?.user.id||null
+      account_id:account?.user.id||null,review:reviewRequested
     }));
     return true;
   }catch{return false;}
@@ -218,7 +220,54 @@ document.getElementById('share-design').addEventListener('click',async()=>{try{r
 document.getElementById('starter').addEventListener('change',e=>{if(!e.target.value)return;const ideas={soccer:['modest, but handsome','and a great soccer player','soccer'],family:['proud of my people','and always cheering them on','heart'],creative:['made of stories','and a little imagination','art'],quiet:['quietly curious','and still figuring it out','books']};const [line1,line2,icon_key]=ideas[e.target.value];const d=payload();apply({...d,line1,line2,icon_key});changed();notify('A starting point. Change the words until they sound like you.');});
 document.getElementById('suggest-words').addEventListener('click',async e=>{const button=e.target;button.disabled=true;try{requireWrites();const session=await client.auth.getSession();if(!session.data.session)throw new Error('Sign in to use optional AI wording help.');const response=await fetch('/api/suggest',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({idea:document.getElementById('word-idea').value})});const data=await response.json();if(!response.ok)throw new Error(data.error);const out=document.getElementById('word-suggestions');out.replaceChildren();for(const suggestion of data.suggestions){const b=document.createElement('button');b.type='button';b.textContent=suggestion.line1+' / '+suggestion.line2;b.onclick=()=>{apply({...payload(),line1:suggestion.line1,line2:suggestion.line2});changed();notify('AI suggestion applied. Make it your own before saving.');};out.append(b);}}catch(e){fail(e);}finally{button.disabled=false;}});
 
-function refreshProof(){document.querySelectorAll('#icons .icon').forEach((button,i)=>{const key=Object.keys(icons)[i];button.innerHTML=iconSvg(key,payload().accent_color);button.setAttribute('aria-label',key+' icon');});const img=document.getElementById('canonical-art');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));img.hidden=document.getElementById('front').style.display==='none';const back=document.getElementById('back');let backImage=back.querySelector('img');if(!backImage){backImage=new Image();backImage.alt='Back design. Your unique QR is assigned with your order.';backImage.style.cssText='display:block;width:100%;height:auto';back.replaceChildren(backImage);}backImage.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(payload()));}
+function refreshProof(){checkLettering();document.querySelectorAll('#icons .icon').forEach((button,i)=>{const key=Object.keys(icons)[i];button.innerHTML=iconSvg(key,payload().accent_color);button.setAttribute('aria-label',key+' icon');});const img=document.getElementById('canonical-art');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));img.hidden=document.getElementById('front').style.display==='none';const back=document.getElementById('back');let backImage=back.querySelector('img');if(!backImage){backImage=new Image();backImage.alt='Back design. Your unique QR is assigned with your order.';backImage.style.cssText='display:block;width:100%;height:auto';back.replaceChildren(backImage);}backImage.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(payload()));}
+function checkLettering(){
+  const d=payload();
+  let first=null;
+  for(const [id,line] of [['l1',d.line1],['l2',d.line2]]){
+    const input=document.getElementById(id), bad=unsupportedCharacters(line,d.font_key);
+    input.setAttribute('aria-invalid',String(bad.length>0));
+    document.getElementById(id+'-error').textContent=bad.length?'This typeface cannot print '+bad.map(c=>/\s|\p{C}/u.test(c)?'U+'+c.codePointAt(0).toString(16).toUpperCase():'“'+c+'”').join(', ')+'. Change the text to review your shirt.':'';
+    if(bad.length&&!first)first=input;
+  }
+  return first;
+}
+const reviewDialog=document.getElementById('shirt-review');
+const asImage=svg=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+document.getElementById('review-shirt').onclick=()=>{
+  const invalid=checkLettering();if(invalid){invalid.focus();return;}
+  const d=payload();
+  document.getElementById('review-choice').textContent=d.shirt_color+' · Size '+sizeInput.value+' · $27.99';
+  for(const [id,svg] of [['review-front',artwork(d)],['review-back',backArtwork(d)]]){
+    const image=document.getElementById(id);image.src=asImage(svg);image.style.background=d.shirt_color==='white'?'white':d.shirt_color==='navy'?'#162234':d.shirt_color==='charcoal'?'#49494b':'#191919';
+  }
+  document.getElementById('review-status').textContent='';
+  document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Continue with this design':'Continue to my account';
+  reviewDialog.showModal();
+};
+document.getElementById('return-edit').onclick=()=>reviewDialog.close();
+document.getElementById('continue-shirt').onclick=async e=>{
+  const button=e.currentTarget;button.disabled=true;
+  try{
+    reviewRequested=true;
+    if(current&&!dirty&&proofHref){location.assign(proofLink.href);return;}
+    if(await persist()){
+      if(demoActive()){reviewDialog.close();return;}
+      if(proofHref)location.assign(proofLink.href);
+    }else document.getElementById('review-status').textContent=document.getElementById('status')?.textContent||'Complete your account to continue.';
+  }catch(error){document.getElementById('review-status').textContent=error.message;}
+  finally{button.disabled=false;reviewRequested=false;}
+};
+document.getElementById('network-example').addEventListener('toggle',e=>{
+  const host=document.getElementById('sample-photos');if(!e.currentTarget.open||host.childElementCount)return;
+  const sample={...payload(),shirt_color:'black',line1:'Always says hello',line2:'Usually on a bike'};
+  for(const side of ['Front','Back']){
+    const figure=document.createElement('figure'),caption=document.createElement('figcaption'),mock=shirtPreview(sample);
+    caption.textContent=side;
+    if(side==='Back'){const photo=mock.querySelector('.shirt-photo');photo.src='/shirt-black-back.png';photo.alt='Black shirt seen from the back';const art=mock.querySelector('.mockup-art');art.src=asImage(backArtwork(sample,null,{example:true}));art.alt='Scan to make yours. Example QR.';}
+    figure.append(caption,mock);host.append(figure);
+  }
+});
 window.addEventListener('notai:design-changed',refreshProof);
 window.notaiDesigner.artworkPng=async()=>{const image=new Image();image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));await image.decode();const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=1200;canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png');};refreshProof();
 

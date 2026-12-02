@@ -1,3 +1,4 @@
+import {bindShirt,shirtState,resumeShirt,scopeShirt} from './shirt-continuation.js';
 import {demoActive,demoEntry,readDrafts,storeDrafts,stopDemo} from './guest.js';
 import {validateDesign,validateName} from './design-model.js';
 import {createClient} from '@supabase/supabase-js';
@@ -45,15 +46,22 @@ async function loadProfile(){
 bind('signup-form',async f=>{
  const password=validatePassword(f.get('password'),f.get('confirm'));
  const name=validateProfile({full_name:f.get('name'),handle:'',network_visibility:'private'}).full_name;
- const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name},emailRedirectTo:redirect('/account.html')}});
+ const continuation=shirtState(null,true);
+ const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
  if(error)throw error;
+ if(data.user?.identities?.length)scopeShirt(continuation,data.user.id);
  if(data.session){location.assign('/account.html');return;}
  $('signup-form').reset();message('Check your inbox for a confirmation link. If you already have an account, sign in or reset your password.');
 });
 bind('signin-form',async f=>{
- const {error}=await client.auth.signInWithPassword({email:String(f.get('email')).trim(),password:f.get('password')});
+ const {data,error}=await client.auth.signInWithPassword({email:String(f.get('email')).trim(),password:f.get('password')});
  if(error)throw new Error('We could not sign you in. Check your email and password, and confirm your email if needed.');
- location.assign(next);
+ const state=shirtState(data.user?.id,true);
+ await bindShirt(client,data.user,state);
+ if(state?.draft&&['/index.html','/','/account.html'].includes(next)){
+   try{location.assign(await resumeShirt(client)||next);}
+   catch(e){if(e.code!=='42501')throw e;location.assign('/account.html');}
+ }else location.assign(next);
 });
 bind('forgot-form',async f=>{
  const {error}=await client.auth.resetPasswordForEmail(String(f.get('email')).trim(),{redirectTo:redirect('/reset-password.html')});
@@ -66,11 +74,18 @@ bind('resend-form',async f=>{
 bind('profile-form',async f=>{
  user=await currentUser();if(!user){routeLogin();return;}
  const fields=validateProfile({full_name:f.get('name'),handle:f.get('handle'),network_visibility:f.has('visibility')?'public':'private'});
+ const firstProfile=!profile;
  let result;
  if(profile)result=await client.from('profiles').update(fields).eq('id',profile.id).eq('auth_user_id',user.id).select('id').single();
  else result=await client.from('profiles').insert({...fields,auth_user_id:user.id}).select('id').single();
  if(result.error)throw result.error;
- await loadProfile();message('Your profile is saved.');
+ await loadProfile();
+ if(firstProfile){
+   await bindShirt(client,user,shirtState(user.id,true));
+   const destination=await resumeShirt(client);
+   if(destination){location.assign(destination);return;}
+ }
+ message('Your profile is saved.');
 });
 bind('password-form',async f=>{
  const password=validatePassword(f.get('password'),f.get('confirm'));
@@ -108,6 +123,16 @@ async function initialize(){
  if(page==='account'){
   if(!user){routeLogin();return;}
   await loadProfile();
+  if(writesEnabled){
+    await bindShirt(client,user,shirtState(user.id,!profile));
+    if(profile){
+      const destination=await resumeShirt(client);
+      if(destination){
+        const link=document.createElement('a');link.href=destination;link.className='secondary';
+        link.textContent='Continue my shirt';$('account-content').prepend(link);
+      }
+    }
+  }
   importPanel();
  }
  if(page==='reset'){

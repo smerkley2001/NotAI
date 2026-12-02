@@ -1,0 +1,63 @@
+import {shirtSizes,uuidPattern,validateDesign,validateName} from './design-model.js';
+
+const referralKey='notai-referral';
+const lifetime=30*86400000;
+function read(storage,key){
+  try{return JSON.parse(storage.getItem(key));}catch{return null;}
+}
+export function rememberScan(token){
+  const now=Date.now(), scan={token,scanned_at:now,expires:now+lifetime};
+  try{localStorage.setItem(referralKey,JSON.stringify(scan));}catch{}
+  return scan;
+}
+function currentScan(userId){
+  const scan=read(localStorage,referralKey);
+  if(!scan||!/^([a-f0-9]{32})$/.test(scan.token)||!Number.isFinite(scan.expires)||scan.expires<=Date.now()||
+     (scan.owner&&scan.owner!==userId))return null;
+  return {token:scan.token,scanned_at:scan.scanned_at??scan.expires-lifetime};
+}
+function guestIdea(userId){
+  const raw=read(sessionStorage,'notai-unsaved-design');
+  if(!raw||raw.account_id||raw.design_id)return null;
+  try{
+    const idea={name:validateName(raw.name),design:validateDesign(raw.design),
+      size:shirtSizes.includes(raw.preferred_size)?raw.preferred_size:null};
+    const signature=JSON.stringify(idea);
+    const previous=read(sessionStorage,'notai-onboarding-draft');
+    if(previous?.signature===signature&&previous.owner&&previous.owner!==userId)return null;
+    const receipt=previous?.signature===signature&&uuidPattern.test(previous.key)?previous:{key:crypto.randomUUID(),signature,at:Date.now()};
+    sessionStorage.setItem('notai-onboarding-draft',JSON.stringify(receipt));
+    return {...idea,key:receipt.key,at:receipt.at};
+  }catch{return null;}
+}
+export function shirtState(userId=null,withDraft=false){
+  const scan=currentScan(userId);
+  const draft=withDraft?guestIdea(userId):null;
+  return scan||draft?{...scan,...(draft?{draft}:{})}:null;
+}
+export async function bindShirt(client,user,state=shirtState(user?.id)){
+  if(!user||user.is_anonymous||!state)return;
+  const {error}=await client.rpc('remember_my_shirt',{p_state:state});
+  if(error)throw error;
+  scopeShirt(state,user.id);
+}
+export function scopeShirt(state,userId){
+  if(!state||!userId)return;
+  const draft=read(sessionStorage,'notai-onboarding-draft');
+  if(draft?.key&&draft.key===state.draft?.key){
+    try{sessionStorage.setItem('notai-onboarding-draft',JSON.stringify({...draft,owner:userId}));}catch{}
+  }
+  const scan=read(localStorage,referralKey);
+  if(scan&&scan.token===state.token&&(scan.scanned_at??scan.expires-lifetime)===state.scanned_at){
+    try{localStorage.setItem(referralKey,JSON.stringify({...scan,owner:userId}));}catch{}
+  }
+}
+export async function resumeShirt(client){
+  const {data,error}=await client.rpc('resume_my_shirt');
+  if(error)throw error;
+  if(!data)return null;
+  if(!uuidPattern.test(data.design_id||''))return data.start?'/index.html':null;
+  const query=new URLSearchParams({design:data.design_id});
+  if(shirtSizes.includes(data.size))query.set('size',data.size);
+  return '/index.html?'+query;
+}

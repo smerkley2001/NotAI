@@ -41,8 +41,70 @@ async function credits(){
  const referrals=await client.rpc('my_referrals');if(referrals.error)throw referrals.error;for(const referral of referrals.data){const c=el('section',undefined,'card');c.append(el('h2','Referral '+referral.status),el('p',money(referral.reward_minor,referral.currency)+' · '+new Date(referral.created_at).toLocaleDateString()));list.append(c);}
  for(const e of [...r.data].reverse()){const row=el('article',undefined,'card');row.append(el('strong',`${money(e.amount_minor,e.currency)} · ${e.kind}`),el('p',new Date(e.created_at).toLocaleString(),'meta'));list.append(row);}
 }
+function personName(person){return person.handle?'@'+person.handle:'Private human';}
+async function branch(branchKey=null,after=null){
+  const {data,error}=await client.rpc('network_branch',{p_branch:branchKey,p_after:after});
+  if(error)throw error;
+  return data;
+}
+function fillBranch(container,page,parentKey,depth){
+  const people=el('ul',undefined,'network-people');
+  for(const person of page.children){
+    const item=el('li'),row=el('div',undefined,'connection-row');
+    row.append(el('span',personName(person),'connection-name'));
+    item.append(row);
+    if(person.branch){
+      const toggle=el('button','Show connections','secondary branch-toggle');
+      const nested=el('div',undefined,'network-branch');
+      nested.id='branch-'+person.branch;
+      nested.hidden=true;
+      toggle.setAttribute('aria-controls',nested.id);
+      toggle.setAttribute('aria-expanded','false');
+      toggle.setAttribute('aria-label','Show connections inspired by '+personName(person));
+      let loaded=false;
+      toggle.onclick=()=>act(toggle,async()=>{
+        if(!loaded){
+          const childPage=await branch(person.branch);
+          if(childPage.children.length)fillBranch(nested,childPage,person.branch,depth+1);
+          else nested.append(el('p','These connections are no longer visible.'));
+          loaded=true;
+        }
+        nested.hidden=!nested.hidden;
+        const action=nested.hidden?'Show':'Hide';
+        toggle.textContent=action+' connections';
+        toggle.setAttribute('aria-label',action+' connections inspired by '+personName(person));
+        toggle.setAttribute('aria-expanded',String(!nested.hidden));
+      });
+      row.append(toggle);
+      // Limit indentation on long chains so each branch remains readable on a phone.
+      if(depth<3)nested.classList.add('indented');
+      item.append(nested);
+    }
+    people.append(item);
+  }
+  container.append(people);
+  if(page.next){
+    const more=el('button','Show more people','secondary');
+    more.onclick=()=>act(more,async()=>{
+      const next=await branch(parentKey,page.next);
+      fillBranch(container,next,parentKey,depth);
+      more.remove();
+    });
+    container.append(more);
+  }
+}
 async function network(){
- const account=await member();const r=await client.from('shirts').select('id,user_id,wearer_id,qr_token,qr_state,story,story_public,design_public,created_at').order('created_at',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;if(offset===0){list.replaceChildren();const graph=await client.rpc('my_network');if(graph.error)throw graph.error;const section=el('section',undefined,'card');section.append(el('h2','The connections your shirts inspired'));const nodes=el('div',undefined,'network-list');if(!graph.data.length)nodes.append(el('p','Your network begins with your first qualifying referral.'));for(const n of graph.data){nodes.append(el('div',(n.handle?'@'+n.handle:'Private human')+' · '+(n.depth===1?'Inspired by you':n.depth+' connections away'),'network-node'));}section.append(nodes);list.append(section);}
+ const account=await member();const r=await client.from('shirts').select('id,user_id,wearer_id,qr_token,qr_state,story,story_public,design_public,created_at').order('created_at',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
+ if(offset===0){
+   const page=await branch();
+   list.replaceChildren();
+   const section=el('section',undefined,'card network-card');
+   section.append(el('h2','Who inspired me'),el('p',page.inspired_by?personName(page.inspired_by):'No introduction recorded.'));
+   section.append(el('h2','People I inspired'));
+   if(page.children.length)fillBranch(section,page,null,1);
+   else section.append(el('p','Your first connection appears when someone buys their first shirt through yours.'));
+   list.append(section);
+ }
  if(!r.data.length&&offset===0)list.append(el('p','Your purchased shirts will appear here. Each shirt will have its own QR identity.','empty'));
  for(const shirt of r.data){const c=el('article',undefined,'card');c.append(el('h2','Your shirt'),el('p',new Date(shirt.created_at).toLocaleDateString()),el('p','QR status: '+shirt.qr_state));const qr=el('img');qr.className='qr-image';qr.alt='QR code linking to this shirt’s permanent page';qr.src=await qrPng(shirt.qr_token);c.append(qr,link('Open shirt page',shirtUrl(shirt.qr_token)));const downloadSvg=el('button','Download QR SVG','secondary');downloadSvg.onclick=()=>act(downloadSvg,async()=>download(await qrSvg(shirt.qr_token),'notai-shirt-'+shirt.qr_token+'.svg'));c.append(downloadSvg);const downloadPng=el('button','Download QR PNG','secondary');downloadPng.onclick=()=>act(downloadPng,async()=>{const a=el('a');a.href=await qrPng(shirt.qr_token);a.download='notai-shirt-'+shirt.qr_token+'.png';a.click();});c.append(downloadPng);if(shirt.qr_state==='pending')c.append(el('p','This code is reserved for your shirt. Scanning will work after payment is confirmed.'));
  if((shirt.wearer_id||shirt.user_id)===account.profile.id){const form=el('form');const story=el('textarea');story.id='story-'+shirt.id;story.maxLength=1000;story.value=shirt.story;const label=el('label','The story behind this shirt (optional)');label.htmlFor=story.id;const publicStory=el('input');publicStory.type='checkbox';publicStory.checked=shirt.story_public;const sl=el('label');sl.className='check';sl.append(publicStory,el('span','Show my story to anyone who scans this shirt'));const publicDesign=el('input');publicDesign.type='checkbox';publicDesign.checked=shirt.design_public;const dl=el('label');dl.className='check';dl.append(publicDesign,el('span','Show my design on the public shirt page'));const save=el('button','Save shirt privacy','primary');save.type='submit';form.append(label,story,sl,dl,save);form.onsubmit=async e=>{e.preventDefault();await act(save,async()=>{requireWrites();const done=await client.rpc('shirt_settings',{p_id:shirt.id,p_story:story.value,p_story_public:publicStory.checked,p_design_public:publicDesign.checked});if(done.error)throw done.error;notify('Shirt story and privacy settings saved.');});};c.append(form);}else c.append(el('p','This gift belongs to its recipient. They control its story and identity.'));list.append(c);

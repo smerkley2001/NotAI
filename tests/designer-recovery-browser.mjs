@@ -84,11 +84,15 @@ try{
   assert.equal(await s.page.locator('#status').innerText(),savedStatus,'View changes keep the saved state');
   await s.page.locator('#share-design').click();
   await s.page.locator('#share-url').waitFor();
+  await s.page.locator('#shirt-size').selectOption('XL');
+  assert.match(await s.page.locator('#proof-link').getAttribute('href'), /[?&]size=XL(?:&|$)/);
   await s.page.locator('#l1').fill('Current words for my proof');
   assert.equal(await s.page.locator('#proof-link').getAttribute('href'),'#');
   await s.page.locator('#proof-link').click();
   await s.page.getByRole('img',{name:/^Print proof:/}).waitFor();
   assert.match(await s.page.getByRole('img',{name:/^Print proof:/}).getAttribute('alt'),/Current words for my proof/);
+  assert.equal(new URL(s.page.url()).searchParams.get('size'),'XL');
+  assert.match(await s.page.getByRole('link',{name:'Choose size and order'}).getAttribute('href'),/[?&]size=XL(?:&|$)/);
   await s.editor();
 
   let started;

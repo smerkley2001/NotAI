@@ -54,21 +54,21 @@ input,select{width:100%;padding:11px;border:1px solid #d0d5dd;border-radius:8px;
   .top{height:58px}
 }
 .icon svg{width:22px;height:22px}.panel #share-design,.panel #save-copy,.panel #restore-revision{border:1px solid #aab8c4;border-radius:8px;background:white;padding:10px;margin-top:10px}.panel #proof-link{display:block;margin:14px 0;font-weight:700}.panel #proof-link[hidden]{display:none}.panel details{margin:16px 0}.panel #word-suggestions button{display:block;padding:8px;margin:8px 0}
-</style><link rel='stylesheet' href='/assets/editor.css'></head><body class="editor-page"><div class='top'>Not AI, Just <i>I.</i><a href='/account.html' style='margin-left:auto;color:white;font-size:14px;font-weight:500'>My account</a></div><div class='wrap'><div class='hero'><span class='hero-kicker'>A little less artificial. A little more you.</span><h1>Wear your <em>human side.</em></h1><p>Two lines. One symbol. A shirt that could only be yours.</p><div class='editor-steps'><span>01 Make it personal</span><span>02 Find your style</span><span>03 Save your idea</span></div></div><div class='grid'><div class='panel' id='edit-controls'><section class='editor-section'><div class='section-heading'><span>01</span><h2>Your words. Your story.</h2></div><p class='section-help'>Keep it honest, playful, or wonderfully unexpected.</p>
+</style><link rel='stylesheet' href='/assets/editor.css'></head><body class="editor-page"><div class='top'>Not AI, Just <i>I.</i><a href='/account.html' style='margin-left:auto;color:white;font-size:14px;font-weight:500'>My account</a></div><div class='wrap'><div class='hero'><span class='hero-kicker'>A little less artificial. A little more you.</span><h1>Wear your <em>human side.</em></h1><p>Two lines. One symbol. A shirt that could only be yours.</p><nav class='editor-steps' aria-label='Design steps'><a href='#edit-controls'>Make it personal</a><a href='#style-controls'>Find your style</a><a href='#save-controls'>Save your idea</a></nav></div><div class='grid'><div class='panel' id='edit-controls' tabindex='-1'><section class='editor-section'><div class='section-heading'><span>01</span><h2>Your words. Your story.</h2></div><p class='section-help'>Keep it honest, playful, or wonderfully unexpected.</p>
 <label for='starter'>Need a starting point?</label><select id='starter'><option value=''>Start with my own words</option><option value='soccer'>A talent I love</option><option value='family'>My people</option><option value='creative'>My creative side</option><option value='quiet'>Something unexpected</option></select><label for='l1'>Your first line</label><input id='l1' value='modest, but handsome' maxlength='32'>
 <label for='l2'>Your second line</label><input id='l2' value='and a great soccer player' maxlength='32'>
-<div class='character-count' id='word-count' aria-live='polite'></div></section><section class='editor-section'><div class='section-heading'><span>02</span><h2>Make it feel like you.</h2></div><label for='font'>Typeface</label><select id='font'><option value='Arial'>Modern</option><option value='Georgia'>Classic</option><option value='Courier New'>Tech Mono</option><option value='Trebuchet MS'>Friendly</option><option value='Verdana'>Clean</option></select>
+<div class='character-count' id='word-count' aria-live='polite'></div></section><section class='editor-section' id='style-controls' tabindex='-1'><div class='section-heading'><span>02</span><h2>Make it feel like you.</h2></div><label for='font'>Typeface</label><select id='font'><option value='Arial'>Modern</option><option value='Georgia'>Classic</option><option value='Courier New'>Tech Mono</option><option value='Trebuchet MS'>Friendly</option><option value='Verdana'>Clean</option></select>
 <label>Color your I.</label><div class='colors' id='colors'></div>
 <label>Choose a symbol</label><div class='icons' id='icons'></div>
 <label>Shirt color</label><div class='shirts' id='shirts'></div>
 <label for='shirt-size'>Size (confirm at checkout)</label><select id='shirt-size'><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option><option>2XL</option></select>
-</section><section class='editor-section save-section'><div class='section-heading'><span>03</span><h2>Keep your favorite.</h2></div><div class='ref'>✨ Every shirt gets a unique QR code. When someone scans yours and orders, <b>you earn $3 store credit.</b></div><div class='price'>$27.99</div><div class='intro'>Founding Human introductory price</div>
+</section><section class='editor-section save-section' id='save-controls' tabindex='-1'><div class='section-heading'><span>03</span><h2>Keep your favorite.</h2></div><div class='ref'>✨ Every shirt gets a unique QR code. When someone scans yours and orders, <b>you earn $3 store credit.</b></div><div class='price'>$27.99</div><div class='intro'>Founding Human introductory price</div>
 <label for='design-name'>Design name</label><input id='design-name' value='My first design' maxlength='120'><button class='buy' id='save-design'>Save my design</button><button id='share-design'>Share saved design</button><input id='share-url' aria-label='Shared design link' readonly hidden><a id='proof-link' href='/designs.html' hidden>Review print proof and order →</a><p><a href='/shares.html'>My shares</a> · <a href='/gifts.html'>Gifts</a> · <a href='/sizes.html'>Size guide</a></p><details><summary>Optional AI wording help</summary><p>AI can suggest wording. You choose the final words.</p><label for='word-idea'>What would you like your shirt to say about you?</label><input id='word-idea' maxlength='300'><button id='suggest-words' type='button'>Suggest two-line ideas with AI</button><div id='word-suggestions'></div></details><button id='save-copy' hidden>Save as a new copy</button><div id='design-history' hidden><label for='revision-select'>Earlier versions</label><select id='revision-select'></select><button id='restore-revision'>Restore as a new version</button></div><p id='status' role='status' aria-live='polite'></p><p>Save, review your proof, then choose an available size to order. <a href='/designs.html'>My saved designs</a></p>
 </section></div>
-<div class='preview'><div class='preview-heading'><div><span class='hero-kicker'>Your idea, taking shape</span><h2>Your shirt.</h2></div><span class='preview-pill' id='preview-kind'>Live design</span></div><div class='preview-mode' aria-label='Preview mode'><button id='designView' aria-pressed='true'>Design view</button><button id='aiView' aria-pressed='false' disabled>AI preview</button></div><div class='tabs'><button id='frontBtn' class='active'>FRONT</button><button id='backBtn'>BACK</button></div><div class='stage'><div class='tee'>
-<img id='shirtPhoto' width='384' height='479' src='shirt-charcoal-front.png' alt='Customized charcoal T-shirt preview'>
+<div class='preview'><div class='preview-heading'><div><span class='hero-kicker'>Your idea, taking shape</span><h2>Your shirt.</h2></div><span class='preview-pill' id='preview-kind'>Live design</span></div><div class='preview-mode' aria-label='Preview mode'><button id='designView' aria-pressed='true'>Design view</button><button id='aiView' aria-pressed='false' disabled>AI preview</button></div><div class='tabs'><button id='frontBtn' class='active'>FRONT</button><button id='backBtn'>BACK</button></div><div class='stage'><div class='tee shirt-mockup'>
+<img id='shirtPhoto' class='shirt-photo' width='384' height='479' src='shirt-charcoal-front.png' alt='Customized charcoal T-shirt preview'>
 <div class='art' id='front'><div class='main'>Not AI,<br>Just <span class='accent'>I.</span></div><div class='underline'></div><div class='sub' id='p1'></div><div class='sub' id='p2'></div><div class='symbol' id='symbol'></div></div>
-<img id='canonical-art' alt='Your print artwork'>
+<img id='canonical-art' class='mockup-art' alt='Your print artwork'>
 <div class='back' id='back'>
   <h2>LIKE THE SHIRT?</h2>
   <div class='qr'>Your unique QR<br>is created with<br>your order</div>
@@ -84,6 +84,18 @@ const cs=['#22b8ff','#ff4fa3','#8b5cf6','#20c997','#ff8a00','#e63946','#f5c542',
 const syms=['⚽','🏐','🏀','🎸','🎨','🐾','📚','⭐','❤️','🎮'];
 const sh=[['Charcoal','charcoal'],['Black','black'],['Navy','navy'],['White','white']];
 
+function renderSide(){
+  shirtPhoto.src=`shirt-${shirt}-${side}.png`;
+  shirtPhoto.alt=`Customized ${shirt} T-shirt ${side} preview`;
+  front.style.display=side==='front'?'block':'none';
+  back.style.display=side==='back'?'block':'none';
+  document.getElementById('canonical-art').hidden=side==='back';
+  frontBtn.classList.toggle('active',side==='front');
+  backBtn.classList.toggle('active',side==='back');
+  frontBtn.setAttribute('aria-pressed',String(side==='front'));
+  backBtn.setAttribute('aria-pressed',String(side==='back'));
+}
+
 function render(){
   p1.textContent=l1.value;
   p2.textContent=l2.value;
@@ -92,8 +104,7 @@ function render(){
   document.querySelector('.underline').style.background=accent;
   document.querySelector('.symbol').style.color=accent;
   document.querySelector('.symbol').textContent=symbol;
-  shirtPhoto.src=`shirt-${shirt}-${side}.png`;
-  shirtPhoto.alt=`Customized ${shirt} T-shirt ${side} preview`;
+  renderSide();
   front.style.color=shirt==='white'?'#111':'#fff';
   back.style.color=shirt==='white'?'#111':'#fff';
   window.dispatchEvent(new Event('notai:design-changed'));
@@ -137,18 +148,8 @@ sh.forEach((s,i)=>{
 
 [l1,l2,font].forEach(x=>x.oninput=render);
 
-frontBtn.onclick=()=>{
-  side='front';
-  front.style.display='block'; back.style.display='none';
-  frontBtn.className='active'; backBtn.className='';
-  render();
-};
-backBtn.onclick=()=>{
-  side='back';
-  front.style.display='none'; back.style.display='block';
-  backBtn.className='active'; frontBtn.className='';
-  render();
-};
+frontBtn.onclick=()=>{side='front';renderSide();};
+backBtn.onclick=()=>{side='back';renderSide();};
 
 async function imageToDataURL(url){
   const response = await fetch(url, {cache:'no-store'});

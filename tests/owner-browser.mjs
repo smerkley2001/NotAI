@@ -26,6 +26,11 @@ const quote={quote_id:revision,paid_minor:5598,cost:{total:3500,breakdown:{subto
  recipient:{name:'Test Human',address1:'123 Test Way',city:'Austin',state_code:'TX',zip:'78701',country_code:'US'},
  units:[1,2].map(n=>({id:String(n),product:'Bella+Canvas 3001',variant:4020,size:'2XL',color:'Black',front:'/shirt-black-front.png',back:'/shirt-black-back.png?shirt='+n}))};
 const deskActions=[];let priceChanged=true,priceFails=true,pending=true,layoutFails=true;
+await context.route('**/api/fulfillment?errors=*',route=>route.fulfill({json:{errors:[{
+  occurred_at:'2026-12-01T18:00:00Z',stage:'confirm',http_status:400,code:'BadRequest',
+  detail:'Print file unavailable.',request_id:'demo-request'
+}]}}));
+
 const layout={image:'/shirt-black-front.png',background:null,color:'#fff',aspect:0.8,overlay:false,left:25,top:30,width:50,height:45};
 await context.route('**/api/fulfillment',async route=>{
  if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue,preparing]}});
@@ -94,6 +99,16 @@ await page.getByText(/pending · Printful order #4321/).waitFor();
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 await page.getByRole('button',{name:'Refresh Printful status'}).click();
 await page.getByRole('status').filter({hasText:'Printful status refreshed'}).waitFor();
+queue.printful_submissions.state='needs_attention';queue.printful_submissions.provider_status='failed';
+await page.reload();
+await page.getByRole('link',{name:'Open Printful orders'}).waitFor();
+const failedCard=page.locator('section.card').filter({has:page.getByRole('heading',{name:'Order #42',exact:true})});
+await failedCard.getByText('Printful error history',{exact:true}).click();
+await failedCard.getByText('Print file unavailable.',{exact:true}).waitFor();
+assert.match(await failedCard.innerText(),/HTTP 400.*BadRequest/);
+assert.match(await failedCard.innerText(),/Request ID demo-request/);
+assert.equal(await failedCard.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
+
 assert.deepEqual(errors,[]);
 console.log('PASS Fulfillment desk proofs, hold, price reapproval, submission, and tracking on mobile and desktop');
 }finally{await browser.close();server.close();}

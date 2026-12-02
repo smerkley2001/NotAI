@@ -1,4 +1,5 @@
 import {client,member,requireWrites,notify,fail,login} from './member.js';
+import {printfulCostRows} from './printful-costs.js';
 
 const root=document.getElementById('items');
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
@@ -124,8 +125,6 @@ function showProofs(target,order,units,canShowGarment){
   };
   details.append(summary,body);details.ontoggle=fetchLayouts;target.append(details);
 }
-const costLabels={subtotal:'Shirts and printing',discount:'Printful discount',shipping:'Shipping',tax:'Tax',vat:'VAT',
-  additional_fee:'Additional fee',fulfillment_fee:'Fulfillment fee',digitization:'Digitization',retail_delivery_fee:'Delivery fee'};
 function showQuote(section,order,review,hold,closeReview){
   section.replaceChildren();
   const recipient=review.recipient;
@@ -133,9 +132,7 @@ function showQuote(section,order,review,hold,closeReview){
   const cost=el('dl',null,'fulfillment-costs');
   function amount(label,value){cost.append(el('dt',label),el('dd',money(value)));}
   amount('Customer paid',review.paid_minor);
-  for(const [key,value] of Object.entries(review.cost.breakdown)){
-    if(value||['tax','shipping'].includes(key))amount(costLabels[key]||key,key==='discount'?-value:value);
-  }
+  for(const [label,value] of printfulCostRows(review.cost))amount(label,value);
   amount('Maximum Printful charge to approve',review.cost.total);
   section.append(el('h3','Ship to'),address,cost);
   const actions=el('div',null,'card-actions');
@@ -211,6 +208,37 @@ function manualForm(order,card){
   };
   return form;
 }
+function errorHistory(order){
+  const details=el('details'),body=el('div');
+  details.append(el('summary','Printful error history'),body);
+  const stages={review:'Order review',approval:'Approval',refresh:'Status refresh',estimate:'Cost estimate',catalog:'Garment lookup',
+    lookup:'Order lookup',create_draft:'Draft creation',confirm:'Confirmation',status:'Order status',notification:'Printful notification'};
+  let loading=false;
+  details.ontoggle=async()=>{
+    if(!details.open||loading)return;
+    loading=true;body.replaceChildren(el('p','Loading errors…'));
+    try{
+      const {errors}=await (await call('/api/fulfillment?errors='+encodeURIComponent(order.id))).json();
+      body.replaceChildren();
+      if(!errors.length)body.append(el('p','No Printful errors recorded.'));
+      else{
+        const list=el('ol');
+        for(const error of errors){
+          const item=el('li');
+          const label=[new Date(error.occurred_at).toLocaleString(),stages[error.stage]||'Printful',
+            error.http_status&&'HTTP '+error.http_status,error.code].filter(Boolean).join(' · ');
+          item.append(el('strong',label),el('p',error.detail));
+          if(error.request_id)item.append(el('p','Request ID '+error.request_id));
+          list.append(item);
+        }
+        body.append(list);
+        if(errors.length===20)body.append(el('p','Showing the 20 most recent errors.'));
+      }
+    }catch{body.replaceChildren(el('p','Error history could not be loaded. Reopen it to try again.'));}
+    finally{loading=false;}
+  };
+  return details;
+}
 function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
   const item=order.printful_submissions,ready=order.order_print_jobs?.state==='ready';
@@ -220,6 +248,12 @@ function orderCard(order){
   if(item?.state==='waiting_for_printful')status='Approved · waiting for Printful to finish checking files and cost.';
   if(item?.state==='awaiting_approval'&&item.review_reason)status=item.review_reason==='price_changed'?'Printful’s price changed. Review the new total.':'Review the current order and artwork before sending.';
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
+  if(item?.provider_status==='failed'){
+    const note=el('p'),link=el('a','Open Printful orders');
+    link.href='https://www.printful.com/dashboard/default/orders';
+    note.append(document.createTextNode('Review the error on the existing Printful order before retrying. '),link);
+    card.append(note);
+  }
   const actions=el('div',null,'card-actions'),section=el('div',null,'fulfillment-review');
   if(ready){
     const price=mapped&&!item?.submitted_at&&!['needs_attention','waiting_for_printful','submitting'].includes(item?.state);
@@ -236,6 +270,7 @@ function orderCard(order){
     const link=el('a');link.href=url;link.download='notai-order-'+order.order_number+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }));
   card.append(actions,section);
+  if(item)card.append(errorHistory(order));
   if(!mapped)card.append(manualForm(order,card));
   return card;
 }

@@ -94,3 +94,5 @@
 }
 .editor-page .editor-steps a::after { content: none; }
 #edit-controls, #style-controls, #save-controls { scroll-margin-top: 20px; }
+
+.editor-page .availability-note{font-size:.875rem;line-height:1.5;color:#34553d;margin:.5rem 0 1rem}

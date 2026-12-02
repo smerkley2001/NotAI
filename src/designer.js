@@ -19,15 +19,22 @@ const proofLink=document.getElementById('proof-link');
 const sizeInput=document.getElementById('shirt-size');
 const draftKey='notai-unsaved-design';
 let catalogPrices=[];
+let catalogLoaded=false;
 function displayPrice(){
   const color=window.notaiDesigner.read().shirt;
   const row=catalogPrices.find(v=>v.color_key===color&&v.size_key===sizeInput.value);
   const floor=catalogPrices.reduce((low,v)=>!low||v.price_minor<low.price_minor?v:low,null);
   const price=row?money(row.price_minor,row.currency):floor?'From '+money(floor.price_minor,floor.currency):'$27.99';
-  document.getElementById('preview-price').textContent=price;return price;
+  document.getElementById('preview-price').textContent=price;
+  const availability=document.getElementById('shirt-availability');
+  availability.hidden=!catalogLoaded||catalogPrices.some(v=>v.color_key===color);
+  const colors=[...new Set(catalogPrices.map(v=>v.color_key))].join(', ');
+  const message=colors?'You can preview this color. Shirt colors currently available to order are '+colors+'.':'Your design can be saved. Shirt ordering is currently unavailable.';
+  if(availability.textContent!==message)availability.textContent=message;
+  return price;
 }
 client.from('product_variants').select('color_key,size_key,price_minor,currency').eq('active',true)
-  .then(({data})=>{if(Array.isArray(data)){catalogPrices=data;displayPrice();}}).catch(()=>{});
+  .then(({data})=>{if(Array.isArray(data)){catalogPrices=data;catalogLoaded=true;displayPrice();}}).catch(()=>{});
 
 function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt});}
 function apply(d){

@@ -1,7 +1,8 @@
 import {tmpdir} from 'node:os';import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{try{let file=new URL(req.url,'http://localhost').pathname;if(/^\/s\//.test(file))file='/shirt.html';if(/^\/d\//.test(file))file='/share.html';if(/^\/gift\//.test(file))file='/gift.html';if(file==='/')file='/index.html';const target=path.resolve('dist','.'+file);if(!target.startsWith(path.resolve('dist')+path.sep))throw new Error();const data=await readFile(target);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html');res.end(data);}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(4175,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/tmp/chromium',args:['--no-sandbox']});
 try{const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));const uid='00000000-0000-4000-8000-000000000041';const profile='10000000-0000-4000-8000-000000000041';const revision='20000000-0000-4000-8000-000000000041';const variant='30000000-0000-4000-8000-000000000041';const order='40000000-0000-4000-8000-000000000041';const shirt='50000000-0000-4000-8000-000000000041';const token='a'.repeat(32);const user={id:uid,email:'test@example.invalid',aud:'authenticated',is_anonymous:false,role:'authenticated',app_metadata:{},user_metadata:{}};const jwt=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.test';const session={access_token:jwt,refresh_token:'test',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user};await context.addInitScript(({session})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{session});
- const design={id:revision,line1:'A real human',line2:'who loves soccer',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff',revision_number:3,created_at:new Date().toISOString()};let lastScan=null;let settings=null;let gifted=false;let checkoutRequest=null;let handoffOffline=false;
+ const design={id:revision,line1:'A real human',line2:'who loves soccer',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff',revision_number:3,created_at:new Date().toISOString()};let lastScan=null;let settings=null;let gifted=false;let checkoutRequest=null;let handoffOffline=false;let revisionColor='black',savedCopy=null,saveUnavailable=false,catalogEmpty=false;
+ const alternateRevision='20000000-0000-4000-8000-000000000042';
  const largeVariant='30000000-0000-4000-8000-000000000042';
  const smallVariant='30000000-0000-4000-8000-000000000043';
  const catalog=[['2XL',largeVariant,26],['M',variant,20],['XS',smallVariant,16.5]].map(([size,id,width])=>({
@@ -12,7 +13,13 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    if(!branch)body={inspired_by:{handle:'first_human'},children:[{handle:null,branch:null},{handle:'another_human',branch:shirt}],next:null};
    else if(branch===shirt)body={children:[{handle:'third_human',branch:'third'}],next:null};
    else if(branch==='third')body={children:[{handle:'fourth_human',branch:'fourth'}],next:null};
-   else body={children:[{handle:'fifth_human',branch:null}],next:null};}else if(name==='my_referrals')body=[{status:'qualified',reward_minor:300,currency:'USD',created_at:design.created_at}];else if(name==='gift_submissions')body=[];else if(name==='gift_invite')body=token;else if(name==='gift_reply'){gifted=true;body=null;}else if(name==='share_design')body=token;else if(name==='list_my_designs')body=[{id:revision,name:'My favorite',revision:design,updated_at:design.created_at}];else if(name==='design_revisions')body=req.headers().accept?.includes('object')?design:[design];else if(name==='designs')body={id:revision,name:'My favorite',archived_at:null};else if(name==='product_variants')body=catalog;else if(name==='shirts')body=[{id:shirt,user_id:profile,wearer_id:null,unit_number:1,qr_token:token,shirt_addresses:{code:'P7KM3T6B'},qr_state:'active',story:'My story',story_public:false,design_public:false,created_at:design.created_at}];else if(name==='shirt_settings'){settings=req.postDataJSON();body=null;}else if(name==='orders')body=req.headers().accept?.includes('object')?{order_number:7,created_at:design.created_at,payment_status:'paid',fulfillment_status:'shipped',subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0,total_minor:3299,currency:'USD'}:[{id:order,order_number:7,created_at:design.created_at,payment_status:'paid',fulfillment_status:'shipped',total_minor:3299,currency:'USD'}];else if(name==='buyer_shirt_handoffs'){
+   else body={children:[{handle:'fifth_human',branch:null}],next:null};}else if(name==='my_referrals')body=[{status:'qualified',reward_minor:300,currency:'USD',created_at:design.created_at}];else if(name==='gift_submissions')body=[];else if(name==='gift_invite')body=token;else if(name==='gift_reply'){gifted=true;body=null;}else if(name==='share_design')body=token;else if(name==='list_my_designs')body=[{id:revision,name:'My favorite',revision:design,updated_at:design.created_at}];else if(name==='design_revisions'){
+   const row=u.searchParams.get('id')==='eq.'+alternateRevision?{...savedCopy.p_design,id:alternateRevision,revision_number:1}:{...design,shirt_color:revisionColor};
+   body=req.headers().accept?.includes('object')?row:[row];
+ }else if(name==='save_design'){
+   if(saveUnavailable)return route.fulfill({status:503,contentType:'application/json',body:'{"message":"Saving is temporarily unavailable."}'});
+   savedCopy=req.postDataJSON();body={design_id:alternateRevision,revision_id:alternateRevision,revision_number:1};
+ }else if(name==='designs')body={id:revision,name:'My favorite',archived_at:null};else if(name==='product_variants')body=catalogEmpty?[]:catalog;else if(name==='shirts')body=[{id:shirt,user_id:profile,wearer_id:null,unit_number:1,qr_token:token,shirt_addresses:{code:'P7KM3T6B'},qr_state:'active',story:'My story',story_public:false,design_public:false,created_at:design.created_at}];else if(name==='shirt_settings'){settings=req.postDataJSON();body=null;}else if(name==='orders')body=req.headers().accept?.includes('object')?{order_number:7,created_at:design.created_at,payment_status:'paid',fulfillment_status:'shipped',subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0,total_minor:3299,currency:'USD'}:[{id:order,order_number:7,created_at:design.created_at,payment_status:'paid',fulfillment_status:'shipped',total_minor:3299,currency:'USD'}];else if(name==='buyer_shirt_handoffs'){
    if(handoffOffline)return route.fulfill({status:503,contentType:'application/json',body:'{"message":"Unavailable"}'});
    body=[{order_item_id:shirt,unit_number:1,state:'accepted'},{order_item_id:shirt,unit_number:2,state:'pending'}];
  }else if(name==='order_items')body=[{id:shirt,revision_id:revision,quantity:2,unit_price_minor:2799,product_snapshot:{product_name:'Test shirt',color:'black',size:'M'},personalization_snapshot:design}];else if(name==='shipments')body=[{carrier:'Test carrier',tracking_number:'TRACK123',shipped_at:design.created_at}];else if(name==='design_shares')body=[{token,created_at:design.created_at,revoked_at:null}];await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});});
@@ -36,6 +43,40 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),'');
  assert.equal(await sizePicker.evaluate(e=>e.checkValidity()),false);
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision);await page.getByLabel('Shirt size',{exact:true}).waitFor();await page.getByLabel('I have reviewed').check();await page.getByLabel('Apply available store credit').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByRole('status').filter({hasText:'Ordering is not open yet.'}).waitFor();assert.equal(lastScan.token,token);assert.equal(checkoutRequest.referral,undefined);assert.equal(checkoutRequest.use_credit,true);assert.equal(checkoutRequest.variant_id,variant);
+ // An old saved color gets an explicit alternative, with no replacement of the original revision.
+ revisionColor='charcoal';
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&size=2XL');
+ await page.getByRole('heading',{name:'Choose an available shirt color'}).waitFor();
+ assert.equal(await page.getByLabel('Shirt size',{exact:true}).count(),0);
+ assert.equal(savedCopy,null);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ saveUnavailable=true;await page.getByRole('button',{name:'Review in Black'}).click();
+ await page.getByRole('status').filter({hasText:'Saving is temporarily unavailable.'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Review in Black'}).isEnabled(),true);
+ assert.equal(savedCopy,null);
+ saveUnavailable=false;await page.getByRole('button',{name:'Review in Black'}).click();
+ await page.waitForURL('**/proof.html?revision='+alternateRevision+'&size=2XL');
+ await page.getByRole('link',{name:'Choose size and order'}).waitFor();
+ assert.deepEqual(savedCopy,{p_design_id:null,p_expected_revision:0,p_name:'My black shirt',
+   p_design:{line1:design.line1,line2:design.line2,font_key:design.font_key,icon_key:design.icon_key,
+     shirt_color:'black',accent_color:design.accent_color}});
+ await page.getByRole('link',{name:'Choose size and order'}).click();
+ await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),largeVariant);
+ // Unavailable gift colors require the recipient's choice, and an empty catalog has a usable return path.
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&gift='+token+'&variant='+variant);
+ await page.getByRole('link',{name:'Back to my gift invitations'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Review in Black'}).count(),0);
+ catalogEmpty=true;
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision);
+ await page.getByRole('heading',{name:'Your design is saved'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Review in Black'}).count(),0);
+ await page.getByRole('link',{name:'Back to my saved designs'}).waitFor();
+ catalogEmpty=false;
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&size=M');
+ await page.getByRole('button',{name:'Review in Black'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ revisionColor='black';await page.setViewportSize({width:390,height:844});
  await page.goto('http://127.0.0.1:4175/network.html');await page.getByText('Private human',{exact:true}).waitFor();await page.getByText('@first_human',{exact:true}).waitFor();await page.getByRole('button',{name:'Show connections inspired by @another_human'}).click();await page.getByText('@third_human',{exact:true}).waitFor();
  assert.equal(await page.getByText('Inspired by you',{exact:true}).count(),2);
  await page.getByText('2 connections away',{exact:true}).waitFor();
@@ -52,6 +93,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);
  handoffOffline=true;await page.reload();await page.getByText('Shirt handoff status is temporarily unavailable.').waitFor();
  await page.getByText('TRACK123',{exact:false}).waitFor();
- await page.goto('http://127.0.0.1:4175/');assert.equal(await page.locator('#shirts .selected').innerText(),'Black');await page.locator('#starter').selectOption('family');assert.equal(await page.locator('#l1').inputValue(),'proud of my people');await page.screenshot({path:path.join(tmpdir(),'notai-customizer-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.goto('http://127.0.0.1:4175/');assert.equal(await page.locator('#shirts .selected').innerText(),'Black');await page.getByRole('button',{name:'Charcoal shirt',exact:true}).click();
+ await page.locator('#shirt-availability').filter({hasText:'black'}).waitFor();
+ assert.equal(await page.locator('#shirt-availability').isVisible(),true);
+ await page.getByRole('button',{name:'Black shirt',exact:true}).click();
+ assert.equal(await page.locator('#shirt-availability').isVisible(),false);
+ await page.locator('#starter').selectOption('family');assert.equal(await page.locator('#l1').inputValue(),'proud of my people');await page.screenshot({path:path.join(tmpdir(),'notai-customizer-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

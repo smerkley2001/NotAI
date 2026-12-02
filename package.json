@@ -7,14 +7,23 @@
     "build": "node scripts/build.mjs",
     "verify:printful": "node scripts/verify-printful.mjs",
     "test": "node --test tests/*.test.mjs",
+    "pretest": "node scripts/prepare-print-fonts.mjs",
     "test:browser": "node tests/account-browser.mjs",
     "test:customer": "node tests/customer-browser.mjs",
     "test:demo": "node tests/demo-browser.mjs",
-    "test:editor": "node tests/editor-browser.mjs"
+    "test:editor": "node tests/editor-browser.mjs",
+    "test:print-db": "node tests/print-files-sql.mjs"
   },
   "dependencies": {
+    "@fontsource/arimo": "5.3.0",
+    "@fontsource/cousine": "5.3.0",
+    "@fontsource/lato": "5.3.0",
+    "@fontsource/open-sans": "5.3.0",
+    "@fontsource/tinos": "5.3.0",
+    "@resvg/resvg-js": "2.6.2",
     "@supabase/supabase-js": "2.117.2",
-    "fflate": "0.8.2",
+    "fflate": "0.8.3",
+    "opentype.js": "1.3.4",
     "qrcode": "1.5.4",
     "stripe": "22.0.0"
   },
@@ -22,6 +31,7 @@
     "esbuild": "0.28.2",
     "jsqr": "1.4.0",
     "playwright": "1.62.1",
-    "pngjs": "7.0.0"
+    "pngjs": "7.0.0",
+    "@electric-sql/pglite": "0.6.1"
   }
 }

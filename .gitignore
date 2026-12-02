@@ -4,3 +4,5 @@ node_modules/
 !.env.example
 dist/
 supabase/.temp/
+# Generated from pinned font packages during build/test
+src/print-font-data.js

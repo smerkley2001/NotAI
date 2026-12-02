@@ -43,7 +43,8 @@
 
 .tee .back {
   display: none;
-  top: 35%;
+  /* The outlined back proof includes its own transparent top margin. */
+  top: 32%;
   width: 46%;
   color: white;
   text-align: center;

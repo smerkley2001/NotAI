@@ -23,6 +23,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    if(handoffOffline)return route.fulfill({status:503,contentType:'application/json',body:'{"message":"Unavailable"}'});
    body=[{order_item_id:shirt,unit_number:1,state:'accepted'},{order_item_id:shirt,unit_number:2,state:'pending'}];
  }else if(name==='order_items')body=[{id:shirt,revision_id:revision,quantity:2,unit_price_minor:2799,product_snapshot:{product_name:'Test shirt',color:'black',size:'M'},personalization_snapshot:design}];else if(name==='shipments')body=[{carrier:'Test carrier',tracking_number:'TRACK123',shipped_at:design.created_at}];else if(name==='design_shares')body=[{token,created_at:design.created_at,revoked_at:null}];await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});});
+ await context.route('**/api/shirt-stock',r=>r.fulfill({json:{stock:Object.fromEntries(catalog.map(v=>[v.id,'available']))}}));
  await context.route('**/api/shop-status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ordering_open:true,shipping_minor:599,fulfillment_note:'Made after payment.'})}));
  await context.route('**/api/checkout',async r=>{checkoutRequest=r.request().postDataJSON();await r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Ordering is not open yet.'})});});
  await page.goto('http://127.0.0.1:4175/d/'+token);await page.getByRole('button',{name:'Make my own version'}).waitFor();assert.equal(await page.locator('img.proof-art').count(),1);await page.screenshot({path:path.join(tmpdir(),'notai-shared-design-mobile.png'),fullPage:true});
@@ -42,7 +43,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&size=XL');
  await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),'');
  assert.equal(await sizePicker.evaluate(e=>e.checkValidity()),false);
- await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision);await page.getByLabel('Shirt size',{exact:true}).waitFor();await page.getByLabel('I have reviewed').check();await page.getByLabel('Apply available store credit').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByRole('status').filter({hasText:'Ordering is not open yet.'}).waitFor();assert.equal(lastScan.token,token);assert.equal(checkoutRequest.referral,undefined);assert.equal(checkoutRequest.use_credit,true);assert.equal(checkoutRequest.variant_id,variant);
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision);await page.getByLabel('Shirt size',{exact:true}).waitFor();await page.getByLabel('I have reviewed').check();await page.getByLabel('Apply available store credit').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByRole('alert').filter({hasText:'Ordering is not open yet.'}).waitFor();assert.equal(lastScan.token,token);assert.equal(checkoutRequest.referral,undefined);assert.equal(checkoutRequest.use_credit,true);assert.equal(checkoutRequest.variant_id,variant);
  // An old saved color gets an explicit alternative, with no replacement of the original revision.
  revisionColor='charcoal';
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&size=2XL');
@@ -93,7 +94,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);
  handoffOffline=true;await page.reload();await page.getByText('Shirt handoff status is temporarily unavailable.').waitFor();
  await page.getByText('TRACK123',{exact:false}).waitFor();
- await page.goto('http://127.0.0.1:4175/');assert.equal(await page.locator('#shirts .selected').innerText(),'Black');await page.getByRole('button',{name:'Charcoal shirt',exact:true}).click();
+ await page.goto('http://127.0.0.1:4175/');assert.equal(await page.locator('#shirts .selected').innerText(),'Black');await page.getByRole('button',{name:'Charcoal shirt, preview only',exact:true}).click();
  await page.locator('#shirt-availability').filter({hasText:'black'}).waitFor();
  assert.equal(await page.locator('#shirt-availability').isVisible(),true);
  await page.getByRole('button',{name:'Black shirt',exact:true}).click();

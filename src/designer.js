@@ -4,7 +4,7 @@ import {artwork,shirtPreview} from './proof.js';
 import {unsupportedCharacters} from './print-lettering.js';
 import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {icons,fonts,validateDesign,validateName,uuidPattern,shirtSizes} from './design-model.js';
+import {icons,fonts,validateDesign,validateName,uuidPattern,shirtSizes,money} from './design-model.js';
 
 let draftId=null;
 let current=null,revision=0,dirty=false,loading=false,account=null;
@@ -18,6 +18,16 @@ const revisionSelect=document.getElementById('revision-select');
 const proofLink=document.getElementById('proof-link');
 const sizeInput=document.getElementById('shirt-size');
 const draftKey='notai-unsaved-design';
+let catalogPrices=[];
+function displayPrice(){
+  const color=window.notaiDesigner.read().shirt;
+  const row=catalogPrices.find(v=>v.color_key===color&&v.size_key===sizeInput.value);
+  const floor=catalogPrices.reduce((low,v)=>!low||v.price_minor<low.price_minor?v:low,null);
+  const price=row?money(row.price_minor,row.currency):floor?'From '+money(floor.price_minor,floor.currency):'$27.99';
+  document.getElementById('preview-price').textContent=price;return price;
+}
+client.from('product_variants').select('color_key,size_key,price_minor,currency').eq('active',true)
+  .then(({data})=>{if(data){catalogPrices=data;displayPrice();}}).catch(()=>{});
 
 function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt});}
 function apply(d){
@@ -146,6 +156,7 @@ proofLink.addEventListener('click',async e=>{
 window.addEventListener('notai:design-changed',changed);
 name.addEventListener('input',changed);
 sizeInput.addEventListener('change',()=>{
+  displayPrice();
   if(dirty&&!demoActive())rememberDraft();
   updateProofLink();
 });
@@ -220,7 +231,7 @@ document.getElementById('share-design').addEventListener('click',async()=>{try{r
 document.getElementById('starter').addEventListener('change',e=>{if(!e.target.value)return;const ideas={soccer:['modest, but handsome','and a great soccer player','soccer'],family:['proud of my people','and always cheering them on','heart'],creative:['made of stories','and a little imagination','art'],quiet:['quietly curious','and still figuring it out','books']};const [line1,line2,icon_key]=ideas[e.target.value];const d=payload();apply({...d,line1,line2,icon_key});changed();notify('A starting point. Change the words until they sound like you.');});
 document.getElementById('suggest-words').addEventListener('click',async e=>{const button=e.target;button.disabled=true;try{requireWrites();const session=await client.auth.getSession();if(!session.data.session)throw new Error('Sign in to use optional AI wording help.');const response=await fetch('/api/suggest',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({idea:document.getElementById('word-idea').value})});const data=await response.json();if(!response.ok)throw new Error(data.error);const out=document.getElementById('word-suggestions');out.replaceChildren();for(const suggestion of data.suggestions){const b=document.createElement('button');b.type='button';b.textContent=suggestion.line1+' / '+suggestion.line2;b.onclick=()=>{apply({...payload(),line1:suggestion.line1,line2:suggestion.line2});changed();notify('AI suggestion applied. Make it your own before saving.');};out.append(b);}}catch(e){fail(e);}finally{button.disabled=false;}});
 
-function refreshProof(){checkLettering();document.querySelectorAll('#icons .icon').forEach((button,i)=>{const key=Object.keys(icons)[i];button.innerHTML=iconSvg(key,payload().accent_color);button.setAttribute('aria-label',key+' icon');});const img=document.getElementById('canonical-art');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));img.hidden=document.getElementById('front').style.display==='none';const back=document.getElementById('back');let backImage=back.querySelector('img');if(!backImage){backImage=new Image();backImage.alt='Back design. Your unique QR is assigned with your order.';backImage.style.cssText='display:block;width:100%;height:auto';back.replaceChildren(backImage);}backImage.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(payload()));}
+function refreshProof(){checkLettering();displayPrice();document.querySelectorAll('#icons .icon').forEach((button,i)=>{const key=Object.keys(icons)[i];button.innerHTML=iconSvg(key,payload().accent_color);button.setAttribute('aria-label',key+' icon');});const img=document.getElementById('canonical-art');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));img.hidden=document.getElementById('front').style.display==='none';const back=document.getElementById('back');let backImage=back.querySelector('img');if(!backImage){backImage=new Image();backImage.alt='Back design. Your unique QR is assigned with your order.';backImage.style.cssText='display:block;width:100%;height:auto';back.replaceChildren(backImage);}backImage.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(payload()));}
 function checkLettering(){
   const d=payload();
   let first=null;
@@ -237,7 +248,7 @@ const asImage=svg=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 document.getElementById('review-shirt').onclick=()=>{
   const invalid=checkLettering();if(invalid){invalid.focus();return;}
   const d=payload();
-  document.getElementById('review-choice').textContent=d.shirt_color+' · Size '+sizeInput.value+' · $27.99';
+  document.getElementById('review-choice').textContent=d.shirt_color+' · Size '+sizeInput.value+' · '+displayPrice();
   for(const [id,svg] of [['review-front',artwork(d)],['review-back',backArtwork(d)]]){
     const image=document.getElementById(id);image.src=asImage(svg);image.style.background=d.shirt_color==='white'?'white':d.shirt_color==='navy'?'#162234':d.shirt_color==='charcoal'?'#49494b':'#191919';
   }

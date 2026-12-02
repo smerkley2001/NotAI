@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {readPrintfulCosts,previewPrintFiles,reviewPrintful,approvePrintful,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
+import {readPrintfulCosts,previewPrintFiles,reviewPrintful,approvePrintful,reviewPrintfulRetry,approvePrintfulRetry,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
 import {printfulClient,externalId,placements,verifyDraft,costs} from '../lib/printful.js';
 import {trackPrintfulAttempt} from '../lib/printful-errors.js';
 import {garmentLayouts} from '../lib/printful-layout.js';
@@ -18,7 +18,7 @@ async function database(){
   const pg=new PGlite();
   await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
   const files=await readdir('supabase/migrations');
-  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval','shipment_mail_and_returns','owner_financial_reporting','stable_financial_entry_paging','order_cost_sources','printful_failure_history']){
+  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval','shipment_mail_and_returns','owner_financial_reporting','stable_financial_entry_paging','order_cost_sources','printful_failure_history','printful_owner_retry']){
     await pg.exec(await readFile('supabase/migrations/'+files.find(f=>f.endsWith('_'+name+'.sql')),'utf8'));
   }
   await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',[owner,'owner@example.invalid',other,'buyer@example.invalid']);
@@ -87,6 +87,19 @@ function fakeProvider(){
         if(provider.loseCreate){provider.loseCreate=false;throw Error('Lost draft response');}
         return structuredClone(order);
       }
+      const v2=path.match(/^\/v2\/orders\/(\d+)(\/confirmation)?$/);
+      if(v2){
+        const order=[...orders.values()].find(o=>o.id===Number(v2[1]));assert.ok(order);
+        if(v2[2]){
+          assert.equal(method,'POST');assert.equal(order.status,'failed');
+          if(provider.retryError)throw provider.retryError;
+          order.status='pending';
+          if(!provider.sameSecond)order.updated++;
+          if(provider.loseRetryResponse)throw Error('Lost retry response');
+        }else assert.equal(method,'GET');
+        return {id:order.id,external_id:order.external_id,store_id:order.store,status:order.status,
+          updated_at:new Date(order.updated*1000).toISOString(),costs:{...order.costs,calculation_status:'done'},...provider.v2Changes};
+      }
       const match=path.match(/^\/orders\/(\d+)(\/confirm)?$/);
       assert.ok(match);
       const order=[...orders.values()].find(o=>o.id===Number(match[1]));assert.ok(order);
@@ -100,6 +113,76 @@ function fakeProvider(){
   return provider;
 }
 const paid=async()=>{};
+test('a failed Printful order can be reviewed and explicitly reconfirmed on the same ID',async t=>{
+  const {pg,store,query,seed}=await database();
+  t.after(()=>pg.close());
+  const pf=fakeProvider();
+  const failed=async n=>{
+    const id=await seed(n);
+    await approvePrintful(store,pf,id,owner,(await reviewPrintful(store,pf,id)).quote_id,paid);
+    const remote=pf.orders.get(externalId(id));remote.status='failed';remote.updated++;
+    await refreshPrintful(store,pf,id,paid);
+    return {id,remote};
+  };
+  const {id,remote}=await failed(2000);
+  const review=()=>reviewPrintfulRetry(store,pf,id);
+  const approve=(q,actor=owner,verify=paid)=>approvePrintfulRetry(store,pf,id,actor,q,verify);
+  const posts=()=>pf.calls.filter(([method,path])=>method==='POST'&&path.endsWith('/confirmation'));
+  remote.costs=usd('28.50');
+  const quote=await review();
+  assert.equal(quote.retry,true);assert.equal(quote.provider_id,remote.id);assert.equal(quote.cost.total,2850);
+  await assert.rejects(approve(quote.quote_id,other));await assert.rejects(approve(uuid(999)));
+  await assert.rejects(approve(quote.quote_id,owner,async()=>{throw Error('Payment disputed');}),/disputed/);
+  pf.v2Changes={store_id:1};await assert.rejects(approve(quote.quote_id),/identity/);
+  pf.v2Changes={costs:{...remote.costs,calculation_status:'calculating'}};await assert.rejects(review(),/cost/);
+  pf.v2Changes={status:'pending'};await assert.rejects(review(),/no longer/);pf.v2Changes={};
+  const filename=remote.items[0].files[1].filename;
+  remote.items[0].files[1].filename='other.png';await assert.rejects(approve(quote.quote_id),/artwork/);
+  remote.items[0].files[1].filename=filename;
+  remote.costs=usd('30.00');await assert.rejects(approve(quote.quote_id),/quote/);
+  const expired=await review();
+  await query("update printful_submissions set quoted_at=now()-interval '16 minutes' where order_id=$1",[id]);
+  await assert.rejects(approve(expired.quote_id),/quote/);
+  const fresh=await review();
+  await receiveTracking(store,pf,{type:'order_updated',store:remote.store,data:{order:{id:remote.id}}},paid);
+  assert.equal(posts().length,0);
+  pf.sameSecond=true;
+  const both=await Promise.allSettled([approve(fresh.quote_id),approve(fresh.quote_id)]);
+  assert.equal(both.filter(result=>result.status==='fulfilled').length,1);
+  assert.deepEqual(posts(),[['POST','/v2/orders/'+remote.id+'/confirmation']]);
+  assert.equal(pf.calls.filter(([m,path])=>m==='POST'&&path==='/orders').length,1);
+  const saved=(await query('select provider_status,state,approved_minor from printful_submissions where order_id=$1',[id]))[0];
+  assert.equal(saved.provider_status,'pending');assert.equal(saved.state,'submitted');assert.equal(Number(saved.approved_minor),3000);
+  await assert.rejects(approve(fresh.quote_id));assert.equal(posts().length,1);
+  assert.equal((await query("select id from order_events where event_type='printful_retry_approved' and order_id=$1",[id])).length,1);
+
+  pf.sameSecond=false;
+  const next=await failed(2100);
+  const retry=async()=>approvePrintfulRetry(store,pf,next.id,owner,(await reviewPrintfulRetry(store,pf,next.id)).quote_id,paid);
+  pf.retryError=Object.assign(Error('Billing method missing'),{printfulDiagnostic:{stage:'confirm',http:402,code:'PaymentFailed',detail:'Billing method missing'}});
+  await assert.rejects(trackPrintfulAttempt(store,next.id,'approval',retry),/Billing method missing/);
+  assert.equal((await query("select code from printful_order_errors where order_id=$1 and stage='confirm'",[next.id]))[0].code,'PaymentFailed');
+  pf.retryError=Error('Uncertain transport');
+  await assert.rejects(retry(),/Uncertain transport/);
+  await assert.rejects(reviewPrintfulRetry(store,pf,next.id),/already being checked/);
+  await query("update printful_submissions set retry_requested_at=now()-interval '3 minutes' where order_id=$1",[next.id]);
+  pf.retryError=null;pf.loseRetryResponse=true;pf.sameSecond=true;
+  await assert.rejects(retry(),/Lost retry response/);
+  const sent=posts().length;
+  await refreshPrintful(store,pf,next.id,paid);
+  await assert.rejects(reviewPrintfulRetry(store,pf,next.id));assert.equal(posts().length,sent);
+  assert.equal((await query('select state from printful_submissions where order_id=$1',[next.id]))[0].state,'submitted');
+
+  const shipped=await failed(2200);
+  const old=await reviewPrintfulRetry(store,pf,shipped.id);
+  await query("insert into shipments(order_id,user_id,provider_shipment_id) values($1,$2,'printful:fixture:1')",[shipped.id,profile]);
+  await assert.rejects(approvePrintfulRetry(store,pf,shipped.id,owner,old.quote_id,paid));
+  await query("update orders set payment_status='refunded',refunded_minor=total_minor where id=$1",[shipped.id]);
+  await assert.rejects(reviewPrintfulRetry(store,pf,shipped.id));assert.equal(posts().length,sent);
+  await pg.exec('set role authenticated');
+  await assert.rejects(query("select quote_printful_retry($1,1,1,repeat('a',64),1200)",[id]),/permission denied/);
+  await assert.rejects(query("select claim_printful_retry($1,1,1,repeat('a',64),1200,$2,$3)",[id,old.quote_id,owner]),/permission denied/);
+});
 test('failed submissions retain their identity, diagnostics and a fresh owner approval path',async t=>{
   const {pg,store,query,seed}=await database();
   t.after(()=>pg.close());

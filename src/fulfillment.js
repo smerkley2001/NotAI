@@ -136,31 +136,34 @@ function showQuote(section,order,review,hold,closeReview){
   amount('Maximum Printful charge to approve',review.cost.total);
   section.append(el('h3','Ship to'),address,cost);
   const actions=el('div',null,'card-actions');
-  const send=button('Approve and send to Printful','primary',async()=>{
+  const send=button(review.retry?'Approve and retry':'Approve and send to Printful','primary',async()=>{
     hold.disabled=true;
     try{
-      const result=await post(order,'approve_printful',{quote_id:review.quote_id});
-      notify(result.state==='waiting_for_printful'?'Approval saved. Printful is checking the files and costs.':'Order #'+order.order_number+' was submitted to Printful.');
+      const result=await post(order,review.retry?'approve_printful_retry':'approve_printful',{quote_id:review.quote_id});
+      notify(result.state==='waiting_for_printful'?'Approval saved. Printful is checking the files and costs.':
+        review.retry?'Printful accepted the retry for order #'+result.provider_id+'.':'Order #'+order.order_number+' was submitted to Printful.');
       await load();
     }catch(error){
       closeReview();throw error;
     }finally{hold.disabled=false;}
   });
   actions.append(send);
-  section.append(el('p','Approval authorizes Printful to charge up to '+money(review.cost.total)+' and print this order.'),actions);
+  const description=review.retry?'Approval authorizes Printful to retry order #'+review.provider_id+' and charge up to '+money(review.cost.total)+'.':
+    'Approval authorizes Printful to charge up to '+money(review.cost.total)+' and print this order.';
+  section.append(el('p',description),actions);
 }
-function openReview(section,order,trigger,price){
+function openReview(section,order,trigger,reviewAction){
   trigger.hidden=true;notify('');
   const artwork=el('div'),pricing=el('div'),view=el('div');
   const heading=el('h3','Saved print artwork');heading.tabIndex=-1;
-  const hold=button(price?'Keep on hold':'Close artwork','secondary',closeReview);
+  const hold=button(reviewAction==='review_printful_retry'?'Close retry review':reviewAction?'Keep on hold':'Close artwork','secondary',closeReview);
   let timer,loaded=false,ticket=null,polls=0;
   function closeReview(){
     clearTimeout(timer);section.replaceChildren();trigger.hidden=false;trigger.focus();
   }
   const active=()=>view.isConnected;
   function display(units){
-    if(active()&&!loaded){showProofs(artwork,order,units,price||order.order_items?.some(i=>i.product_snapshot?.fulfillment_provider==='Printful'));loaded=true;}
+    if(active()&&!loaded){showProofs(artwork,order,units,reviewAction||order.order_items?.some(i=>i.product_snapshot?.fulfillment_provider==='Printful'));loaded=true;}
   }
   async function loadArtwork(){
     try{display((await post(order,'preview_print_files')).units);}
@@ -170,7 +173,7 @@ function openReview(section,order,trigger,price){
     if(!active())return;
     pricing.replaceChildren(el('p','Getting the Printful estimate…'));
     try{
-      const review=await post(order,'review_printful',ticket?{estimate_ticket:ticket}:{});
+      const review=await post(order,reviewAction,ticket?{estimate_ticket:ticket}:{});
       if(!active())return;
       if(review.pending){
         ticket=review.estimate_ticket;
@@ -188,8 +191,13 @@ function openReview(section,order,trigger,price){
   }
   artwork.append(el('p','Opening the saved front and back…'));
   pricing.setAttribute('aria-live','polite');
-  view.append(heading,artwork,pricing,hold);section.replaceChildren(view);heading.focus();
-  loadArtwork();if(price)priceOrder();
+  if(reviewAction==='review_printful_retry'){
+    const title=el('h3','Review retry');title.tabIndex=-1;
+    view.append(title,pricing,hold,heading,artwork);section.replaceChildren(view);title.focus();
+  }else{
+    view.append(heading,artwork,pricing,hold);section.replaceChildren(view);heading.focus();
+  }
+  loadArtwork();if(reviewAction)priceOrder();
 }
 function manualForm(order,card){
   const form=el('form');
@@ -249,15 +257,18 @@ function orderCard(order){
   if(item?.state==='awaiting_approval'&&item.review_reason)status=item.review_reason==='price_changed'?'Printful’s price changed. Review the new total.':'Review the current order and artwork before sending.';
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
   if(item?.provider_status==='failed'){
-    const note=el('p'),link=el('a','Open Printful orders');
-    link.href='https://www.printful.com/dashboard/default/orders';
-    note.append(document.createTextNode('Review the error on the existing Printful order before retrying. '),link);
+    const note=el('p'),link=el('a','Open Printful order');
+    link.href='https://www.printful.com/dashboard/default/orders?order_id='+encodeURIComponent(item.provider_id);
+    note.append(document.createTextNode('Resolve the issue in Printful before retrying. '),link);
     card.append(note);
   }
   const actions=el('div',null,'card-actions'),section=el('div',null,'fulfillment-review');
   if(ready){
-    const price=mapped&&!item?.submitted_at&&!['needs_attention','waiting_for_printful','submitting'].includes(item?.state);
-    const review=button(price?'Review for Printful':'Preview artwork','secondary',()=>openReview(section,order,review,price));
+    const retry=item?.state==='needs_attention'&&item.provider_status==='failed'&&item.provider_id&&order.fulfillment_status==='unfulfilled';
+    const firstReview=mapped&&!item?.submitted_at&&!['needs_attention','waiting_for_printful','submitting'].includes(item?.state);
+    const reviewAction=retry?'review_printful_retry':firstReview?'review_printful':null;
+    const review=button(retry?'Retry submission':firstReview?'Review for Printful':'Preview artwork',retry?'primary':'secondary',
+      ()=>openReview(section,order,review,reviewAction));
     actions.append(review);
   }
   if(item?.provider_id)actions.append(button('Refresh Printful status','secondary',async()=>{

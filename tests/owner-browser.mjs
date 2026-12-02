@@ -45,7 +45,14 @@ await context.route('**/api/fulfillment',async route=>{
    if(pending){pending=false;return route.fulfill({json:{pending:true,estimate_ticket:{id:'ticket'}}});}
    return route.fulfill({json:quote});
  }
- if(b.action==='refresh_printful')return route.fulfill({json:{state:'pending'}});
+ if(b.action==='refresh_printful')return route.fulfill({json:{state:queue.printful_submissions.provider_status}});
+ if(b.action==='review_printful_retry')return route.fulfill({json:{...quote,retry:true,provider_id:4321,quote_id:'retry-ticket'}});
+ if(b.action==='approve_printful_retry'){
+   assert.equal(b.quote_id,'retry-ticket');
+   queue.printful_submissions={state:'submitted',provider_status:'pending',provider_id:4321,submitted_at:new Date().toISOString()};
+   queue.fulfillment_status='in_production';
+   return route.fulfill({json:{state:'submitted',provider_id:4321}});
+ }
  assert.equal(b.action,'approve_printful');assert.equal(b.quote_id,quote.quote_id);
  if(priceChanged){priceChanged=false;quote.cost.total=3975;return route.fulfill({status:409,json:{error:'Printful’s cost increased. Review the new total before sending.'}});}
  queue.printful_submissions={state:'submitted',provider_status:'pending',provider_id:4321,submitted_at:new Date().toISOString()};
@@ -100,14 +107,27 @@ assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}
 await page.getByRole('button',{name:'Refresh Printful status'}).click();
 await page.getByRole('status').filter({hasText:'Printful status refreshed'}).waitFor();
 queue.printful_submissions.state='needs_attention';queue.printful_submissions.provider_status='failed';
+queue.fulfillment_status='unfulfilled';
 await page.reload();
-await page.getByRole('link',{name:'Open Printful orders'}).waitFor();
+await page.getByRole('link',{name:'Open Printful order',exact:true}).waitFor();
 const failedCard=page.locator('section.card').filter({has:page.getByRole('heading',{name:'Order #42',exact:true})});
 await failedCard.getByText('Printful error history',{exact:true}).click();
 await failedCard.getByText('Print file unavailable.',{exact:true}).waitFor();
 assert.match(await failedCard.innerText(),/HTTP 400.*BadRequest/);
 assert.match(await failedCard.innerText(),/Request ID demo-request/);
 assert.equal(await failedCard.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
+await page.setViewportSize({width:360,height:800});
+await failedCard.getByRole('button',{name:'Retry submission'}).click();
+await failedCard.getByRole('button',{name:'Approve and retry'}).waitFor();
+assert.match(await failedCard.innerText(),/retry order #4321 and charge up to \$39\.75/);
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+await failedCard.getByRole('button',{name:'Close retry review'}).click();
+assert.equal(deskActions.filter(a=>a.action==='approve_printful_retry').length,0);
+await failedCard.getByRole('button',{name:'Retry submission'}).click();
+await failedCard.getByRole('button',{name:'Approve and retry'}).click();
+await page.getByText('Printful accepted the retry for order #4321.',{exact:true}).waitFor();
+assert.equal(deskActions.filter(a=>a.action==='approve_printful_retry').length,1);
+assert.equal(await page.getByRole('button',{name:'Retry submission'}).count(),0);
 
 assert.deepEqual(errors,[]);
 console.log('PASS Fulfillment desk proofs, hold, price reapproval, submission, and tracking on mobile and desktop');

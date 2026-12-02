@@ -28,3 +28,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Geometric technology headings, human emphasis, and small code-like labels. */
 .site-brand,main h1,main h2,main h3,.hero h1,.hero h2{font-family:'Space Grotesk',var(--ui-font);font-weight:700}.site-brand .human-i{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;color:#9fe7dc;font-size:1.12em;letter-spacing:-1px}.eyebrow,.demo-mode-label,.nav-more>summary{font-family:ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:.02em}.eyebrow{font-size:12px}.demo-mode-label{font-size:12px}.nav-more>summary{font-size:13px}
+
+.menu-toggle{display:none}
+@media(max-width:700px){
+ .site-header{display:flex;position:relative;flex-flow:row wrap;align-items:center;justify-content:space-between;gap:0;padding:7px 16px}
+ .site-header .site-brand{font-size:22px;margin:0}
+ .site-header .menu-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 15px;border:1px solid #87a49a;border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:650}
+ .site-header .site-nav{display:none}
+ .site-header.menu-open .site-nav{display:flex;flex:0 0 100%;flex-direction:column;align-items:stretch;gap:8px;padding:8px 0}
+}
+.preview-facts{display:grid;justify-items:end;gap:2px}.preview-facts strong{font-size:1.25rem}
+.review-row,.proof-pair,.sample-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.review-row{margin:.8rem 0}.review-row :is(a,button){display:grid;place-items:center;text-align:center;min-height:44px;padding:8px;border:1px solid #90a99b;border-radius:8px;font:inherit;font-weight:650;color:#214b40;background:white;text-decoration:none;cursor:pointer}
+.review-row #review-shirt,.review-row #continue-shirt{color:white;background:#244d3e;border-color:#244d3e}
+.print-issue{display:block;color:#872f27;margin:.25rem 0}.print-issue:empty{display:none}input[aria-invalid=true]{border-color:#a23529}
+#shirt-review{width:min(620px,93vw);max-height:88dvh;overflow:auto;padding:0;border:0;border-radius:14px;color:#172c28}#shirt-review::backdrop{background:rgba(12,29,25,.58)}
+.review-inner{padding:clamp(16px,4vw,30px)}.review-inner h2{margin-top:0}.proof-pair figure,.sample-pair figure{margin:0;min-width:0}.proof-pair img{display:block;width:100%;border:1px solid #aabbb2;border-radius:8px}.proof-pair figcaption,.sample-pair figcaption{padding:.35em 0;font-weight:650}
+.network-sample{margin:12px 0}.network-sample summary{cursor:pointer;font-weight:650;min-height:44px;display:list-item;align-content:center}.sample-pair .shirt-mockup{width:100%}
+@media(max-width:700px){.editor-page .preview-actions{margin-top:0}.editor-page .editor-steps a:first-child{border-color:#257567;color:#164a41;background:#e0f0e8}.editor-page .review-row{scroll-margin:1rem}}

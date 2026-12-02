@@ -10,23 +10,23 @@ function font(key,weight) {
   }
   return cache.get(id);
 }
-export function validatePrintText(design) {
-  const face=font(design.font_key,400);
-  for(const line of [design.line1,design.line2]) {
-    const text=line.normalize('NFC');
-    if(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(text)||Array.from(text).some(c=>!face.charToGlyphIndex(c))) {
-      throw Object.assign(new Error('Some characters cannot be printed in this typeface. Please use supported letters, numbers, or punctuation and review the proof again.'),{status:400});
-    }
+export function unsupportedCharacters(line,key){
+  const face=font(key,400);
+  return [...new Set(Array.from(String(line).normalize('NFC')).filter(c=>/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(c)||!face.charToGlyphIndex(c)))];
+}
+export function validatePrintText(design){
+  for(const line of [design.line1,design.line2]){
+    if(unsupportedCharacters(line,design.font_key).length)throw Object.assign(new Error('Some characters cannot be printed in this typeface. Change the highlighted text and review your shirt again.'),{status:400});
   }
 }
 // Text becomes vector outlines; no system fonts, network fonts, or XML text layout.
-export function lettering(text,{key='modern',weight=400,size=65,x=500,y,width,fill='#FFFFFF',anchor='middle'}={}) {
+export function lettering(text,{key='modern',weight=400,size=65,x=500,y,width,maxWidth,fill='#FFFFFF',anchor='middle'}={}) {
   const value=String(text).normalize('NFC');
   if(!value.trim())return '';
   const face=font(key,weight),advance=face.getAdvanceWidth(value,size);
-  const scale=width&&advance?width/advance:1;
+  const scale=width&&advance?width/advance:maxWidth&&advance?Math.min(1,maxWidth/advance):1;
   const left=anchor==='middle'?x-advance*scale/2:x;
   const path=face.getPath(value,0,0,size).toPathData(3);
-  return `<path fill="${fill}" transform="translate(${left} ${y}) scale(${scale} 1)" d="${path}"/>`;
+  return `<path fill="${fill}" transform="translate(${left} ${y}) scale(${scale} ${maxWidth?scale:1})" d="${path}"/>`;
 }
 export function textWidth(text,key,weight,size){return font(key,weight).getAdvanceWidth(text,size);}

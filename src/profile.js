@@ -8,18 +8,19 @@ export function validateProfile({full_name,handle,network_visibility}) {
  return {full_name:name,handle:username||null,network_visibility};
 }
 export function safeNext(value) {
+ if(typeof value==='string'&&/^\/order\.html\?id=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:#shipments)?$/i.test(value))return value;
  if(typeof value==='string'&&/^\/finance-entry\.html(?:\?order=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?$/.test(value))return value;
  if(typeof value==='string'&&/^\/(?:proof|checkout)\.html\?[^#\\]{1,260}$/.test(value)){
    const path=new URL(value,'https://www.notaijusti.com');
    const validId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-   const valid={revision:validId,variant:validId,size:/^(XS|S|M|L|XL|2XL)$/,gift:/^[a-f0-9]{32}$/,credit:/^(true|false)$/};
+   const valid={revision:validId,variant:validId,size:/^(XS|S|M|L|XL|2XL)$/,gift:/^[a-f0-9]{32}$/,credit:/^(true|false)$/,quantity:/^(?:[1-9]|10)$/};
    const params=path.searchParams;
    if(validId.test(params.get('revision')||'')&&[...params].every(([k,v])=>Object.hasOwn(valid,k)&&valid[k].test(v)&&params.getAll(k).length===1))
      return path.pathname+path.search;
  }
  // Only explicitly allowed account pages can be a post-login destination.
  if(typeof value==='string'&&/^\/gift\/[a-f0-9]{32}$/.test(value))return value;
- return ['/', '/index.html', '/account.html','/designs.html','/orders.html','/credits.html','/network.html','/gifts.html','/shares.html','/owner.html','/owner-access.html','/finances.html','/fulfillment.html'].includes(value) ? value : '/account.html';
+ return ['/', '/index.html', '/account.html','/designs.html','/orders.html','/credits.html','/network.html','/gifts.html','/shares.html','/owner.html','/owner-access.html','/finances.html','/fulfillment.html','/wearer.html'].includes(value) ? value : '/account.html';
 }
 export function validatePassword(password,confirmation) {
  if(password.length<12) throw new Error('Use at least 12 characters for your password.');

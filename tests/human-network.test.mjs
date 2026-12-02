@@ -75,7 +75,7 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.deepEqual((await network(alex)).children,[{handle:null,branch:null}]);
   assert.deepEqual((await network(bea)).inspired_by,{handle:null});
 
-  const draft={key:randomUUID(),name:'My first design',size:'XL',design};
+  const draft={key:randomUUID(),name:'My first design',size:'XL',review:true,design};
   const state={token:beaOrder.token,scanned_at:Date.now()-1000,draft};
   const cam=await signup('cam',{full_name:'Cam',notai_resume:state});
   const metadata=await first('select raw_user_meta_data as m from auth.users where id=$1',[cam.id]);
@@ -86,6 +86,7 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const resume=async()=>(await first('select public.resume_my_shirt() as r')).r;
   const resumed=await resume();
   assert.equal(resumed.size,'XL');
+  assert.equal(resumed.review_revision,(await first('select id from public.design_revisions where design_id=$1',[resumed.design_id])).id);
   assert.equal((await first('select r.line1 from public.design_revisions r where design_id=$1',[resumed.design_id])).line1,design.line1);
   await q('select public.remember_my_shirt($1)',[state]);assert.deepEqual(await resume(),resumed);
   assert.equal((await first('select count(*)::int as n from public.designs')).n,1);
@@ -135,6 +136,35 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const page1=await network(fox),page2=await network(fox,null,page1.next);
   assert.equal(page1.children.length,24);assert.equal(page2.children.length,2);assert.equal(page2.next,null);
   assert.equal(new Set([...page1.children,...page2.children].map(p=>p.handle)).size,26);
+  await db.exec('reset role');
+  const giver=await customer('giver'),wearer=await customer('wearer'),firstFan=await customer('firstfan'),secondFan=await customer('secondfan');
+  const original=await order(giver),past=await order(firstFan,original.token);
+  await db.exec('reset role');const shirt=(await first('select id from public.shirts where qr_token=$1',[original.token])).id;
+  await role('authenticated',giver);
+  const issue=async()=>(await first('select public.manage_shirt_handoff($1,false) as token',[shirt])).token;
+  const cancelled=await issue();await q('select public.manage_shirt_handoff($1,true)',[shirt]);
+  const oldLink=await issue(),liveLink=await issue();const claim=token=>q('select public.claim_shirt_handoff($1)',[token]);
+  await assert.rejects(claim(liveLink));await role('anon');await assert.rejects(claim(liveLink));
+  await role('authenticated',wearer);for(const token of [original.token,cancelled,oldLink])await assert.rejects(claim(token));
+  await claim(liveLink);await assert.rejects(claim(liveLink));await role('authenticated',giver);await assert.rejects(issue());assert.equal((await q('select id from public.shirts where id=$1',[shirt])).length,0);
+  const future=await order(secondFan,original.token);await db.exec('reset role');
+  for(const [purchase,expected] of [[past,giver],[future,wearer]])assert.equal((await first('select referrer_id from public.referral_attributions where order_id=$1',[purchase.id])).referrer_id,expected.profile);
+  assert.equal((await first('select count(*)::int n from public.credit_ledger where user_id=$1 and kind=$2',[giver.profile,'earn'])).n,1);
+  assert.deepEqual(await first('select story,story_public,design_public from public.shirts where id=$1',[shirt]),{story:'',story_public:false,design_public:false});
+  // A package is durable across webhook replays, worker retries, late returns and unrelated accounts.
+  const shipment=(await first("insert into public.shipments(order_id,user_id,tracking_number,provider_shipment_id,shipped_at) values($1,$2,'T1','printful:101:202',now()) returning id",[original.id,giver.profile])).id;
+  await q("update public.shipments set tracking_number='T1' where id=$1",[shipment]);
+  await role('authenticated',giver);await assert.rejects(q('select * from public.claim_shipment_emails(null)'));
+  await role('service_role');const jobs=await q('select * from public.claim_shipment_emails($1)',[original.id]);assert.equal(jobs.length,1);assert.equal(jobs[0].email,'giver@example.invalid');
+  assert.equal((await q('select * from public.claim_shipment_emails($1)',[original.id])).length,0);
+  const frozen={to:['giver@example.invalid'],subject:'First'};
+  await q('select public.begin_shipment_email($1,$2,$3)',[shipment,jobs[0].lease,frozen]);
+  await q("update public.shipment_email_deliveries set lease_until=now()-interval '1 second' where shipment_id=$1",[shipment]);
+  const retry=(await q('select * from public.claim_shipment_emails($1)',[original.id]))[0];assert.deepEqual(retry.message,frozen);
+  assert.deepEqual((await first('select public.begin_shipment_email($1,$2,$3) as payload',[shipment,retry.lease,{subject:'Changed'}])).payload,frozen);
+  await q("update public.shipment_email_deliveries set lease_until=now()-interval '1 hour',uncertain_since=now()-interval '25 hours' where shipment_id=$1",[shipment]);
+  assert.equal((await q('select * from public.claim_shipment_emails($1)',[original.id])).length,0);
+  assert.equal((await first('select state from public.shipment_email_deliveries where shipment_id=$1',[shipment])).state,'review');
   await db.exec('reset role');
   // Keep the original commerce regression running alongside the new flow.
   await db.exec('begin;\n'+await readFile('supabase/tests/qr_commerce.sql','utf8'));

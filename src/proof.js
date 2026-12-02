@@ -2,11 +2,11 @@ import {iconGroup} from './icons-svg.js';
 import {icons,fonts,validateDesign} from './design-model.js';
 import {lettering,textWidth} from './print-lettering.js';
 export function escapeXml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));}
-export function artwork(design){
+export function artwork(design,{legacy=false}={}){
   const d=validateDesign(design),ink=d.shirt_color==='white'?'#111111':'#FFFFFF';
   const key=d.font_key,headline={key,weight:700,size:150,fill:ink};
   const start=500-textWidth('Just I.',key,700,150)/2;
-  const line=(value,y)=>lettering(value,{key,size:65,y,fill:ink,width:Math.min(800,Math.max(1,Array.from(value).length)*38)});
+  const line=(value,y)=>lettering(value,{key,size:65,y,fill:ink,...(legacy?{width:Math.min(800,Math.max(1,Array.from(value).length)*38)}:{maxWidth:800})});
   return `<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="3600" viewBox="0 0 1000 1200"><title>${escapeXml('Not AI, Just I. '+d.line1+' '+d.line2)}</title>`+
     lettering('Not AI,',{...headline,y:310})+
     lettering('Just ',{...headline,x:start,y:470,anchor:'start'})+

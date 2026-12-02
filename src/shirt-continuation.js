@@ -21,7 +21,7 @@ function guestIdea(userId){
   if(!raw||raw.account_id||raw.design_id)return null;
   try{
     const idea={name:validateName(raw.name),design:validateDesign(raw.design),
-      size:shirtSizes.includes(raw.preferred_size)?raw.preferred_size:null};
+      size:shirtSizes.includes(raw.preferred_size)?raw.preferred_size:null,...(raw.review===true?{review:true}:{})};
     const signature=JSON.stringify(idea);
     const previous=read(sessionStorage,'notai-onboarding-draft');
     if(previous?.signature===signature&&previous.owner&&previous.owner!==userId)return null;
@@ -57,7 +57,8 @@ export async function resumeShirt(client){
   if(error)throw error;
   if(!data)return null;
   if(!uuidPattern.test(data.design_id||''))return data.start?'/index.html':null;
-  const query=new URLSearchParams({design:data.design_id});
+  const proof=uuidPattern.test(data.review_revision||'');
+  const query=new URLSearchParams(proof?{revision:data.review_revision}:{design:data.design_id});
   if(shirtSizes.includes(data.size))query.set('size',data.size);
-  return '/index.html?'+query;
+  return (proof?'/proof.html?':'/index.html?')+query;
 }

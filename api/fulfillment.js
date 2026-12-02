@@ -1,3 +1,4 @@
+import {dispatchQuietly} from '../lib/shipment-email.js';
 import {owner,merchantWrites} from '../lib/shop.js';
 import {zipSync,strToU8} from 'fflate';
 import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
@@ -17,7 +18,8 @@ export default async function handler(req,res){
         if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
         return res.status(200).json(await approvePrintful(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order)));
       }
-      if(b.action==='refresh_printful')return res.status(200).json(await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order)));
+      if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await dispatchQuietly(store,b.order_id);return res.status(200).json(refreshed);}
+      if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));
       if(b.action==='prepare_print_files'){
         const files=await requireOrderPrintFiles(store,b.order_id);
         return res.status(200).json({state:'ready',file_count:files.length});
@@ -25,7 +27,8 @@ export default async function handler(req,res){
       if(!validUuid(b.request_key)||b.confirmed_handoff!==true)throw Object.assign(new Error('Confirm the actual shipment handoff first.'),{status:400});
       const result=await store.rpc('record_shipment',{p_order:b.order_id,p_carrier:b.carrier,p_tracking:b.tracking,p_key:b.request_key,p_delivered:false});
       if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});
-      return res.status(200).json({shipment_id:result.data});
+      const email=await dispatchQuietly(store,b.order_id);
+      return res.status(200).json({shipment_id:result.data,email});
     }
     if(!req.query.order){
       let query=store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_items(product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).order('order_number').limit(51);
@@ -35,7 +38,16 @@ export default async function handler(req,res){
       }
       const orders=await query;
       if(orders.error)throw orders.error;
-      return res.status(200).json({orders:orders.data.slice(0,50),next:orders.data.length>50?orders.data[49].order_number:null});
+      let returns=[],notices=[];
+      if(!req.query.after){
+        const [packages,mail]=await Promise.all([
+          store.from('shipments').select('id,carrier,tracking_number,returned_at,return_reason,orders(order_number)').not('returned_at','is',null).order('returned_at',{ascending:false}).limit(50),
+          store.from('shipment_email_deliveries').select('order_id,shipment_id,state,orders(order_number)').in('state',['pending','sending','review']).order('next_attempt').limit(50)
+        ]);
+        if(packages.error)throw packages.error;if(mail.error)throw mail.error;
+        returns=packages.data;notices=mail.data;
+      }
+      return res.status(200).json({returns,notices,orders:orders.data.slice(0,50),next:orders.data.length>50?orders.data[49].order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

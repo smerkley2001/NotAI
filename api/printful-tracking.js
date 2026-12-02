@@ -1,3 +1,4 @@
+import {dispatchQuietly} from '../lib/shipment-email.js';
 import {db,noStore,respondError,stripe} from '../lib/server.js';
 import {checkStripePayment} from '../lib/printful-orders.js';
 import {printfulClient} from '../lib/printful.js';
@@ -13,13 +14,19 @@ export default async function handler(req,res){
       const provider=printfulClient(),store=db();
       let webhook;
       try{webhook=await ensureTrackingHook(provider,secret);}catch{webhook='unavailable';}
+      const mail=await dispatchQuietly(store);
       const result=await catchUp(store,provider,verify);
-      return res.status(webhook==='unavailable'||result.failed?503:200).json({webhook,...result});
+      if(result.checked)await dispatchQuietly(store);
+      return res.status(webhook==='unavailable'||result.failed?503:200).json({webhook,mail,...result});
     }
     if(req.method!=='POST')return res.status(405).end();
     if(!secret||!sameSecret(req.query.hook,hookKey(secret)))return res.status(401).end();
     const event=typeof req.body==='string'?JSON.parse(req.body):req.body;
-    const result=await receiveTracking(db(),printfulClient(),event,verify);
+    const store=db();const result=await receiveTracking(store,printfulClient(),event,verify);
+    if(result==='updated'){
+      const mail=await dispatchQuietly(store);
+      if(mail.failed||mail.state==='retry_pending'){res.setHeader('Retry-After','90');return res.status(503).json({result,mail:'retry_pending'});}
+    }
     return res.status(200).json({result});
   }catch(error){return respondError(res,error);}
 }

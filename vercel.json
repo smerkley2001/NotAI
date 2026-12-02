@@ -193,5 +193,13 @@
       "source": "/gift/:token",
       "destination": "/gift.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/stripe-webhook.js": {
+      "maxDuration": 60
+    },
+    "api/fulfillment.js": {
+      "maxDuration": 60
+    }
+  }
 }

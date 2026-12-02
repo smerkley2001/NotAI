@@ -1,0 +1,32 @@
+import opentype from 'opentype.js';
+import data from './print-font-data.js';
+const cache=new Map();
+function font(key,weight) {
+  const id=key+weight;
+  if(!cache.has(id)) {
+    const binary=atob(data[key][weight]);
+    const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+    cache.set(id,opentype.parse(bytes.buffer));
+  }
+  return cache.get(id);
+}
+export function validatePrintText(design) {
+  const face=font(design.font_key,400);
+  for(const line of [design.line1,design.line2]) {
+    const text=line.normalize('NFC');
+    if(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(text)||Array.from(text).some(c=>!face.charToGlyphIndex(c))) {
+      throw Object.assign(new Error('Some characters cannot be printed in this typeface. Please use supported letters, numbers, or punctuation and review the proof again.'),{status:400});
+    }
+  }
+}
+// Text becomes vector outlines; no system fonts, network fonts, or XML text layout.
+export function lettering(text,{key='modern',weight=400,size=65,x=500,y,width,fill='#FFFFFF',anchor='middle'}={}) {
+  const value=String(text).normalize('NFC');
+  if(!value.trim())return '';
+  const face=font(key,weight),advance=face.getAdvanceWidth(value,size);
+  const scale=width&&advance?width/advance:1;
+  const left=anchor==='middle'?x-advance*scale/2:x;
+  const path=face.getPath(value,0,0,size).toPathData(3);
+  return `<path fill="${fill}" transform="translate(${left} ${y}) scale(${scale} 1)" d="${path}"/>`;
+}
+export function textWidth(text,key,weight,size){return font(key,weight).getAdvanceWidth(text,size);}

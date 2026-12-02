@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import './prepare-print-fonts.mjs';
 import { mkdir, copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
 if(process.env.SUPABASE_PUBLISHABLE_KEY&&!process.env.SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_'))throw new Error('Only a publishable Supabase key may enter the browser build.');
 await mkdir('dist/assets', { recursive:true });

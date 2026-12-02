@@ -1,9 +1,50 @@
 import {owner,merchantWrites} from '../lib/shop.js';
-import QRCode from 'qrcode';import {zipSync,strToU8} from 'fflate';import {db,gate,authenticated,respondError,noStore,validUuid,canonicalOrigin} from '../lib/server.js';import {artwork} from '../src/proof.js';
-export default async function handler(req,res){noStore(res);if(!['GET','POST'].includes(req.method))return res.status(405).end();try{await owner(req);merchantWrites();const store=db();
- if(req.method==='POST'){const b=typeof req.body==='string'?JSON.parse(req.body):req.body;if(!validUuid(b?.order_id)||!validUuid(b.request_key)||b.confirmed_handoff!==true)throw Object.assign(new Error('Confirm the actual shipment handoff first.'),{status:400});const result=await store.rpc('record_shipment',{p_order:b.order_id,p_carrier:b.carrier,p_tracking:b.tracking,p_key:b.request_key,p_delivered:false});if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});return res.status(200).json({shipment_id:result.data});}
- if(!req.query.order){const orders=await store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production']).order('created_at').limit(50);if(orders.error)throw orders.error;return res.status(200).json({orders:orders.data});}
- if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});const o=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status').eq('id',req.query.order).eq('payment_status','paid').single();if(o.error)throw Object.assign(new Error('Paid order not found.'),{status:404});const items=await store.from('order_items').select('id,quantity,product_snapshot,personalization_snapshot').eq('order_id',o.data.id);if(items.error)throw items.error;const files={'order.json':strToU8(JSON.stringify({order:o.data,items:items.data},null,2)),'README.txt':strToU8('One unique QR is included per physical shirt. Preserve the QR quiet zone. Confirm the garment template, artwork fonts/symbols and print dimensions with the fulfillment provider before printing. Do not substitute the AI lifestyle image for this artwork. Customer delivery details are confidential.')};
- for(const item of items.data){files[item.id+'/front-artwork.svg']=strToU8(artwork(item.personalization_snapshot));const shirts=await store.from('shirts').select('id,qr_token,unit_number').eq('order_item_id',item.id);if(shirts.error)throw shirts.error;for(const s of shirts.data){files[item.id+'/shirt-'+s.unit_number+'-'+s.id+'-qr.svg']=strToU8(await QRCode.toString(canonicalOrigin+'/s/'+s.qr_token,{type:'svg',margin:4,errorCorrectionLevel:'Q'}));}}
- res.setHeader('Content-Type','application/zip');res.setHeader('Content-Disposition','attachment; filename="notai-order-'+o.data.order_number+'.zip"');res.status(200).send(Buffer.from(zipSync(files)));
- }catch(e){respondError(res,e);}}
+import {zipSync,strToU8} from 'fflate';
+import {db,respondError,noStore,validUuid} from '../lib/server.js';
+import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
+export default async function handler(req,res){
+  noStore(res);
+  if(!['GET','POST'].includes(req.method))return res.status(405).end();
+  try{
+    await owner(req);merchantWrites();const store=db();
+    if(req.method==='POST'){
+      const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
+      if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
+      if(b.action==='prepare_print_files'){
+        const files=await requireOrderPrintFiles(store,b.order_id);
+        return res.status(200).json({state:'ready',file_count:files.length});
+      }
+      if(!validUuid(b.request_key)||b.confirmed_handoff!==true)throw Object.assign(new Error('Confirm the actual shipment handoff first.'),{status:400});
+      const result=await store.rpc('record_shipment',{p_order:b.order_id,p_carrier:b.carrier,p_tracking:b.tracking,p_key:b.request_key,p_delivered:false});
+      if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});
+      return res.status(200).json({shipment_id:result.data});
+    }
+    if(!req.query.order){
+      const orders=await store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_print_jobs(state,attempts,updated_at)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production']).order('created_at').limit(50);
+      if(orders.error)throw orders.error;
+      return res.status(200).json({orders:orders.data});
+    }
+    if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
+    const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();
+    if(order.error)throw Object.assign(new Error('Paid order not found.'),{status:404});
+    const job=await store.from('order_print_jobs').select('state,renderer_version,ready_at').eq('order_id',order.data.id).single();
+    if(job.error||job.data.state!=='ready')throw Object.assign(new Error('Prepare this order’s print files first.'),{status:409});
+    const items=await store.from('order_items').select('id,quantity,product_snapshot,personalization_snapshot').eq('order_id',order.data.id);
+    if(items.error)throw items.error;
+    const files=await readPrintFiles(store,order.data.id),pack={};
+    if(files.length!==items.data.reduce((sum,i)=>sum+i.quantity*4,0))throw new Error('Incomplete print archive.');
+    const paths=new Set();
+    for(const file of files){
+      if(paths.has(file.storage_path))continue;
+      paths.add(file.storage_path);
+      pack[file.storage_path.slice(order.data.id.length+1)]=await downloadPrintFile(store,file);
+    }
+    pack['manifest.json']=strToU8(JSON.stringify({order:order.data,items:items.data,print_job:job.data,files},null,2));
+    pack['README.txt']=strToU8('Archived print files from the paid order. Each item shares one front; every physical shirt has its own back and QR. Use the PNG files for printing. Outlined SVG masters are included. Canvas: 3000 x 3600 pixels, 10 x 12 inches at 300 DPI, sRGB with transparent background. Preserve the opaque white QR panel and its quiet zone. Match each back file to its shirt_id in manifest.json. Confirm placement/scale against the selected garment and approve a physical sample before production. Delivery details and QR identifiers are confidential.');
+    const zip=Buffer.from(zipSync(pack));
+    if(zip.length>4400000)throw Object.assign(new Error('This print archive is too large to download in one request. Contact the store administrator.'),{status:413});
+    res.setHeader('Content-Type','application/zip');
+    res.setHeader('Content-Disposition','attachment; filename="notai-order-'+order.data.order_number+'.zip"');
+    return res.status(200).send(zip);
+  }catch(e){respondError(res,e);}
+}

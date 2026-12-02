@@ -13,6 +13,11 @@
 #size-charts th, #size-charts td { padding: .55rem .35rem; text-align: left; border-bottom: 1px solid #d7e1dc; }
 
 .fulfillment-review address { white-space: pre-line; font-style: normal; }
+.fulfillment-items { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .75rem; overflow-wrap: anywhere; }
+.garment-choices { display: flex; flex-wrap: wrap; gap: .15rem 1.25rem; margin: .2rem 0 .4rem; }
+.garment-choices div { display: flex; align-items: baseline; gap: .35rem; }
+.garment-choices dt { color: var(--muted); }
+.garment-choices dd { margin: 0; font-weight: 650; }
 .fulfillment-proofs { display: grid; grid-template-columns: repeat(2,minmax(0,350px)); gap: 12px; }
 .fulfillment-proofs figure { margin: 0; }
 .fulfillment-proofs figcaption { margin-top: 4px; }
@@ -22,7 +27,7 @@
 .garment-layout { margin: 16px 0; }
 .garment-layout summary { cursor: pointer; font-weight: 650; padding: 9px 0; }
 .artwork-dialog { box-sizing: border-box; width: min(94vw,800px); max-height: 94dvh; border: 0; border-radius: 12px; padding: 12px; }
-.artwork-dialog .secondary { margin-bottom: 8px; }
+.artwork-dialog .proof-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .artwork-dialog::backdrop { background: #0f1e2cc9; }
 .fulfillment-costs { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; max-width: 28em; }
 .fulfillment-costs dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }

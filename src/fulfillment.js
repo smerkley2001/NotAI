@@ -62,17 +62,41 @@ function proof(unit,side,index,layout=null){
   zoom.append(small);zoom.onclick=()=>{
     const dialog=el('dialog',null,'artwork-dialog');dialog.setAttribute('aria-label',label);
     const close=el('button','Close','secondary');close.type='button';close.onclick=()=>dialog.close();
-    dialog.append(close,view());document.body.append(dialog);
+    const heading=el('div',null,'proof-heading');
+    heading.append(el('strong',label),close);
+    dialog.append(heading,garmentChoices(unit),view());document.body.append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();zoom.focus();},{once:true});
     dialog.showModal();close.focus();
   };
   figure.append(zoom,el('figcaption',label));return figure;
 }
+function garmentChoices({color,size},quantity){
+  const details=el('dl',null,'garment-choices');
+  const colorName=typeof color==='string'?color.trim().replace(/^[a-z]/,letter=>letter.toUpperCase()):'';
+  const fields=[['Color',colorName],['Size',typeof size==='string'?size.trim():'']];
+  if(quantity!==undefined)fields.push(['Quantity',quantity]);
+  for(const [label,value] of fields){
+    const pair=el('div');
+    pair.append(el('dt',label),el('dd',value||'Not recorded'));details.append(pair);
+  }
+  return details;
+}
+function orderedShirts(order){
+  if(!order.order_items?.length)return el('p','Shirt details unavailable.');
+  const list=el('ul',null,'fulfillment-items');
+  list.setAttribute('aria-label','Shirts in order '+order.order_number);
+  for(const item of order.order_items){
+    const product=item.product_snapshot||{},row=el('li');
+    row.append(el('strong',product.product_name||'Shirt'),garmentChoices(product,item.quantity??null));
+    list.append(row);
+  }
+  return list;
+}
 function showProofs(target,order,units,canShowGarment){
   target.replaceChildren();
   const draw=(where,layouts)=>{
     for(const [index,unit] of units.entries()){
-      where.append(el('h3','Shirt '+(index+1)+' · '+[unit.product,unit.color,unit.size].join(' · ')));
+      where.append(el('h3',['Shirt '+(index+1),unit.product].filter(Boolean).join(' · ')),garmentChoices(unit));
       const pair=el('div',null,'fulfillment-proofs');
       for(const side of ['front','back']){
         const layout=layouts?.[unit.variant]?.[side];
@@ -195,7 +219,7 @@ function orderCard(order){
   if(mapped&&ready)status=item?.provider_status?'Printful status · '+item.provider_status:item?.state==='submitting'?'Submission in progress.':'Awaiting your approval.';
   if(item?.state==='waiting_for_printful')status='Approved · waiting for Printful to finish checking files and cost.';
   if(item?.state==='awaiting_approval'&&item.review_reason)status=item.review_reason==='price_changed'?'Printful’s price changed. Review the new total.':'Review the current order and artwork before sending.';
-  card.append(el('h2','Order #'+order.order_number),el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
+  card.append(el('h2','Order #'+order.order_number),orderedShirts(order),el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
   const actions=el('div',null,'card-actions'),section=el('div',null,'fulfillment-review');
   if(ready){
     const price=mapped&&!item?.submitted_at&&!['needs_attention','waiting_for_printful','submitting'].includes(item?.state);

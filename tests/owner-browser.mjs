@@ -15,15 +15,20 @@ await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>{
  const api=new URL(r.request().url()).pathname;
  return r.fulfill({json:api.endsWith('/user')?user:api.endsWith('/profiles')?{id:profile,archived_at:null}:{auth_user_id:uid}});
 });
-const queue={id:order,order_number:42,order_items:[{product_snapshot:{fulfillment_provider:'Printful'}}],
+const garment={product_name:'Bella+Canvas 3001',fulfillment_provider:'Printful',color:'black',size:'2XL'};
+const queue={id:order,order_number:42,order_items:[{product_snapshot:garment,quantity:2}],
  order_print_jobs:{state:'ready'},printful_submissions:{state:'awaiting_approval'}};
+const preparing={id:shirt,order_number:43,order_print_jobs:{state:'pending'},order_items:[
+ {product_snapshot:{...garment,color:'navy',size:'S'},quantity:3},
+ {product_snapshot:{...garment,color:'white',size:'M'},quantity:1},
+ {product_snapshot:{product_name:'Legacy shirt'},quantity:1}]};
 const quote={quote_id:revision,paid_minor:5598,cost:{total:3500,breakdown:{subtotal:3000,shipping:500,tax:0}},
  recipient:{name:'Test Human',address1:'123 Test Way',city:'Austin',state_code:'TX',zip:'78701',country_code:'US'},
  units:[1,2].map(n=>({id:String(n),product:'Bella+Canvas 3001',variant:4020,size:'2XL',color:'Black',front:'/shirt-black-front.png',back:'/shirt-black-back.png?shirt='+n}))};
 const deskActions=[];let priceChanged=true,priceFails=true,pending=true,layoutFails=true;
 const layout={image:'/shirt-black-front.png',background:null,color:'#fff',aspect:0.8,overlay:false,left:25,top:30,width:50,height:45};
 await context.route('**/api/fulfillment',async route=>{
- if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue]}});
+ if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue,preparing]}});
  const b=route.request().postDataJSON();deskActions.push(b);
  if(b.action==='preview_print_files')return route.fulfill({json:{units:quote.units}});
  if(b.action==='preview_garments'){
@@ -42,13 +47,25 @@ await context.route('**/api/fulfillment',async route=>{
  return route.fulfill({json:{state:'submitted',provider_id:4321}});
 });
 await page.goto('http://127.0.0.1:4179/fulfillment.html');await page.getByText('Awaiting your approval.').waitFor();
+const readyShirts=page.getByRole('list',{name:'Shirts in order 42'});
+const otherShirts=page.getByRole('list',{name:'Shirts in order 43'}).getByRole('listitem');
+assert.deepEqual(await readyShirts.locator('dt').allTextContents(),['Color','Size','Quantity']);
+assert.deepEqual(await readyShirts.locator('dd').allTextContents(),['Black','2XL','2']);
+assert.deepEqual(await otherShirts.nth(0).locator('dd').allTextContents(),['Navy','S','3']);
+assert.deepEqual(await otherShirts.nth(1).locator('dd').allTextContents(),['White','M','1']);
+assert.deepEqual(await otherShirts.nth(2).locator('dd').allTextContents(),['Not recorded','Not recorded','1']);
+assert.equal(deskActions.length,0);
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 assert.equal(await page.getByRole('button',{name:'Record shipment'}).count(),0);
 await page.getByRole('button',{name:'Review for Printful'}).click();
 await page.getByRole('button',{name:'Retry estimate'}).waitFor();
+await page.getByRole('button',{name:'Enlarge Personalized front'}).first().waitFor();
+assert.deepEqual(await page.locator('.fulfillment-review .garment-choices').first().locator('dd').allTextContents(),['Black','2XL']);
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 await page.getByRole('button',{name:'Enlarge Personalized front'}).first().click();
 await page.getByRole('dialog').waitFor();
+assert.deepEqual(await page.getByRole('dialog').locator('dd').allTextContents(),['Black','2XL']);
 assert.equal(await page.getByRole('dialog').locator('.print-view').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 21, 21)');
 await page.keyboard.press('Escape');
 await page.getByText('See placement on the shirt',{exact:true}).click();

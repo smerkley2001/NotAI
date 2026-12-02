@@ -33,7 +33,7 @@ export default async function handler(req,res){
       return res.status(200).json({shipment_id:result.data,email});
     }
     if(!req.query.order){
-      let query=store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_items(product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).order('order_number').limit(51);
+      let query=store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_items(quantity,product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).order('order_number').order('id',{referencedTable:'order_items'}).limit(51);
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
         query=query.gt('order_number',req.query.after);

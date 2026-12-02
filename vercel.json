@@ -200,6 +200,15 @@
     },
     "api/fulfillment.js": {
       "maxDuration": 60
+    },
+    "api/printful-tracking.js": {
+      "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/printful-tracking",
+      "schedule": "13 9 * * *"
+    }
+  ]
 }

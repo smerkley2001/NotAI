@@ -1,0 +1,198 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {reviewPrintful,approvePrintful,refreshPrintful,checkStripePayment} from '../lib/printful-orders.js';
+import {printfulClient,externalId,placements,verifyDraft} from '../lib/printful.js';
+import {hookKey,ensureTrackingHook,receiveTracking,sameSecret} from '../lib/printful-tracking.js';
+
+const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const owner=uuid(1),other=uuid(2),profile=uuid(3),design=uuid(4),revision=uuid(5),variant=uuid(6);
+const address={name:'Test Human',address:{line1:'123 Test Way',line2:null,city:'Austin',state:'TX',country:'US',postal_code:'78701'}};
+const catalog={product_id:71,variant_printfiles:[{variant_id:4020,placements:{front:1,back:1}}],printfiles:[{printfile_id:1,width:1800,height:2400,dpi:150}]};
+const usd=total=>({currency:'USD',subtotal:'30.00',shipping:'5.00',tax:'0.00',total});
+// The adapter exercises the app's actual PostgreSQL transactions and order tables.
+async function database(){
+  const pg=new PGlite();
+  await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);create function auth.uid() returns uuid language sql as $$select null::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
+  const files=await readdir('supabase/migrations');
+  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval']){
+    await pg.exec(await readFile('supabase/migrations/'+files.find(f=>f.endsWith('_'+name+'.sql')),'utf8'));
+  }
+  await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',[owner,'owner@example.invalid',other,'buyer@example.invalid']);
+  await pg.query('insert into shop_owners(auth_user_id) values($1)',[owner]);
+  await pg.query('insert into profiles(id,auth_user_id,full_name) values($1,$2,$3)',[profile,other,'Test Human']);
+  await pg.query('insert into designs(id,user_id) values($1,$2)',[design,profile]);
+  await pg.query("insert into design_revisions(id,design_id,user_id,revision_number,line1,line2,icon_key,font_key,accent_color,shirt_color) values($1,$2,$3,1,'Test','Human','soccer','modern','#22b8ff','black')",[revision,design,profile]);
+  await pg.query("insert into product_variants(id,sku,product_name,color_key,size_key,price_minor) values($1,'BC3001-BLK-2XL','Black tee','black','2XL',2799)",[variant]);
+  await pg.exec('set role service_role');
+  const query=async(sql,args=[]) => (await pg.query(sql,args)).rows;
+  const rpc=async(fn,params)=>{
+    try{
+      const keys=Object.keys(params);
+      const args=Object.values(params).map(v=>Array.isArray(v)?JSON.stringify(v):v);
+      const rows=await query('select '+fn+'('+keys.map((k,i)=>k+' => $'+(i+1)).join(',')+') as result',args);
+      return {data:rows[0].result};
+    }catch(error){return {error};}
+  };
+  function from(table){
+    const conditions=[],values=[];let singular=false,sort='';
+    const api={
+      select(){return api;},eq(key,v){values.push(v);conditions.push(key+'=$'+values.length);return api;},
+      order(key){sort=' order by '+key;return api;},single(){singular=true;return api;},maybeSingle(){singular=true;return api;},
+      async then(resolve,reject){
+        try{
+          const rows=await query('select * from '+table+' where '+conditions.join(' and ')+sort,values);
+          if(table==='order_items')for(const row of rows)row.shirts=await query('select id,unit_number from shirts where order_item_id=$1',[row.id]);
+          resolve({data:singular?rows[0]:rows});
+        }catch(error){reject(error);}
+      }
+    };
+    return api;
+  }
+  const storage={from:()=>({createSignedUrls:async paths=>({data:paths.map(path=>({path,signedUrl:'https://private.example.invalid/'+path+'?signed=test'}))})})};
+  async function seed(n){
+    const id=uuid(n),item=uuid(n+1),shirts=[uuid(n+2),uuid(n+3)];
+    await query("insert into orders(id,user_id,idempotency_key,subtotal_minor,total_minor,contact_email,shipping_address,stripe_payment_intent) values($1::uuid,$2,($1::uuid)::text,5598,5598,'buyer@example.invalid',$3,$4)",[id,profile,address,'pi_test_'+n]);
+    const snapshot={product_name:'Bella+Canvas 3001',size:'2XL',color:'black',fulfillment_provider:'Printful',provider_variant_id:'4020'};
+    await query("insert into order_items(id,order_id,user_id,revision_id,variant_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot) values($1,$2,$3,$4,$5,2,2799,$6,'{}')",[item,id,profile,revision,variant,snapshot]);
+    for(const [i,shirt] of shirts.entries())await query('insert into shirts(id,order_item_id,user_id,unit_number) values($1,$2,$3,$4)',[shirt,item,profile,i+1]);
+    await query("update orders set payment_status='paid' where id=$1",[id]);
+    for(const [i,shirt] of shirts.entries())for(const side of ['front','back']){
+      const hash=(side==='front'?'a':i?'b':'c').repeat(64);
+      const path=id+'/'+item+'/notai-print-v1/'+(side==='back'?shirt+'/':'')+side+'-'+hash+'.png';
+      await query("insert into order_print_files(order_id,shirt_id,side,format,storage_path,sha256,mime_type,byte_length,width_px,height_px,dpi,renderer_version) values($1,$2,$3,'png',$4,$5,'image/png',123,3000,3600,300,'notai-print-v1')",[id,shirt,side,path,hash]);
+    }
+    await query("update order_print_jobs set state='ready',ready_at=now() where order_id=$1",[id]);
+    return id;
+  }
+  return {pg,query,seed,store:{from,rpc,storage}};
+}
+function fakeProvider(){
+  const orders=new Map(),calls=[];let sequence=8900;
+  const provider={storeId:'19166916',estimate:'35.00',actual:'35.00',loseConfirm:false,loseCreate:false,calls,orders,
+    async call(method,path,body){
+      calls.push([method,path]);
+      if(path.startsWith('/mockup-generator'))return catalog;
+      if(path==='/orders/estimate-costs')return {costs:usd(provider.estimate)};
+      if(path.startsWith('/orders/@'))return structuredClone(orders.get(path.slice(9))||null);
+      if(path==='/orders'&&method==='POST'){
+        assert.equal(orders.has(body.external_id),false);
+        const order={...structuredClone(body),id:++sequence,store:19166916,status:'draft',updated:100,costs:usd(provider.actual),shipments:[]};
+        if(provider.calculating)order.costs.total=null;
+        order.items.forEach((i,n)=>{i.id=n+11;i.files.forEach(f=>f.status='ok');});
+        orders.set(body.external_id,order);
+        if(provider.loseCreate){provider.loseCreate=false;throw Error('Lost draft response');}
+        return structuredClone(order);
+      }
+      const match=path.match(/^\/orders\/(\d+)(\/confirm)?$/);
+      assert.ok(match);
+      const order=[...orders.values()].find(o=>o.id===Number(match[1]));assert.ok(order);
+      if(match[2]){
+        assert.equal(order.status,'draft');order.status='pending';order.updated++;
+        if(provider.loseConfirm){provider.loseConfirm=false;throw Error('Lost confirm response');}
+      }
+      return structuredClone(order);
+    }
+  };
+  return provider;
+}
+const paid=async()=>{};
+test('paid Printful orders require individual approval and recover without duplicate costs or shipments',async t=>{
+  const {pg,store,query,seed}=await database();
+  t.after(()=>pg.close());
+  const pf=fakeProvider(),id=await seed(100);
+  const get=async(id)=> (await query('select * from printful_submissions where order_id=$1',[id]))[0];
+  assert.equal((await get(id)).state,'awaiting_approval');assert.equal(pf.calls.length,0);
+  const review=(id)=>reviewPrintful(store,pf,id);
+  const approve=(id,q,actor=owner,verify=paid)=>approvePrintful(store,pf,id,actor,q,verify);
+  const a=await review(id);
+  assert.equal(a.paid_minor,5598);assert.equal(a.cost.total,3500);assert.equal(a.units.length,2);assert.equal(a.units[0].front,a.units[1].front);assert.notEqual(a.units[0].back,a.units[1].back);
+  assert.equal(pf.orders.size,0);
+  await assert.rejects(approve(id,a.quote_id,other));assert.equal(pf.orders.size,0);
+  await assert.rejects(approve(id,uuid(900)));assert.equal(pf.orders.size,0);
+  const results=await Promise.allSettled([approve(id,a.quote_id),approve(id,a.quote_id)]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  const remote=pf.orders.get(externalId(id));
+  assert.equal(remote.items.length,2);assert.notEqual(remote.items[0].files[1].url,remote.items[1].files[1].url);assert.equal(remote.items[0].variant_id,4020);
+  assert.deepEqual(remote.items[0].files[0].position,{area_width:1800,area_height:2400,width:1500,height:1800,top:0,left:150,limit_to_print_area:true});
+  assert.equal((await get(id)).state,'submitted');
+  await assert.rejects(approve(id,a.quote_id));assert.equal(pf.calls.filter(c=>c[1].endsWith('/confirm')).length,1);
+
+  remote.shipments=[{id:700,carrier:'UPS',tracking_number:'PKG1',tracking_url:'https://carrier.example/1',shipped_at:1000,items:[{item_id:11,quantity:1}]}];remote.status='partial';remote.updated++;
+  const event={type:'package_shipped',store:19166916,data:{order:{id:remote.id},shipment:{tracking_number:'untrusted'}}};
+  assert.equal(await receiveTracking(store,pf,{...event,store:123}),'ignored');
+  await receiveTracking(store,pf,event);await receiveTracking(store,pf,event);
+  assert.equal((await query('select fulfillment_status from orders where id=$1',[id]))[0].fulfillment_status,'partially_shipped');
+  assert.deepEqual((await query('select tracking_number from shipments')).map(s=>s.tracking_number),['PKG1']);
+  remote.shipments.push({id:701,carrier:'USPS',tracking_number:'PKG2',tracking_url:'https://carrier.example/2',shipped_at:1001,items:[{item_id:12,quantity:1}]});
+  remote.status='fulfilled';remote.updated++;
+  await receiveTracking(store,pf,event);
+  assert.equal((await query('select fulfillment_status from orders where id=$1',[id]))[0].fulfillment_status,'shipped');
+  assert.equal((await query('select * from shipment_shirts')).length,2);
+  assert.equal((await query('select * from shipments')).length,2);
+
+  const higher=await seed(200);const first=await review(higher);pf.actual='39.75';
+  await assert.rejects(approve(higher,first.quote_id),/cost increased/);
+  assert.equal(pf.orders.get(externalId(higher)).status,'draft');
+  const again=await review(higher);assert.equal(again.cost.total,3975);
+  await approve(higher,again.quote_id);assert.equal(pf.orders.size,2);
+
+  const interrupted=await seed(300);pf.actual='35.00';pf.loseCreate=true;
+  await assert.rejects(approve(interrupted,(await review(interrupted)).quote_id),/Lost draft/);
+  const savedId=pf.orders.get(externalId(interrupted)).id;pf.loseConfirm=true;
+  await assert.rejects(approve(interrupted,(await review(interrupted)).quote_id),/Lost confirm/);
+  await refreshPrintful(store,pf,interrupted);
+  assert.equal((await get(interrupted)).state,'submitted');assert.equal((await get(interrupted)).provider_id,savedId);
+  assert.equal(pf.calls.filter(c=>c[1]==='/orders/'+savedId+'/confirm').length,1);
+
+  const changed=await seed(400);const old=await review(changed);
+  await query("update orders set shipping_address=jsonb_set(shipping_address,'{name}','\"Different person\"') where id=$1",[changed]);
+  await assert.rejects(approve(changed,old.quote_id));assert.equal(pf.orders.has(externalId(changed)),false);
+  const expired=await review(changed);await query("update printful_submissions set quoted_at=now()-interval '16 minutes' where order_id=$1",[changed]);
+  await assert.rejects(approve(changed,expired.quote_id));
+  const refundQuote=await review(changed);let checks=0;
+  await assert.rejects(approve(changed,refundQuote.quote_id,owner,async()=>{if(++checks===2)await query("update orders set payment_status='refunded',refunded_minor=5598 where id=$1",[changed]);}));
+  assert.equal(pf.orders.get(externalId(changed)).status,'draft');
+  const delayed=await seed(600);pf.calculating=true;
+  assert.equal((await approve(delayed,(await review(delayed)).quote_id)).state,'waiting_for_printful');
+  const delayedDraft=pf.orders.get(externalId(delayed));assert.equal(delayedDraft.status,'draft');
+  delayedDraft.costs=usd('34.99');delayedDraft.updated++;pf.calculating=false;
+  const delayedEvent={type:'order_updated',store:19166916,data:{order:{id:delayedDraft.id}}};
+  await receiveTracking(store,pf,delayedEvent,paid);await receiveTracking(store,pf,delayedEvent,paid);
+  assert.equal((await get(delayed)).state,'submitted');assert.equal(pf.calls.filter(c=>c[1]==='/orders/'+delayedDraft.id+'/confirm').length,1);
+  const delayedHigher=await seed(700);pf.calculating=true;
+  await approve(delayedHigher,(await review(delayedHigher)).quote_id);
+  const expensive=pf.orders.get(externalId(delayedHigher));expensive.costs=usd('79.00');expensive.updated++;
+  await assert.rejects(refreshPrintful(store,pf,delayedHigher,paid),/cost increased/);
+  assert.equal((await get(delayedHigher)).review_reason,'price_changed');assert.equal(expensive.status,'draft');
+  await refreshPrintful(store,pf,delayedHigher,paid);assert.equal(expensive.status,'draft');
+  const stale=await seed(800);
+  await approve(stale,(await review(stale)).quote_id);
+  await query("update printful_submissions set approved_at=now()-interval '49 hours' where order_id=$1",[stale]);
+  const staleDraft=pf.orders.get(externalId(stale));staleDraft.costs=usd('34.00');staleDraft.updated++;
+  await refreshPrintful(store,pf,stale,paid);
+  assert.equal((await get(stale)).state,'awaiting_approval');assert.equal(staleDraft.status,'draft');
+  pf.calculating=false;
+  const manual=await seed(500);
+  await assert.rejects(query("update orders set fulfillment_status='in_production' where id=$1",[manual]),/Fulfillment desk/);
+  await assert.rejects(query("insert into shipments(order_id,user_id,provider_shipment_id) values($1,$2,'manual:test')",[manual,profile]),/Fulfillment desk/);
+  await pg.exec('set role authenticated');
+  await assert.rejects(query('select * from printful_submissions'),/permission denied/);
+  await assert.rejects(query('select claim_printful_approval($1,$2,$3,$4)',[manual,owner,uuid(77),'a'.repeat(64)]),/permission denied/);
+});
+test('provider wiring and payment checks fail closed',async()=>{
+  assert.throws(()=>printfulClient({VERCEL_ENV:'preview',PRINTFUL_TOKEN:'test',PRINTFUL_STORE_ID:'12'}),/production/);
+  const order={stripe_payment_intent:'pi_test',currency:'USD',total_minor:5598};
+  const base={status:'succeeded',amount_received:5598,currency:'usd',latest_charge:{paid:true,disputed:false,refunded:false,amount_refunded:0}};
+  const stripe=data=>({paymentIntents:{retrieve:async()=>data}});
+  await checkStripePayment(stripe(base),order);
+  for(const payment of [{...base,status:'canceled'},{...base,amount_received:3},{...base,latest_charge:{...base.latest_charge,amount_refunded:100}},{...base,latest_charge:{...base.latest_charge,disputed:true}}])await assert.rejects(checkStripePayment(stripe(payment),order));
+  assert.throws(()=>placements(catalog,123),/compatible/);
+  assert.throws(()=>verifyDraft({status:'draft',shipping:'STANDARD',items:[],recipient:{}},{recipient:{name:'Test'},units:[]}),/delivery/);
+  const secret='local-integration-secret-of-sufficient-length';let saved;
+  const p={call:async(method,path,body)=>{assert.equal(path,'/webhooks');if(method==='POST')saved=body;return saved;}};
+  assert.equal(await ensureTrackingHook(p,secret),'connected');assert.equal(await ensureTrackingHook(p,secret),'connected');
+  assert.ok(sameSecret(new URL(saved.url).searchParams.get('hook'),hookKey(secret)));assert.equal(sameSecret('no',hookKey(secret)),false);
+  saved={url:'https://elsewhere.example/events',types:['package_shipped']};assert.equal(await ensureTrackingHook(p,secret),'another_store_callback');
+});

@@ -23,4 +23,9 @@ if(process.env.PRINTFUL_VERIFY_ON_BUILD==='true') {
   const {verifyPrintful}=await import('./verify-printful.mjs');
   const store=await verifyPrintful();
   console.log(`Printful connection verified: ${store.name} (store ${store.id}).`);
+  if(process.env.VERCEL_ENV==='production'){
+    const {verifyLaunchConfiguration}=await import('./verify-printful.mjs');
+    await verifyLaunchConfiguration();
+    console.log('Verified order and webhook permissions and front/back print areas for all six launch sizes.');
+  }
 }

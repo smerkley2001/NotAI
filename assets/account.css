@@ -11,3 +11,13 @@
 #size-charts .card { overflow-x: auto; margin-bottom: 1rem; }
 #size-charts table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #size-charts th, #size-charts td { padding: .55rem .35rem; text-align: left; border-bottom: 1px solid #d7e1dc; }
+
+.fulfillment-review address { white-space: pre-line; font-style: normal; }
+.fulfillment-proofs { display: grid; grid-template-columns: repeat(2,minmax(0,180px)); gap: 12px; }
+.fulfillment-proofs figure { margin: 0; }
+.fulfillment-proofs img { display: block; width: 100%; height: auto; background: #242528; border-radius: 8px; }
+.fulfillment-proofs figcaption { margin-top: 4px; }
+.fulfillment-costs { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; max-width: 28em; }
+.fulfillment-costs dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.fulfillment-costs dt:last-of-type,.fulfillment-costs dd:last-child { font-weight: bold; border-top: 1px solid #abbab6; padding-top: 6px; }
+.card-actions [hidden] { display: none; }

@@ -16,7 +16,7 @@ async function database(){
   const pg=new PGlite();
   await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);create function auth.uid() returns uuid language sql as $$select null::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
   const files=await readdir('supabase/migrations');
-  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval']){
+  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval','shipment_mail_and_returns']){
     await pg.exec(await readFile('supabase/migrations/'+files.find(f=>f.endsWith('_'+name+'.sql')),'utf8'));
   }
   await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',[owner,'owner@example.invalid',other,'buyer@example.invalid']);
@@ -132,6 +132,11 @@ test('paid Printful orders require individual approval and recover without dupli
   assert.equal((await query('select * from shipment_shirts')).length,2);
   assert.equal((await query('select * from shipments')).length,2);
 
+  const returned={...event,type:'package_returned',data:{order:{id:remote.id},shipment:{id:701},reason:'Address unavailable'}};
+  assert.equal(await receiveTracking(store,pf,returned),'updated');
+  await receiveTracking(store,pf,{...returned,data:{...returned.data,reason:'Duplicate'}});
+  assert.equal((await query('select return_reason from shipments where returned_at is not null'))[0].return_reason,'Address unavailable');
+  await assert.rejects(receiveTracking(store,pf,{...returned,data:{...returned.data,shipment:{id:999}}}),e=>e.status===503);
   const higher=await seed(200);const first=await review(higher);pf.actual='39.75';
   await assert.rejects(approve(higher,first.quote_id),/cost increased/);
   assert.equal(pf.orders.get(externalId(higher)).status,'draft');

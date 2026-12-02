@@ -121,6 +121,18 @@ async function load(after=null){
   const data=await (await call('/api/fulfillment'+(after?'?after='+encodeURIComponent(after):''))).json();
   if(!after)root.replaceChildren();else root.querySelector('.load-orders')?.remove();
   if(!after&&!data.orders.length)root.append(el('p','No fully paid orders waiting for fulfillment.'));
+  if(!after&&data.returns?.length){
+    const section=el('section',undefined,'card');section.append(el('h2','Returned packages'));
+    for(const r of data.returns)section.append(el('p','Order #'+r.orders.order_number+' · '+[r.carrier,r.tracking_number].filter(Boolean).join(' ')+' · '+new Date(r.returned_at).toLocaleDateString()+(r.return_reason?' · '+r.return_reason:'')));root.append(section);
+  }
+  if(!after&&data.notices?.length){
+    const section=el('section',undefined,'card');section.append(el('h2','Shipment emails'));
+    for(const n of data.notices){
+      const row=el('p','Order #'+n.orders.order_number+' · '+(n.state==='review'?'Check the email provider’s delivery log before resending.':n.state==='sending'?'Delivery in progress.':'Waiting to send.'));
+      if(n.state==='pending')row.append(button('Retry scheduled email','secondary',async()=>{const result=await post({id:n.order_id},'retry_shipping_email');await load();notify(result.state==='unconfigured'?'Shipment email delivery is not configured.':'Shipment email queue checked.');}));
+      section.append(row);
+    }root.append(section);
+  }
   for(const order of data.orders)root.append(orderCard(order));
   if(data.next){const more=button('Load more orders','secondary',()=>load(data.next));more.classList.add('load-orders');root.append(more);}
   if(!after&&location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();

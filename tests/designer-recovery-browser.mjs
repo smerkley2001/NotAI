@@ -144,7 +144,7 @@ try{
   await incomplete.page.locator('#l1').fill('My idea before my profile');
   await incomplete.page.locator('#save-design').click();
   await incomplete.page.waitForFunction(()=>document.getElementById('status').textContent.includes('profile'));
-  await incomplete.page.getByRole('link',{name:'My account',exact:true}).click();
+  await incomplete.page.getByRole('link',{name:'Complete my profile',exact:true}).click();
   await incomplete.page.waitForURL('**/account.html');
   incomplete.state.profile=true;
   await incomplete.editor('/');

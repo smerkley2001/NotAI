@@ -121,7 +121,8 @@ async function saveCurrent(asCopy,draft){
   }
   if(!account.profile){
     const kept=rememberDraft();
-    notify(kept?'Finish your account profile using My account above. Your draft is kept in this tab.':'Your draft could not be kept in this browser. Keep this page open and complete your profile in another tab.',true);
+    notify(kept?'Finish your profile to save your design. Your draft is kept in this tab.':'Your draft could not be kept in this browser. Keep this page open and complete your profile in another tab.',true);
+    document.getElementById('status').append(' ',profileLink());
     return false;
   }
   notify('Saving your design…');
@@ -135,6 +136,9 @@ async function saveCurrent(asCopy,draft){
   notify(dirty?`Version ${result.data.revision_number} saved. Your newer edits are still unsaved.`:
     asCopy?'Your copy is saved.':`Design saved as version ${result.data.revision_number}.`);
   return !dirty;
+}
+function profileLink(){
+  const link=document.createElement('a');link.href='/account.html';link.textContent='Complete my profile';return link;
 }
 function historyReplace(id){window.history.replaceState(null,'','/index.html?design='+id);}
 save.addEventListener('click',()=>persist().catch(fail));
@@ -222,6 +226,7 @@ async function init(){
     rememberDraft();
     updateProofLink();
     notify('Your unsaved idea is back. Save it when you’re ready.');
+    if(saved.review&&account?.profile)queueMicrotask(()=>document.getElementById('review-shirt').click());
   }else if(id&&!dirty)notify(`Saved version ${revision}.`);
 }
 initialization=init();
@@ -265,7 +270,7 @@ document.getElementById('continue-shirt').onclick=async e=>{
     if(await persist()){
       if(demoActive()){reviewDialog.close();return;}
       if(proofHref)location.assign(proofLink.href);
-    }else document.getElementById('review-status').textContent=document.getElementById('status')?.textContent||'Complete your account to continue.';
+    }else if(account&&!account.profile){document.getElementById('review-status').replaceChildren('Your draft is kept in this tab. ',profileLink());}
   }catch(error){document.getElementById('review-status').textContent=error.message;}
   finally{button.disabled=false;reviewRequested=false;}
 };

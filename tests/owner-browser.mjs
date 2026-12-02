@@ -65,6 +65,7 @@ assert.deepEqual(await page.locator('.fulfillment-review .garment-choices').firs
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 await page.getByRole('button',{name:'Enlarge Personalized front'}).first().click();
 await page.getByRole('dialog').waitFor();
+assert.deepEqual(await page.getByRole('dialog').locator('dd').allTextContents(),['Black','2XL']);
 assert.equal(await page.getByRole('dialog').locator('.print-view').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 21, 21)');
 await page.keyboard.press('Escape');
 await page.getByText('See placement on the shirt',{exact:true}).click();

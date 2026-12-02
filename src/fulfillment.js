@@ -62,7 +62,9 @@ function proof(unit,side,index,layout=null){
   zoom.append(small);zoom.onclick=()=>{
     const dialog=el('dialog',null,'artwork-dialog');dialog.setAttribute('aria-label',label);
     const close=el('button','Close','secondary');close.type='button';close.onclick=()=>dialog.close();
-    dialog.append(close,view());document.body.append(dialog);
+    const heading=el('div',null,'proof-heading');
+    heading.append(el('strong',label),close);
+    dialog.append(heading,garmentChoices(unit),view());document.body.append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();zoom.focus();},{once:true});
     dialog.showModal();close.focus();
   };

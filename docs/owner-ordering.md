@@ -17,3 +17,5 @@ Verification: build and 17 unit tests; customer browser flows; owner setup/catal
 Rollback: revert feature PR to main 15ba97e185bfff183619ab15f58e0fe4f18beff9. Keep additive tables and existing customer records. If restoring old checkout code, retain NOTAI_CHECKOUT_ENABLED=false until reviewing its legacy environment configuration. Existing payments require webhook compatibility before any rollback.
 
 Security advisor: shop_settings has deliberately no client policies and no anonymous/authenticated grants; owner membership uses a self-read-only policy. Existing leaked-password-protection warning remains: https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection.
+
+For a live sample, set the production deployment's `NOTAI_CHECKOUT_ENABLED` to `owner` and redeploy. A signed-in merchant in `shop_owners` can buy a real shirt through regular checkout. Other shoppers see the shop as closed. The owner must approve Printful production separately. For a public opening, verify customer signup and recovery email, set the deployment switch to `true`, redeploy, and open ordering in the owner settings.

@@ -21,3 +21,11 @@
 .fulfillment-costs dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .fulfillment-costs dt:last-of-type,.fulfillment-costs dd:last-child { font-weight: bold; border-top: 1px solid #abbab6; padding-top: 6px; }
 .card-actions [hidden] { display: none; }
+.network-card{grid-column:1/-1;min-width:0}
+.network-card h2:not(:first-child){margin-top:1.4rem}
+.network-people{list-style:none;padding:0;margin:0}
+.network-people>li{margin:.45rem 0}
+.connection-row{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .8rem}
+.connection-name{font-weight:600;overflow-wrap:anywhere}
+.branch-toggle{font-size:.9rem;margin:0}
+.network-branch.indented{border-inline-start:2px solid var(--line,#d4e1dc);margin:.4rem 0 .55rem .25rem;padding-inline-start:clamp(.5rem,2.5vw,1.2rem)}

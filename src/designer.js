@@ -195,6 +195,8 @@ async function init(){
     if(!uuidPattern.test(id))throw new Error('Invalid design link.');
     if(!account){login('/designs.html');return;}
     await load(id,atVersion);
+    if(shirtSizes.includes(params.get('size')))sizeInput.value=params.get('size');
+    updateProofLink();
     historyReplace(id);
   }
   if(saved&&(!id||saved.design_id===id)&&editVersion===atVersion){

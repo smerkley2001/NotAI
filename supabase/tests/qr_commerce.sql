@@ -23,9 +23,13 @@ do $$declare o jsonb;s text;begin
  then raise exception 'The order lost its purchased supplier variant'; end if;
  update public.orders set stripe_session_id='cs_a' where id=(o->>'id')::uuid;
  perform public.process_payment('evt_a',(o->>'id')::uuid,'paid','cs_a','pi_a',6098,0,'USD','{"address":{"line1":"Test"}}');
- perform public.record_shipment((o->>'id')::uuid,'Test carrier','TRACK', '60000000-0000-4000-8000-000000000031',false);
- perform public.record_shipment((o->>'id')::uuid,'Test carrier','TRACK', '60000000-0000-4000-8000-000000000031',false);
- if (select count(*) from public.shipments where order_id=(o->>'id')::uuid)<>1 then raise exception 'Shipment duplicate';end if;
+ begin
+   perform public.record_shipment((o->>'id')::uuid,'Test carrier','TRACK','60000000-0000-4000-8000-000000000031',false);
+   raise exception 'Manual shipment bypassed Printful approval';
+ exception when others then
+   if sqlerrm<>'Use the Printful approval in the Fulfillment desk' then raise; end if;
+ end;
+ if exists(select from public.shipments where order_id=(o->>'id')::uuid) then raise exception 'Unexpected shipment'; end if;
  select qr_token into s from public.shirts where user_id='10000000-0000-4000-8000-000000000031' limit 1;perform set_config('notai.qr_a',s,true);
 end $$;
 reset role;select set_config('request.jwt.claims','{"role":"anon"}',true);set local role anon;

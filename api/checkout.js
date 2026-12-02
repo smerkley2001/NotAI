@@ -1,11 +1,11 @@
 import {checkoutSession} from '../lib/checkout-session.js';
 import {validatePrintableDesign} from '../lib/print-renderer.js';
-import {settings,readiness,ready} from '../lib/shop.js';
+import {settings,readiness,orderAccess} from '../lib/shop.js';
 import {db,gate,stripe,authenticated,respondError,noStore,validUuid,checkoutOrigin} from '../lib/server.js';
 export default async function handler(req,res){noStore(res);if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).end();}try{
  gate();const returnOrigin=checkoutOrigin();const user=await authenticated(req);const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
  if(!b||!validUuid(b.revision_id)||!validUuid(b.variant_id)||!validUuid(b.request_key)||!Number.isInteger(b.quantity)||b.quantity<1||b.quantity>10||b.proof_confirmed!==true)throw Object.assign(new Error('Review your design, size, and quantity first.'),{status:400});
- const shop=await settings();if(!shop.ordering_open||!ready(readiness()))throw Object.assign(new Error('Ordering is not open yet.'),{status:503});const shipping=shop.shipping_minor;if(!Number.isSafeInteger(shipping)||shipping<0||shipping>100000)throw Object.assign(new Error('Shipping setup is not complete.'),{status:503});
+ const shop=await settings();if(await orderAccess(req,shop,readiness(),user)==='closed')throw Object.assign(new Error('Ordering is not open yet.'),{status:503});const shipping=shop.shipping_minor;if(!Number.isSafeInteger(shipping)||shipping<0||shipping>100000)throw Object.assign(new Error('Shipping setup is not complete.'),{status:503});
  const store=db();
  const profile=await store.from('profiles').select('id').eq('auth_user_id',user.id).single();
  if(profile.error)throw Object.assign(new Error('Complete your account profile first.'),{status:400});

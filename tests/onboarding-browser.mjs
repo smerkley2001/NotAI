@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {chromium} from 'playwright';
+
+// Simulates the confirmation email being opened in a completely separate browser.
+// Persistence, validation and single-use design creation are covered with PostgreSQL in human-network.test.mjs.
+const server=createServer(async(req,res)=>{
+  try{
+    let route=new URL(req.url,'http://localhost').pathname;
+    if(route.startsWith('/s/'))route='/shirt.html';
+    if(route==='/')route='/index.html';
+    const file=path.resolve('dist','.'+route);
+    if(!file.startsWith(path.resolve('dist')+path.sep))throw Error();
+    const buf=await readFile(file);
+    res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.html')?'text/html':'application/octet-stream'});
+    res.end(buf);
+  }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--no-sandbox']});
+try{
+  const phone=await browser.newContext({viewport:{height:844,width:390}}),laptop=await browser.newContext();
+  const id='00000000-0000-4000-8000-000000000019',designId='20000000-0000-4000-8000-000000000019';
+  const user={id,role:'authenticated',aud:'authenticated',email:'new@example.invalid',is_anonymous:false,
+    app_metadata:{provider:'email'},user_metadata:{full_name:'New Human'}};
+  const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+
+    Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url')+'.test';
+  let staged=null,profile=null;
+  const errors=[];
+  for(const context of [phone,laptop]){
+    await context.route('https://fonts.googleapis.com/**',r=>r.abort());
+    await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async route=>{
+      const req=route.request(),endpoint=new URL(req.url()).pathname.split('/').pop();
+      let body=null;
+      if(endpoint==='read_shirt')body={handle:'the_wearer',story:null,design:null};
+      if(endpoint==='user')body=user;
+      if(endpoint==='signup'){staged=req.postDataJSON().data.notai_resume;body={...user,identities:[{id}],session:null};}
+      if(endpoint==='profiles'){
+        if(req.method()==='POST')profile={...req.postDataJSON(),id,archived_at:null};
+        body=profile;
+      }
+      if(endpoint==='resume_my_shirt'&&staged?.draft)body={design_id:designId,size:staged.draft.size};
+      if(endpoint==='designs')body={id:designId,name:staged.draft.name,archived_at:null};
+      if(endpoint==='design_revisions')body=[{...staged.draft.design,id:designId,revision_number:1}];
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+    });
+  }
+  const page=await phone.newPage();page.on('pageerror',e=>errors.push(e.message));
+  const token='af'.repeat(16);
+  await page.goto(origin+'/s/'+token);
+  await page.getByRole('link',{name:'Sign in to keep this connection'}).waitFor();
+  await page.getByRole('link',{name:'Start my own design'}).click();
+  await page.locator('#l1').fill('Carried across devices');
+  await page.locator('#shirt-size').selectOption('XL');
+  await page.locator('#save-design').click();
+  await page.getByRole('link',{name:'Create an account'}).click();
+  await page.getByLabel('Your name').fill('New Human');
+  await page.locator('#email-input').fill(user.email);
+  await page.getByLabel('Password',{exact:true}).fill('a secure password');
+  await page.getByLabel('Confirm password').fill('a secure password');
+  await page.getByRole('button',{name:'Create my account'}).click();
+  await page.getByRole('status').filter({hasText:'Check your inbox'}).waitFor();
+  assert.equal(staged.token,token);assert.equal(staged.draft.design.line1,'Carried across devices');
+  assert.equal(staged.draft.size,'XL');
+
+  const confirmed=await laptop.newPage();confirmed.on('pageerror',e=>errors.push(e.message));
+  await confirmed.goto(origin+'/account.html#'+new URLSearchParams({access_token:jwt,refresh_token:'test',token_type:'bearer',expires_in:'3600',type:'signup'}));
+  await confirmed.getByLabel('Your name').waitFor();
+  assert.equal(await confirmed.evaluate(()=>localStorage.getItem('notai-referral')),null);
+  await confirmed.getByRole('button',{name:'Save profile'}).click();
+  await confirmed.waitForURL('**/index.html?design='+designId+'*');
+  await confirmed.getByRole('link',{name:'Review print proof and order'}).waitFor();
+  assert.equal(await confirmed.locator('#l1').inputValue(),'Carried across devices');
+  assert.equal(await confirmed.locator('#shirt-size').inputValue(),'XL');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: phone scan and signup, email confirmation in a separate browser, profile completion, original design and size restored.');
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

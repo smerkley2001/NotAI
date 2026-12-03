@@ -16,6 +16,7 @@ export function giftPath(value){
 
 export function safeNext(value) {
  if(giftPath(value))return value;
+ if(typeof value==='string'&&/^\/fulfillment\.html\?payment=all&production=all#[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value))return value;
  if(typeof value==='string'&&/^\/index\.html\?[^#\\]{1,220}$/.test(value)){
    const query=new URLSearchParams(value.slice(value.indexOf('?')+1));
    if(uuidPattern.test(query.get('design')||'')&&[...query].every(([k,v])=>

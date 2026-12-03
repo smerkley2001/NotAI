@@ -1,9 +1,10 @@
+import {garmentFor} from './garments.js';
 import {shirtSizes,uuidPattern,validateDesign,validateName} from './design-model.js';
 
 const referralKey='notai-referral';
 const lifetime=30*86400000;
 function read(storage,key){
-  try{return JSON.parse(storage.getItem(key));}catch{return null;}
+  try{return JSON.parse(globalThis[storage].getItem(key));}catch{return null;}
 }
 export function rememberScan(token){
   const now=Date.now(), scan={token,scanned_at:now,expires:now+lifetime};
@@ -11,21 +12,22 @@ export function rememberScan(token){
   return scan;
 }
 function currentScan(userId){
-  const scan=read(localStorage,referralKey);
+  const scan=read('localStorage',referralKey);
   if(!scan||!/^([a-f0-9]{32})$/.test(scan.token)||!Number.isFinite(scan.expires)||scan.expires<=Date.now()||
      (scan.owner&&scan.owner!==userId))return null;
   return {token:scan.token,scanned_at:scan.scanned_at??scan.expires-lifetime};
 }
 function guestIdea(userId){
-  const raw=read(sessionStorage,'notai-unsaved-design');
+  const raw=read('sessionStorage','notai-unsaved-design');
   if(!raw||raw.account_id||raw.design_id)return null;
   try{
     const idea={name:validateName(raw.name),design:validateDesign(raw.design),
-      size:shirtSizes.includes(raw.preferred_size)?raw.preferred_size:null,...(raw.review===true?{review:true}:{})};
+      size:shirtSizes.includes(raw.preferred_size)?raw.preferred_size:null,
+      ...(garmentFor(raw.preferred_style)?{style:Number(raw.preferred_style)}:{}),...(raw.review===true?{review:true}:{})};
     // Published artwork is recovered from the immutable occasion edition.
     if(idea.design.occasion?.symbol)delete idea.design.occasion.symbol.image;
     const signature=JSON.stringify(idea);
-    const previous=read(sessionStorage,'notai-onboarding-draft');
+    const previous=read('sessionStorage','notai-onboarding-draft');
     if(previous?.signature===signature&&previous.owner&&previous.owner!==userId)return null;
     const receipt=previous?.signature===signature&&uuidPattern.test(previous.key)?previous:{key:crypto.randomUUID(),signature,at:Date.now()};
     sessionStorage.setItem('notai-onboarding-draft',JSON.stringify(receipt));
@@ -45,11 +47,11 @@ export async function bindShirt(client,user,state=shirtState(user?.id)){
 }
 export function scopeShirt(state,userId){
   if(!state||!userId)return;
-  const draft=read(sessionStorage,'notai-onboarding-draft');
+  const draft=read('sessionStorage','notai-onboarding-draft');
   if(draft?.key&&draft.key===state.draft?.key){
     try{sessionStorage.setItem('notai-onboarding-draft',JSON.stringify({...draft,owner:userId}));}catch{}
   }
-  const scan=read(localStorage,referralKey);
+  const scan=read('localStorage',referralKey);
   if(scan&&scan.token===state.token&&(scan.scanned_at??scan.expires-lifetime)===state.scanned_at){
     try{localStorage.setItem(referralKey,JSON.stringify({...scan,owner:userId}));}catch{}
   }
@@ -62,5 +64,6 @@ export async function resumeShirt(client){
   const proof=uuidPattern.test(data.review_revision||'');
   const query=new URLSearchParams(proof?{revision:data.review_revision}:{design:data.design_id});
   if(shirtSizes.includes(data.size))query.set('size',data.size);
+  if(garmentFor(data.style))query.set('style',String(data.style));
   return (proof?'/proof.html?':'/index.html?')+query;
 }

@@ -1,3 +1,6 @@
+import {shirtSizes,uuidPattern} from './design-model.js';
+import {garments} from './garments.js';
+
 export function validateProfile({full_name,handle,network_visibility}) {
  const name=String(full_name||'').trim();
  const username=String(handle||'').trim().toLowerCase();
@@ -12,10 +15,18 @@ export function safeNext(value) {
  if(typeof value==='string'&&/^\/finance-entry\.html(?:\?order=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?$/.test(value))return value;
  if(typeof value==='string'&&/^\/(?:proof|checkout)\.html\?[^#\\]{1,260}$/.test(value)){
    const path=new URL(value,'https://www.notaijusti.com');
-   const validId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-   const valid={revision:validId,variant:validId,size:/^(XS|S|M|L|XL|2XL)$/,gift:/^[a-f0-9]{32}$/,credit:/^(true|false)$/,quantity:/^(?:[1-9]|10)$/};
-   const params=path.searchParams;
-   if(validId.test(params.get('revision')||'')&&[...params].every(([k,v])=>Object.hasOwn(valid,k)&&valid[k].test(v)&&params.getAll(k).length===1))
+   const allowed = {
+     revision: v => uuidPattern.test(v),
+     variant: v => uuidPattern.test(v),
+     size: v => shirtSizes.includes(v),
+     style: v => garments.some(garment => String(garment.id) === v),
+     gift: v => /^[a-f0-9]{32}$/.test(v),
+     credit: v => v === 'true' || v === 'false',
+     quantity: v => /^(?:[1-9]|10)$/.test(v)
+   };
+   const params = path.searchParams;
+   if(allowed.revision(params.get('revision')) && [...params].every(([key,value]) =>
+     Object.hasOwn(allowed,key) && allowed[key](value) && params.getAll(key).length===1))
      return path.pathname+path.search;
  }
  // Only explicitly allowed account pages can be a post-login destination.

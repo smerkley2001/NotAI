@@ -45,7 +45,7 @@ try{
         if(req.method()==='POST')profile={...req.postDataJSON(),id,archived_at:null};
         body=profile;
       }
-      if(endpoint==='resume_my_shirt'&&staged?.draft)body={design_id:designId,size:staged.draft.size};
+      if(endpoint==='resume_my_shirt'&&staged?.draft)body={design_id:designId,size:staged.draft.size,style:staged.draft.style};
       if(endpoint==='designs')body={id:designId,name:staged.draft.name,archived_at:null};
       if(endpoint==='design_revisions')body=[{...staged.draft.design,id:designId,revision_number:1}];
       await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
@@ -57,7 +57,8 @@ try{
   await page.getByRole('link',{name:'Sign in to keep this connection'}).waitFor();
   await page.getByRole('link',{name:'Start my own design'}).click();
   await page.locator('#l1').fill('Carried across devices');
-  await page.locator('#shirt-size').selectOption('XL');
+  await page.locator('#shirt-style').selectOption('12');
+  await page.locator('#shirt-size').selectOption('5XL');
   await page.locator('#save-design').click();
   await page.getByRole('link',{name:'Create an account'}).click();
   await page.getByLabel('Your name').fill('New Human');
@@ -67,7 +68,7 @@ try{
   await page.getByRole('button',{name:'Create my account'}).click();
   await page.getByRole('status').filter({hasText:'Check your inbox'}).waitFor();
   assert.equal(staged.token,token);assert.equal(staged.draft.design.line1,'Carried across devices');
-  assert.equal(staged.draft.size,'XL');
+  assert.equal(staged.draft.size,'5XL');assert.equal(staged.draft.style,12);
 
   const confirmed=await laptop.newPage();confirmed.on('pageerror',e=>errors.push(e.message));
   await confirmed.goto(origin+'/account.html#'+new URLSearchParams({access_token:jwt,refresh_token:'test',token_type:'bearer',expires_in:'3600',type:'signup'}));
@@ -77,7 +78,8 @@ try{
   await confirmed.waitForURL('**/index.html?design='+designId+'*');
   await confirmed.getByRole('link',{name:'Review print proof and order'}).waitFor();
   assert.equal(await confirmed.locator('#l1').inputValue(),'Carried across devices');
-  assert.equal(await confirmed.locator('#shirt-size').inputValue(),'XL');
+  assert.equal(await confirmed.locator('#shirt-size').inputValue(),'5XL');
+  assert.equal(await confirmed.locator('#shirt-style').inputValue(),'12');
   assert.deepEqual(errors,[]);
   console.log('PASS: phone scan and signup, email confirmation in a separate browser, profile completion, original design and size restored.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

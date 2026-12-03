@@ -21,6 +21,16 @@ export default async function handler(req,res){noStore(res);if(!['GET','POST'].i
  return res.status(200).json({readiness:r,settings:s,variants:v.data,...page});}
  merchantWrites();const b=typeof req.body==='string'?JSON.parse(req.body):req.body;const store=db();if(b?.action==='settings'){const value=validateSettings(b);if(value.ordering_open){if(!ready(r))throw Object.assign(new Error('Complete the payment setup checklist before opening orders.'),{status:400});const count=await store.from('product_variants').select('id',{count:'exact',head:true}).eq('active',true);if(count.error)throw count.error;if(!count.count)throw Object.assign(new Error('Add at least one active product first.'),{status:400});}const result=await store.from('shop_settings').update(value).eq('id',true);if(result.error)throw result.error;return res.status(200).json({saved:true});}
  if(b?.action==='variant'){const value=validateVariant(b);
+ if(value.fulfillment_provider==='Printful'&&value.provider_variant_id){
+   const known=await store.from('product_variants').select('supplier_cost_minor')
+     .eq('fulfillment_provider','Printful').eq('provider_product_id',value.provider_product_id)
+     .eq('provider_variant_id',value.provider_variant_id).eq('color_key',value.color_key).eq('size_key',value.size_key)
+     .not('supplier_cost_minor','is',null).order('supplier_checked_at',{ascending:false,nullsFirst:false}).limit(1).maybeSingle();
+   if(known.error)throw known.error;
+   const cost=known.data?.supplier_cost_minor;
+   if(cost!=null&&value.price_minor<cost&&b.acknowledged_cost_minor!==cost)
+     throw Object.assign(new Error('This price is below the latest recorded print cost. Refresh the catalog, then review and confirm the price.'),{status:409});
+ }
  if(value.active&&value.fulfillment_provider==='Printful'){
    let original=null;
    if(b.id&&validUuid(b.id)){const r=await store.from('product_variants').select(stockFields+',active').eq('id',b.id).maybeSingle();if(r.error)throw r.error;original=r.data;}

@@ -78,5 +78,5 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
     apply:()=>load({...Object.fromEntries(new FormData(form)),page:1},{navigate:true}),
     reset:()=>{for(const k of ['from','to','payment','production','occasion'])form.elements[k].value=initial[k];}
   });
-  return {refresh:(full=false)=>load(state,{full})};
+  return {refresh:(full=false)=>form.checkValidity()?load(state,{full}):Promise.resolve(false)};
 }

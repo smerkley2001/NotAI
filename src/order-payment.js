@@ -30,7 +30,7 @@ export function paymentPanel(id,number,onFinished){
       button('Complete payment',()=>request('resume'),true);
       button('Cancel unpaid order',confirmCancel);
     }else{
-      message.textContent=state==='processing'?'Stripe is confirming this payment. You can check for an update here.':'We’re checking whether a payment was started. Check again before taking another action.';
+      message.textContent=state==='processing'?'Stripe is confirming this payment. You can check for an update here.':'The payment provider has not confirmed the status yet. Refresh to check again. If this persists, contact the shop with order #'+number+'.';
       button('Refresh payment status',()=>request('refresh'));
     }
   }

@@ -246,6 +246,24 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.equal((await change(null,1,'cancel')).r.fulfillment_status,'cancelled');
   assert.equal((await change(null,1,'cancel')).r.payment_status,'failed');
   await assert.rejects(change(null,1,'renew'),/changed/);
+  // Expiration releases both reservations. Renew only if this order can claim them again.
+  await role('authenticated',recoveryBuyer);
+  const invite=(await first("select public.gift_invite('Recovery gift',null) as token")).token;
+  await role('authenticated',wearer);await q('select public.gift_reply($1,$2,$3)',[invite,giftRev,variant]);
+  await role('service_role');
+  await q("insert into public.credit_ledger(user_id,currency,amount_minor,kind,idempotency_key) values($1,'USD',350,'adjustment','recovery-credit')",[recoveryBuyer.profile]);
+  const giftOrder=(await first('select public.prepare_order($1,$2,$3,1,599,null,$4,$5,true) as r',[recoveryBuyer.id,recoveryRev,variant,randomUUID(),invite])).r;
+  assert.equal(giftOrder.credit_minor,350);
+  await q("update public.orders set stripe_session_id='cs_gift_recover' where id=$1",[giftOrder.id]);
+  await q("select public.process_payment('gift_expiry_fixture',$1,'expired','cs_gift_recover',null,0,0,'USD','{}')",[giftOrder.id]);
+  const giftChange=(session,generation,action)=>first('select public.change_unpaid_checkout($1,$2,$3,$4,$5) as r',[giftOrder.id,recoveryBuyer.id,session,generation,action]);
+  await q("insert into public.credit_ledger(user_id,currency,amount_minor,kind,idempotency_key) values($1,'USD',-350,'adjustment','recovery-credit-used')",[recoveryBuyer.profile]);
+  await assert.rejects(giftChange('cs_gift_recover',0,'renew'),/credit/);
+  await q("insert into public.credit_ledger(user_id,currency,amount_minor,kind,idempotency_key) values($1,'USD',350,'adjustment','recovery-credit-restored')",[recoveryBuyer.profile]);
+  await giftChange('cs_gift_recover',0,'renew');
+  const giftStatus=async()=>(await first('select status from public.gift_invitations where token=$1',[invite])).status;
+  assert.equal(await giftStatus(),'buying');
+  await giftChange(null,1,'cancel');assert.equal(await giftStatus(),'submitted');
   await db.exec('reset role');
   // Keep the original commerce regression running alongside the new flow.
   await db.exec('begin;\n'+await readFile('supabase/tests/qr_commerce.sql','utf8'));

@@ -1,3 +1,4 @@
+import {paymentLabel,paymentPanel,unpaidOrder} from './order-payment.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {handoffControls} from './wearer.js';
 import {demoActive,demoEntry} from './guest.js';
@@ -42,7 +43,7 @@ async function designs(offset,target){
 async function orders(offset,target){
  const r=await client.from('orders').select('id,order_number,created_at,payment_status,fulfillment_status,total_minor,refunded_minor,currency').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
  if(!r.data.length&&offset===0)target.append(el('p','Your order history will appear here after your first purchase.','empty'));
- for(const o of r.data){const c=el('article',undefined,'card');c.append(el('h2',`Order #${o.order_number}`),el('p',`${new Date(o.created_at).toLocaleDateString()} · ${money(o.total_minor,o.currency)}`),el('p',`Payment: ${o.payment_status.replaceAll('_',' ')} · ${o.fulfillment_status.replaceAll('_',' ')}`,'meta'),link('View order','/order.html?id='+o.id));if(o.refunded_minor>0)c.append(el('p','Refunded: '+money(o.refunded_minor,o.currency)));target.append(c);}return r.data.length;
+ for(const o of r.data){const c=el('article',undefined,'card');c.append(el('h2',`Order #${o.order_number}`),el('p',`${new Date(o.created_at).toLocaleDateString()} · ${money(o.total_minor,o.currency)}`),el('p',paymentLabel(o),'meta'),link(unpaidOrder(o)?'View payment options':'View order','/order.html?id='+o.id));if(o.refunded_minor>0)c.append(el('p','Refunded: '+money(o.refunded_minor,o.currency)));target.append(c);}return r.data.length;
 }
 const handoffLabels={with_buyer:'With you',pending:'Invitation pending',expired:'Invitation expired',
   accepted:'Accepted',gift_assigned:'Assigned to gift recipient',unavailable:'Handoff unavailable'};
@@ -60,8 +61,10 @@ async function order(){
  const id=new URLSearchParams(location.search).get('id');if(!uuidPattern.test(id||''))throw new Error('Choose an order from your order history.');
  const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
  if(o.error)throw new Error('We couldn’t find that order in your account.');if(i.error)throw i.error;if(s.error)throw s.error;
- list.replaceChildren();if(o.data.payment_status==='pending')notify('Your payment is being confirmed. Refresh shortly to see the latest status.');document.getElementById('page-title').textContent=`Order #${o.data.order_number}`;
- const details=el('section',undefined,'card');details.append(el('h2','Order summary'),el('p',`${o.data.payment_status.replaceAll('_',' ')} · ${o.data.fulfillment_status.replaceAll('_',' ')}`));
+ list.replaceChildren();
+ if(unpaidOrder(o.data))list.append(paymentPanel(id,o.data.order_number,()=>location.reload()));
+ document.getElementById('page-title').textContent=`Order #${o.data.order_number}`;
+ const details=el('section',undefined,'card');details.append(el('h2','Order summary'),el('p',paymentLabel(o.data)));
  for(const [key,label] of [['subtotal_minor','Items'],['shipping_minor','Shipping'],['tax_minor','Tax'],['discount_minor','Discount'],['credit_minor','Store credit used'],['total_minor',o.data.refunded_minor>0?'Original total':'Total']])details.append(el('p',label+': '+money(o.data[key],o.data.currency)));if(o.data.refunded_minor>0){
    details.append(el('p','Refunded: '+money(o.data.refunded_minor,o.data.currency)),
      el('p','Net paid: '+money(o.data.total_minor-o.data.refunded_minor,o.data.currency)));
@@ -73,7 +76,7 @@ async function order(){
    if(item.personalization_snapshot.occasion)card.append(el('p',item.personalization_snapshot.occasion.name,'eyebrow'));
    card.append(el('h2',item.product_snapshot.product_name||'Personalized shirt'),el('p',`Quantity ${item.quantity} · ${money(item.unit_price_minor,o.data.currency)} each`),el('p',item.personalization_snapshot.line1||''),el('p',item.personalization_snapshot.line2||''),el('p',`${item.product_snapshot.color||''} · ${item.product_snapshot.size||''}`));
    if(!handoffs.error)showHandoffs(card,(handoffs.data||[]).filter(row=>row.order_item_id===item.id));
-   card.append(link('Order another size','/checkout.html?revision='+item.revision_id+'&style='+encodeURIComponent(item.product_snapshot.provider_product_id??71)));
+   if(!unpaidOrder(o.data))card.append(link('Order another size','/checkout.html?revision='+item.revision_id+'&style='+encodeURIComponent(item.product_snapshot.provider_product_id??71)));
    list.append(card);
  }
  const packages=el('section');packages.id='shipments';list.append(packages);

@@ -223,6 +223,48 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const remapped=await first("update public.product_variants set provider_variant_id='test-new-mapping' where id=$1 returning "+details,[selected.id]);
   assert.deepEqual(remapped,{fit_notes:null,measurements:{},catalog_image_url:null,supplier_cost_minor:null,supplier_checked_at:null});
   await db.exec('rollback');
+  // Customer recovery uses service-only transitions, the original order and a verified session generation.
+  const recoveryBuyer=await customer('recoverybuyer');
+  await role('authenticated',recoveryBuyer);
+  const recoveryRev=(await first("select public.save_design(null,0,'Recover this',$1) as r",[design])).r.revision_id;
+  await assert.rejects(q("select public.change_unpaid_checkout($1,$2,null,0,'cancel')",[randomUUID(),recoveryBuyer.id]),/permission/);
+  await role('service_role');
+  const recoveryOrder=(await first('select public.prepare_order($1,$2,$3,1,599,null,$4,null,false) as r',[recoveryBuyer.id,recoveryRev,variant,randomUUID()])).r;
+  const change=(session,generation,action,user=recoveryBuyer.id)=>first('select public.change_unpaid_checkout($1,$2,$3,$4,$5) as r',[recoveryOrder.id,user,session,generation,action]);
+  await q("update public.orders set stripe_session_id='cs_old_unpaid',checkout_session_requested=true where id=$1",[recoveryOrder.id]);
+  await assert.rejects(change('cs_old_unpaid',0,'cancel',giver.id),/unavailable/);
+  const expire=()=>q("select public.process_payment('evt_old_unpaid',$1,'expired','cs_old_unpaid',null,0,0,'USD','{}')",[recoveryOrder.id]);
+  await expire();
+  const renewed=(await change('cs_old_unpaid',0,'renew')).r;
+  assert.equal(renewed.order_number,recoveryOrder.order_number);assert.equal(renewed.checkout_generation,1);assert.equal(renewed.payment_status,'pending');
+  await q("select public.process_payment('evt_late_expiration',$1,'expired','cs_old_unpaid',null,0,0,'USD','{}')",[recoveryOrder.id]);
+  await assert.rejects(change('cs_old_unpaid',0,'cancel'),/changed/);
+  const lease=randomUUID();
+  assert.equal((await first('select public.claim_checkout($1,$2,$3) as r',[renewed.id,recoveryBuyer.id,lease])).r.generation,1);
+  await assert.rejects(change(null,1,'cancel'),/changed/);
+  await q('select public.finish_checkout_attempt($1,$2,false,null)',[renewed.id,lease]);
+  assert.equal((await change(null,1,'cancel')).r.fulfillment_status,'cancelled');
+  assert.equal((await change(null,1,'cancel')).r.payment_status,'failed');
+  await assert.rejects(change(null,1,'renew'),/changed/);
+  // Expiration releases both reservations. Renew only if this order can claim them again.
+  await role('authenticated',recoveryBuyer);
+  const invite=(await first("select public.gift_invite('Recovery gift',null) as token")).token;
+  await role('authenticated',wearer);await q('select public.gift_reply($1,$2,$3)',[invite,giftRev,variant]);
+  await role('service_role');
+  await q("insert into public.credit_ledger(user_id,currency,amount_minor,kind,idempotency_key) values($1,'USD',350,'adjustment','recovery-credit')",[recoveryBuyer.profile]);
+  const giftOrder=(await first('select public.prepare_order($1,$2,$3,1,599,null,$4,$5,true) as r',[recoveryBuyer.id,recoveryRev,variant,randomUUID(),invite])).r;
+  assert.equal(giftOrder.credit_minor,350);
+  await q("update public.orders set stripe_session_id='cs_gift_recover' where id=$1",[giftOrder.id]);
+  await q("select public.process_payment('gift_expiry_fixture',$1,'expired','cs_gift_recover',null,0,0,'USD','{}')",[giftOrder.id]);
+  const giftChange=(session,generation,action)=>first('select public.change_unpaid_checkout($1,$2,$3,$4,$5) as r',[giftOrder.id,recoveryBuyer.id,session,generation,action]);
+  await q("insert into public.credit_ledger(user_id,currency,amount_minor,kind,idempotency_key) values($1,'USD',-350,'adjustment','recovery-credit-used')",[recoveryBuyer.profile]);
+  await assert.rejects(giftChange('cs_gift_recover',0,'renew'),/credit/);
+  await q("insert into public.credit_ledger(user_id,currency,amount_minor,kind,idempotency_key) values($1,'USD',350,'adjustment','recovery-credit-restored')",[recoveryBuyer.profile]);
+  await giftChange('cs_gift_recover',0,'renew');
+  const giftStatus=async()=>(await first('select status from public.gift_invitations where token=$1',[invite])).status;
+  assert.equal(await giftStatus(),'buying');
+  await giftChange(null,1,'cancel');assert.equal(await giftStatus(),'submitted');
+  await db.exec('reset role');
   // Keep the original commerce regression running alongside the new flow.
   await db.exec('begin;\n'+await readFile('supabase/tests/qr_commerce.sql','utf8'));
 });

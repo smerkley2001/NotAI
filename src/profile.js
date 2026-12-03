@@ -10,7 +10,19 @@ export function validateProfile({full_name,handle,network_visibility}) {
  if(network_visibility==='public'&&!username) throw new Error('Choose a handle before making your network profile public.');
  return {full_name:name,handle:username||null,network_visibility};
 }
+export function giftPath(value){
+ return typeof value==='string'&&/^\/gift\/[a-f0-9]{32}$/.test(value)?value:null;
+}
+
 export function safeNext(value) {
+ if(giftPath(value))return value;
+ if(typeof value==='string'&&/^\/index\.html\?[^#\\]{1,220}$/.test(value)){
+   const query=new URLSearchParams(value.slice(value.indexOf('?')+1));
+   if(uuidPattern.test(query.get('design')||'')&&[...query].every(([k,v])=>
+     query.getAll(k).length===1&&((['design','revision'].includes(k)&&uuidPattern.test(v))||
+     (k==='size'&&shirtSizes.includes(v))||(k==='style'&&garments.some(g=>String(g.id)===v)))))
+     return '/index.html?'+query;
+ }
  if(typeof value==='string'&&/^\/order\.html\?id=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:#shipments)?$/i.test(value))return value;
  if(typeof value==='string'&&/^\/finance-entry\.html(?:\?order=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?$/.test(value))return value;
  if(typeof value==='string'&&/^\/(?:proof|checkout)\.html\?[^#\\]{1,260}$/.test(value)){
@@ -30,7 +42,6 @@ export function safeNext(value) {
      return path.pathname+path.search;
  }
  // Only explicitly allowed account pages can be a post-login destination.
- if(typeof value==='string'&&/^\/gift\/[a-f0-9]{32}$/.test(value))return value;
  return ['/', '/index.html', '/account.html','/designs.html','/orders.html','/credits.html','/network.html','/gifts.html','/shares.html','/owner.html','/owner-orders.html','/owner-products.html','/owner-shipping.html','/owner-payments.html','/owner-access.html','/owner-occasions.html','/finances.html','/fulfillment.html','/wearer.html'].includes(value) ? value : '/account.html';
 }
 export function validatePassword(password,confirmation) {

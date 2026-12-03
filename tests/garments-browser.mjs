@@ -21,7 +21,7 @@ try{
    if(name==='user')body=user;
    else if(name==='profiles')body={id:id(2),full_name:'Test Human'};
    else if(name==='product_variants')body=variants;
-   else if(name==='save_design'){design={...req.postDataJSON().p_design,id:id(3),revision_number:1};body={revision_id:id(3),design_id:id(4),revision_number:1};}
+   else if(name==='save_design'){design={...req.postDataJSON().p_design,id:id(3),design_id:id(4),revision_number:1};body={revision_id:id(3),design_id:id(4),revision_number:1};}
    else if(name==='designs')body={id:id(4),name:'My shirt'};
    else if(name==='design_revisions')body=req.headers().accept?.includes('object')?design:[design];
    else if(name==='read_gift')body={message:'Choose a shirt',status:'invited'};
@@ -59,15 +59,37 @@ try{
  await page.locator('#review-shirt').click();assert.match(await page.locator('#review-choice').innerText(),/Gildan 64000.*5XL/);
  await page.locator('#continue-shirt').click();await page.waitForURL('**/proof.html?**');assert.equal(new URL(page.url()).searchParams.get('style'),'12');
  await context.addInitScript(()=>{
-   if(location.pathname==='/checkout.html'){
+   if(['/checkout.html','/index.html','/gift/'+('a'.repeat(32))].includes(location.pathname)){
      Object.defineProperty(window,'sessionStorage',{get(){throw new DOMException('Storage blocked','SecurityError');}});
    }
  });
- await page.getByRole('link',{name:'Choose size and order'}).click();await page.waitForSelector('#garment-style');
+ assert.equal(design.preferred_style,12);assert.equal(design.preferred_size,'5XL');
+ await page.goto('http://127.0.0.1:4188/designs.html');
+ await page.getByRole('link',{name:'Review and order'}).click();
+ await page.getByText('Gildan 64000 Softstyle · Sport Grey · Size 5XL',{exact:true}).waitFor();
+ await page.getByRole('link',{name:'Edit this design'}).click();
+ await page.waitForFunction(()=>document.getElementById('shirt-size').value==='5XL');
+ assert.equal(await page.locator('#shirt-style').inputValue(),'12');
+ const guide=page.locator('#style-controls a[href*="sizes.html"]').first();
+ await guide.click();await page.getByRole('dialog').getByRole('table').waitFor();
+ assert.equal(await page.locator('#size-guide-style').inputValue(),'12');
+ await page.getByRole('button',{name:'Back to my design'}).click();
+ await page.locator('#l1').fill('Edited with storage blocked');
+ await page.locator('#save-design').click();
+ await page.getByRole('status').filter({hasText:'Design saved as version'}).waitFor();
+ await page.locator('#proof-link').click();
+ await page.getByRole('link',{name:'Continue to checkout'}).click();await page.waitForSelector('#garment-style');
  assert.equal(await page.locator('#garment-style').inputValue(),'12');
  const soft=variants.find(v=>v.provider_product_id===12&&v.color_key==='sport-grey'&&v.size_key==='5XL');assert.equal(await page.locator('#variant').inputValue(),soft.id);
  await page.locator('#confirm-proof').check();await page.locator('#garment-style').selectOption('438');assert.equal(await page.locator('#confirm-proof').isChecked(),false);
  const classic=variants.find(v=>v.provider_product_id===438&&v.color_key==='sport-grey'&&v.size_key==='5XL');assert.equal(await page.locator('#variant').inputValue(),classic.id);
+ await page.locator('#quantity').fill('2');await page.locator('#use-credit').check();
+ await page.getByRole('link',{name:'Size and fit guide'}).click();
+ await page.getByRole('dialog').getByRole('table').waitFor();
+ assert.equal(await page.locator('#size-guide-style').inputValue(),'438');
+ await page.getByRole('button',{name:'Back to checkout'}).click();
+ assert.equal(await page.locator('#quantity').inputValue(),'2');assert.equal(await page.locator('#use-credit').isChecked(),true);
+ assert.equal(await page.locator('#variant').inputValue(),classic.id);
  await page.locator('#confirm-proof').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByText('Test checkout stopped before payment').waitFor();assert.equal(checkoutBody.variant_id,classic.id);
  const initialKey=checkoutBody.request_key;
  await page.getByRole('button',{name:'Continue to secure checkout'}).click();

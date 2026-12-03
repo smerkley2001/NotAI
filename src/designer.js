@@ -1,3 +1,8 @@
+import {attachSizeGuide} from './size-guide.js';
+import {garmentChoice,choiceLabel} from './garment-choice.js';
+import {tabRead,tabRemove} from './tab-storage.js';
+import {shirtCodePattern,shirtTokenPattern} from './qr.js';
+import {giftPath} from './profile.js';
 import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,blankImage} from './garments.js';
 import {mountWordingHelp} from './wording-help.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
@@ -43,6 +48,14 @@ for(const garment of garments)styleInput.add(new Option(garment.name,String(garm
 let preferredStyle=new URLSearchParams(location.search).get('style');
 try{preferredStyle||=sessionStorage.getItem('notai-preferred-style');}catch{}
 styleInput.value=String(garmentFor(preferredStyle)?.id||71);
+const refreshGuide=attachSizeGuide(document.querySelectorAll('.wrap a[href="/sizes.html"]'),styleInput,'Back to my design');
+function selection(){return {preferred_style:Number(styleInput.value),preferred_size:sizeInput.value};}
+function setChoice(source,params){
+  const choice=garmentChoice(source,params);
+  if(choice.preferred_style)styleInput.value=String(choice.preferred_style);
+  if(choice.preferred_size)sizeInput.value=choice.preferred_size;
+  refreshGuide();
+}
 window.notaiDesigner.productId=()=>Number(styleInput.value);
 window.notaiBlank=(color,side)=>blankImage(color,side,styleInput.value);
 function displayPrice(){
@@ -111,7 +124,7 @@ function changed(){
   updateProofLink();
   notify(kept?'You have unsaved changes.':'Browser storage is unavailable. Save your design before leaving this page.',!kept);
 }
-async function load(id,atVersion=editVersion){
+async function load(id,atVersion=editVersion,params=new URLSearchParams()){
   const d=await client.from('designs').select('id,name,archived_at').eq('id',id).single();
   if(d.error)throw new Error('We couldn’t find that design in your account.');
   if(d.data.archived_at)throw new Error('Restore this design from your archive before editing.');
@@ -123,9 +136,13 @@ async function load(id,atVersion=editVersion){
   // A slow save must preserve any typing that happened after its snapshot.
   if(editVersion===atVersion){
     name.value=d.data.name;
-    apply(r.data[0]);
-    dirty=false;
-    sessionStorage.removeItem(draftKey);
+    const requested=params.get('revision');
+    const source=requested?r.data.find(row=>row.id===requested):r.data[0];
+    if(!source)throw new Error('That version is unavailable. Open the design from My designs.');
+    setChoice(source,params);
+    apply(source);
+    dirty=source.id!==r.data[0].id;
+    if(dirty)rememberDraft();else tabRemove(draftKey);
   }else{
     dirty=true;
     rememberDraft();
@@ -135,7 +152,7 @@ async function load(id,atVersion=editVersion){
     const opt=document.createElement('option');
     opt.value=rev.id;
     opt.textContent=`Version ${rev.revision_number} · ${new Date(rev.created_at).toLocaleString()}`;
-    opt.dataset.design=JSON.stringify(validateDesign(rev));
+    opt.dataset.design=JSON.stringify({...validateDesign(rev),...garmentChoice(rev)});
     revisionSelect.append(opt);
   }
   history.hidden=false;
@@ -155,7 +172,7 @@ function persist(asCopy=false,draft=null){
 async function saveCurrent(asCopy,draft){
   await initialization;
   if(demoActive()){
-    const saved=saveDraft(asCopy?null:draftId,name.value,draft||payload());
+    const saved=saveDraft(asCopy?null:draftId,name.value,draft||{...payload(),...selection()});
     draftId=saved.id;
     loadDraft(saved);
     window.history.replaceState(null,'','/index.html?draft='+saved.id);
@@ -163,12 +180,12 @@ async function saveCurrent(asCopy,draft){
     return true;
   }
   requireWrites();
-  const d=draft||payload(),n=validateName(name.value),atVersion=editVersion;
+  const d={...selection(),...(draft||payload())},n=validateName(name.value),atVersion=editVersion;
   account=await member();
   if(!account){
-    if(!rememberDraft())throw new Error('Your draft could not be kept. Please enable browser storage before signing in.');
+    if(!rememberDraft())throw new Error('Keep this tab open. Sign in in another tab, then return here and save your design. Leaving now will lose these edits.');
     dirty=false;
-    login('/index.html');
+    login(giftReturn||'/index.html');
     return false;
   }
   if(!account.profile){
@@ -192,7 +209,12 @@ async function saveCurrent(asCopy,draft){
 function profileLink(){
   const link=document.createElement('a');link.href='/account.html';link.textContent='Complete my profile';return link;
 }
-function historyReplace(id){window.history.replaceState(null,'','/index.html?design='+id);}
+function historyReplace(id){
+  const url=new URL(location.href);
+  const q=new URLSearchParams({design:id});
+  if(giftPath('/gift/'+url.searchParams.get('gift')))q.set('gift',url.searchParams.get('gift'));
+  window.history.replaceState(null,'','/index.html?'+q);
+}
 save.addEventListener('click',()=>persist().catch(fail));
 copy.addEventListener('click',()=>persist(true).catch(fail));
 restore.addEventListener('click',()=>{
@@ -213,12 +235,12 @@ window.addEventListener('notai:design-changed',changed);
 name.addEventListener('input',changed);
 sizeInput.addEventListener('change',()=>{
   displayPrice();
-  if(dirty&&!demoActive())rememberDraft();
-  updateProofLink();
+  changed();
 });
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 function loadDraft(d){
   name.value=d.name;
+  setChoice(d.versions.at(-1));
   apply(d.versions.at(-1));
   revisionSelect.replaceChildren();
   for(const [i,v] of [...d.versions.entries()].reverse()){
@@ -250,28 +272,33 @@ async function init(){
   const atVersion=editVersion;
   let saved;
   try{
-    saved=JSON.parse(sessionStorage.getItem(draftKey));
+    saved=JSON.parse(tabRead(draftKey));
     if(saved){
       saved.design=validateDesign(saved.design);
       if(typeof saved.name!=='string'||saved.name.length>120)throw new Error();
     }
-  }catch{sessionStorage.removeItem(draftKey);saved=null;}
+  }catch{tabRemove(draftKey);saved=null;}
   account=await member();
   if(saved?.account_id&&saved.account_id!==account?.user.id)saved=null;
   const params=new URLSearchParams(location.search);
+  const from=params.get('from'),token=params.get('token');
+  if(['share','shirt'].includes(from)&&(shirtTokenPattern.test(token||'')||from==='shirt'&&shirtCodePattern.test(token||''))){
+    const result=await client.rpc(from==='share'?'read_share':'read_shirt',{p_token:token});
+    if(result.error||!result.data?.design)throw new Error('This shared design is unavailable.');
+    if(editVersion===atVersion){apply(validateDesign(result.data.design));name.value='My inspired design';changed();}
+    return;
+  }
   const id=params.get('design')||saved?.design_id;
   if(id){
     if(!uuidPattern.test(id))throw new Error('Invalid design link.');
-    if(!account){login('/designs.html');return;}
-    await load(id,atVersion);
-    if(shirtSizes.includes(params.get('size')))sizeInput.value=params.get('size');
+    if(!account){login(location.pathname+location.search);return;}
+    await load(id,atVersion,params);
     updateProofLink();
     historyReplace(id);
   }
-  if(saved&&(!id||saved.design_id===id)&&editVersion===atVersion){
+  if(saved&&!params.has('revision')&&(!id||saved.design_id===id)&&editVersion===atVersion){
     name.value=saved.name;
-    if(shirtSizes.includes(saved.preferred_size))sizeInput.value=saved.preferred_size;
-    if(garmentFor(saved.preferred_style))styleInput.value=String(saved.preferred_style);
+    setChoice(saved);
     apply(saved.design);
     // Retain the original revision check if another tab saved in the meantime.
     if(id&&Number.isInteger(saved.expected_revision))revision=saved.expected_revision;
@@ -308,7 +335,7 @@ document.getElementById('review-shirt').onclick=()=>{
   const invalid=checkLettering();if(invalid){invalid.focus();return;}
   const d=payload();
   if(catalogLoaded&&!catalogPrices.some(v=>garmentId(v)===Number(styleInput.value)&&v.color_key===d.shirt_color&&v.size_key===sizeInput.value)){notify('Choose an available shirt style, color and size before reviewing.',true);sizeInput.focus();return;}
-  document.getElementById('review-choice').textContent=garmentFor(styleInput.value).name+' · '+(d.occasion?d.occasion.name+' · ':'')+d.shirt_color+' · Size '+sizeInput.value+' · '+displayPrice();
+  document.getElementById('review-choice').textContent=(d.occasion?d.occasion.name+' · ':'')+choiceLabel(selection(),d.shirt_color)+' · '+displayPrice();
   for(const [id,svg] of [['review-front',artwork(d)],['review-back',backArtwork(d)]]){
     const image=document.getElementById(id);image.src=asImage(svg);image.style.background=fabricColor(d.shirt_color);
   }
@@ -342,4 +369,5 @@ document.getElementById('network-example').addEventListener('toggle',e=>{
 window.addEventListener('notai:design-changed',refreshProof);
 window.notaiDesigner.artworkPng=async()=>{const image=new Image();image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));await image.decode();const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=1200;canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png');};refreshProof();
 
-const giftReturn=sessionStorage.getItem('notai-gift-return');if(giftReturn&&/^[a-f0-9]{32}$/.test(giftReturn)){const a=document.createElement('a');a.href='/gift/'+giftReturn;a.textContent='Return to my gift invitation →';document.getElementById('save-design').after(a);}
+const giftReturn=giftPath('/gift/'+(new URLSearchParams(location.search).get('gift')||tabRead('notai-gift-return')));
+if(giftReturn){const a=document.createElement('a');a.href=giftReturn;a.textContent='Return to my gift invitation →';document.getElementById('save-design').after(a);}

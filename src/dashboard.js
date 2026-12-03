@@ -1,27 +1,47 @@
+import {garmentChoice} from './garment-choice.js';
 import {handoffControls} from './wearer.js';
 import {demoActive,demoEntry} from './guest.js';
 import {shirtPreview} from './proof.js';
 import {qrSvg,qrPng,shirtUrl,printedShirtAddress,download} from './qr.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
 import {money,uuidPattern,validateDesign} from './design-model.js';
-const mode=document.body.dataset.page;const list=document.getElementById('items');let archived=false,offset=0;
+const mode=document.body.dataset.page;const list=document.getElementById('items');let archived=false,nextOffset=0,listRequest=0;
+const more=document.getElementById('load-more');
+async function loadPage(start){
+ const request=++listRequest;
+ const fragment=document.createDocumentFragment();
+ more.disabled=true;
+ try{
+   const count=await ({designs,orders,network}[mode])(start,fragment);
+   if(request!==listRequest)return;
+   if(start===0)list.replaceChildren(fragment);else list.append(fragment);
+   nextOffset=start+count;more.hidden=count<24;more.textContent='Load more';
+ }catch(error){
+   if(request!==listRequest)return;
+   nextOffset=start;more.hidden=false;more.textContent='Try again';
+   notify('This page could not be loaded. Try again to continue.',true);
+   return;
+ }finally{if(request===listRequest)more.disabled=false;}
+ const status=document.getElementById('status');
+ if(status?.textContent==='This page could not be loaded. Try again to continue.')notify('');
+}
 function el(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
 function link(text,href){const a=el('a',text,'secondary');a.href=href;return a;}
 async function act(button,fn){button.disabled=true;try{await fn();}catch(e){fail(e);}finally{button.disabled=false;}}
-async function designs(){
+async function designs(offset,target){
  const r=await client.rpc('list_my_designs',{p_archived:archived,p_offset:offset});if(r.error)throw r.error;
- const rows=r.data||[];if(offset===0)list.replaceChildren();
- if(!rows.length&&offset===0){list.append(el('p',archived?'Your archive is empty.':'No saved designs yet. Make your first one.','empty'));}
+ const rows=r.data||[];
+ if(!rows.length&&offset===0){target.append(el('p',archived?'Your archive is empty.':'No saved designs yet. Make your first one.','empty'));}
  for(const d of rows){const card=el('article',undefined,'card design-card');if(d.revision)card.append(shirtPreview(d.revision));card.append(el('h2',d.name),el('p',`Version ${d.revision?.revision_number||0} · ${new Date(d.updated_at).toLocaleDateString()}`,'meta'));
  const buttons=el('div',undefined,'card-actions');if(!archived){buttons.append(link('Edit design','/index.html?design='+d.id));if(d.revision)buttons.append(link('Review and order','/proof.html?revision='+d.revision.id));}
- const duplicate=el('button','Duplicate','secondary');duplicate.onclick=()=>act(duplicate,async()=>{requireWrites();const result=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:d.name.slice(0,113)+' (copy)',p_design:validateDesign(d.revision)});if(result.error)throw result.error;archived=false;offset=0;document.getElementById('archive-toggle').checked=false;await designs();notify('A new copy is saved in your designs.');});
- const archive=el('button',archived?'Restore':'Archive','secondary');archive.onclick=()=>act(archive,async()=>{requireWrites();const result=await client.rpc('archive_design',{p_design_id:d.id,p_archived:!archived});if(result.error)throw result.error;offset=0;await designs();notify(archived?'Design restored.':'Design archived. You can restore it anytime.');});buttons.append(duplicate,archive);card.append(buttons);list.append(card);}
- document.getElementById('load-more').hidden=rows.length<24;
+ const duplicate=el('button','Duplicate','secondary');duplicate.onclick=()=>act(duplicate,async()=>{requireWrites();const result=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:d.name.slice(0,113)+' (copy)',p_design:{...validateDesign(d.revision),...garmentChoice(d.revision)}});if(result.error)throw result.error;archived=false;document.getElementById('archive-toggle').checked=false;await loadPage(0);notify('A new copy is saved in your designs.');});
+ const archive=el('button',archived?'Restore':'Archive','secondary');archive.onclick=()=>act(archive,async()=>{requireWrites();const result=await client.rpc('archive_design',{p_design_id:d.id,p_archived:!archived});if(result.error)throw result.error;await loadPage(0);notify(archived?'Design restored.':'Design archived. You can restore it anytime.');});buttons.append(duplicate,archive);card.append(buttons);target.append(card);}
+ return rows.length;
 }
-async function orders(){
- const r=await client.from('orders').select('id,order_number,created_at,payment_status,fulfillment_status,total_minor,currency').order('created_at',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
- if(offset===0)list.replaceChildren();if(!r.data.length&&offset===0)list.append(el('p','Your order history will appear here after your first purchase.','empty'));
- for(const o of r.data){const c=el('article',undefined,'card');c.append(el('h2',`Order #${o.order_number}`),el('p',`${new Date(o.created_at).toLocaleDateString()} · ${money(o.total_minor,o.currency)}`),el('p',`Payment: ${o.payment_status.replaceAll('_',' ')} · ${o.fulfillment_status.replaceAll('_',' ')}`,'meta'),link('View order','/order.html?id='+o.id));list.append(c);}document.getElementById('load-more').hidden=r.data.length<24;
+async function orders(offset,target){
+ const r=await client.from('orders').select('id,order_number,created_at,payment_status,fulfillment_status,total_minor,refunded_minor,currency').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
+ if(!r.data.length&&offset===0)target.append(el('p','Your order history will appear here after your first purchase.','empty'));
+ for(const o of r.data){const c=el('article',undefined,'card');c.append(el('h2',`Order #${o.order_number}`),el('p',`${new Date(o.created_at).toLocaleDateString()} · ${money(o.total_minor,o.currency)}`),el('p',`Payment: ${o.payment_status.replaceAll('_',' ')} · ${o.fulfillment_status.replaceAll('_',' ')}`,'meta'),link('View order','/order.html?id='+o.id));if(o.refunded_minor>0)c.append(el('p','Refunded: '+money(o.refunded_minor,o.currency)));target.append(c);}return r.data.length;
 }
 const handoffLabels={with_buyer:'With you',pending:'Invitation pending',expired:'Invitation expired',
   accepted:'Accepted',gift_assigned:'Assigned to gift recipient',unavailable:'Handoff unavailable'};
@@ -37,11 +57,15 @@ function showHandoffs(card,rows){
 }
 async function order(){
  const id=new URLSearchParams(location.search).get('id');if(!uuidPattern.test(id||''))throw new Error('Choose an order from your order history.');
- const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
+ const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
  if(o.error)throw new Error('We couldn’t find that order in your account.');if(i.error)throw i.error;if(s.error)throw s.error;
  list.replaceChildren();if(o.data.payment_status==='pending')notify('Your payment is being confirmed. Refresh shortly to see the latest status.');document.getElementById('page-title').textContent=`Order #${o.data.order_number}`;
  const details=el('section',undefined,'card');details.append(el('h2','Order summary'),el('p',`${o.data.payment_status.replaceAll('_',' ')} · ${o.data.fulfillment_status.replaceAll('_',' ')}`));
- for(const [key,label] of [['subtotal_minor','Items'],['shipping_minor','Shipping'],['tax_minor','Tax'],['discount_minor','Discount'],['credit_minor','Store credit used'],['total_minor','Total']])details.append(el('p',label+': '+money(o.data[key],o.data.currency)));list.append(details);
+ for(const [key,label] of [['subtotal_minor','Items'],['shipping_minor','Shipping'],['tax_minor','Tax'],['discount_minor','Discount'],['credit_minor','Store credit used'],['total_minor',o.data.refunded_minor>0?'Original total':'Total']])details.append(el('p',label+': '+money(o.data[key],o.data.currency)));if(o.data.refunded_minor>0){
+   details.append(el('p','Refunded: '+money(o.data.refunded_minor,o.data.currency)),
+     el('p','Net paid: '+money(o.data.total_minor-o.data.refunded_minor,o.data.currency)));
+ }
+ list.append(details);
  if(handoffs.error&&['paid','partially_refunded'].includes(o.data.payment_status))details.append(el('p','Shirt handoff status is temporarily unavailable.','meta'));
  for(const item of i.data){
    const card=el('section',undefined,'card');
@@ -119,24 +143,23 @@ function fillBranch(container,page,parentKey,depth){
     container.append(more);
   }
 }
-async function network(){
- const account=await member();const r=await client.from('shirts').select('id,user_id,wearer_id,unit_number,qr_token,qr_state,story,story_public,design_public,created_at,shirt_addresses(code)').order('created_at',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
+async function network(offset,target){
+ const account=await member();const r=await client.from('shirts').select('id,user_id,wearer_id,unit_number,qr_token,qr_state,story,story_public,design_public,created_at,shirt_addresses(code)').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
  if(offset===0){
    const page=await branch();
-   list.replaceChildren();
    const section=el('section',undefined,'card network-card');
    section.append(el('h2','Who inspired me'),el('p',page.inspired_by?personName(page.inspired_by):'No introduction recorded.'));
    section.append(el('h2','People I inspired'));
    if(page.children.length)fillBranch(section,page,null,1);
    else section.append(el('p','Your first connection appears when someone buys their first shirt through yours.'));
-   list.append(section);
+   target.append(section);
  }
- if(!r.data.length&&offset===0)list.append(el('p','Your purchased shirts will appear here. Each shirt will have its own QR identity.','empty'));
+ if(!r.data.length&&offset===0)target.append(el('p','Your purchased shirts will appear here. Each shirt will have its own QR identity.','empty'));
  for(const shirt of r.data){const c=el('article',undefined,'card');c.append(el('h2','Shirt '+shirt.unit_number+' · '+shirt.qr_token.slice(-6)),el('p',new Date(shirt.created_at).toLocaleDateString()),el('p','QR status: '+shirt.qr_state));const qr=el('img');qr.className='qr-image';qr.alt='QR code linking to this shirt’s permanent page';qr.src=await qrPng(shirt.qr_token);const address=shirt.shirt_addresses?.code?printedShirtAddress(shirt.shirt_addresses.code):null;c.append(qr,address?link(address,'https://'+address):link('Open shirt page',shirtUrl(shirt.qr_token)));const downloadSvg=el('button','Download QR SVG','secondary');downloadSvg.onclick=()=>act(downloadSvg,async()=>download(await qrSvg(shirt.qr_token),'notai-shirt-'+shirt.qr_token+'.svg'));c.append(downloadSvg);const downloadPng=el('button','Download QR PNG','secondary');downloadPng.onclick=()=>act(downloadPng,async()=>{const a=el('a');a.href=await qrPng(shirt.qr_token);a.download='notai-shirt-'+shirt.qr_token+'.png';a.click();});c.append(downloadPng);if(shirt.qr_state==='pending')c.append(el('p','This code is reserved for your shirt. Scanning will work after payment is confirmed.'));
- if((shirt.wearer_id||shirt.user_id)===account.profile.id){const form=el('form');const story=el('textarea');story.id='story-'+shirt.id;story.maxLength=1000;story.value=shirt.story;const label=el('label','The story behind this shirt (optional)');label.htmlFor=story.id;const publicStory=el('input');publicStory.type='checkbox';publicStory.checked=shirt.story_public;const sl=el('label');sl.className='check';sl.append(publicStory,el('span','Show my story to anyone who scans this shirt'));const publicDesign=el('input');publicDesign.type='checkbox';publicDesign.checked=shirt.design_public;const dl=el('label');dl.className='check';dl.append(publicDesign,el('span','Show my design on the public shirt page'));const save=el('button','Save shirt privacy','primary');save.type='submit';form.append(label,story,sl,dl,save);form.onsubmit=async e=>{e.preventDefault();await act(save,async()=>{requireWrites();const done=await client.rpc('shirt_settings',{p_id:shirt.id,p_story:story.value,p_story_public:publicStory.checked,p_design_public:publicDesign.checked});if(done.error)throw done.error;notify('Shirt story and privacy settings saved.');});};c.append(form);if(!shirt.wearer_id&&shirt.qr_state==='active')c.append(handoffControls(shirt.id));}else c.append(el('p','This shirt belongs to its wearer. They control its story and future referrals.'));list.append(c);
- }document.getElementById('load-more').hidden=r.data.length<24;
+ if((shirt.wearer_id||shirt.user_id)===account.profile.id){const form=el('form');const story=el('textarea');story.id='story-'+shirt.id;story.maxLength=1000;story.value=shirt.story;const label=el('label','The story behind this shirt (optional)');label.htmlFor=story.id;const publicStory=el('input');publicStory.type='checkbox';publicStory.checked=shirt.story_public;const sl=el('label');sl.className='check';sl.append(publicStory,el('span','Show my story to anyone who scans this shirt'));const publicDesign=el('input');publicDesign.type='checkbox';publicDesign.checked=shirt.design_public;const dl=el('label');dl.className='check';dl.append(publicDesign,el('span','Show my design on the public shirt page'));const save=el('button','Save shirt privacy','primary');save.type='submit';form.append(label,story,sl,dl,save);form.onsubmit=async e=>{e.preventDefault();await act(save,async()=>{requireWrites();const done=await client.rpc('shirt_settings',{p_id:shirt.id,p_story:story.value,p_story_public:publicStory.checked,p_design_public:publicDesign.checked});if(done.error)throw done.error;notify('Shirt story and privacy settings saved.');});};c.append(form);if(!shirt.wearer_id&&shirt.qr_state==='active')c.append(handoffControls(shirt.id));}else c.append(el('p','This shirt belongs to its wearer. They control its story and future referrals.'));target.append(c);
+ }return r.data.length;
 }
-document.getElementById('archive-toggle')?.addEventListener('change',e=>{archived=e.target.checked;offset=0;designs().catch(fail);});
-document.getElementById('load-more')?.addEventListener('click',async e=>{offset+=24;await act(e.target,()=>mode==='designs'?designs():mode==='network'?network():orders());});
-async function init(){demoEntry();if(demoActive()){location.replace('/try.html?tab='+mode);return;}const account=await member();if(!account){login(mode==='order'?location.pathname+location.search+(location.hash==='#shipments'?'#shipments':''):location.pathname);return;}if(!account.profile){notify('Finish your account profile first.','error');list.append(link('Complete my profile','/account.html'));return;}if(!writesEnabled)notify('Preview only. Design changes are disabled.');await ({designs,orders,order,credits,network}[mode])();}
+document.getElementById('archive-toggle')?.addEventListener('change',e=>{archived=e.target.checked;list.replaceChildren();loadPage(0);});
+more?.addEventListener('click',()=>loadPage(nextOffset));
+async function init(){demoEntry();if(demoActive()){location.replace('/try.html?tab='+mode);return;}const account=await member();if(!account){login(mode==='order'?location.pathname+location.search+(location.hash==='#shipments'?'#shipments':''):location.pathname);return;}if(!account.profile){notify('Finish your account profile first.','error');list.append(link('Complete my profile','/account.html'));return;}if(!writesEnabled)notify('Preview only. Design changes are disabled.');if(['designs','orders','network'].includes(mode))await loadPage(0);else await ({order,credits}[mode])();}
 init().catch(fail);

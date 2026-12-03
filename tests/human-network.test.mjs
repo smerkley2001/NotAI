@@ -101,6 +101,8 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const resumed=await resume();
   assert.equal(resumed.size,'5XL');
   assert.equal(resumed.style,12);
+  const storedChoice=await first('select preferred_style,preferred_size from public.design_revisions where id=$1',[resumed.review_revision]);
+  assert.deepEqual(storedChoice,{preferred_style:12,preferred_size:'5XL'});
   assert.equal(resumed.review_revision,(await first('select id from public.design_revisions where design_id=$1',[resumed.design_id])).id);
   assert.equal((await first('select r.line1 from public.design_revisions r where design_id=$1',[resumed.design_id])).line1,design.line1);
   await q('select public.remember_my_shirt($1)',[state]);assert.deepEqual(await resume(),resumed);

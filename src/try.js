@@ -12,7 +12,7 @@ if(sampleScan){
   document.getElementById('demo-title').textContent='You scanned Sam’s shirt.';
   root.append(el('p','This is a sample shirt. On a real shirt you can read what its wearer chose to share and start your own design.'));
   const list=el('ol');
-  for(const text of ['Sam wears the first shirt.','Jordan scans Sam’s shirt and buys one. Sam earns $3 in store credit on the qualifying order.','Maya buys through Jordan’s shirt. Jordan earns the next credit, and Sam can see the second generation.'])list.append(el('li',text));
+  for(const text of ['Sam wears the first shirt.','Jordan scans Sam’s shirt and buys one. Sam’s $3 credit becomes available when Jordan’s order ships in full.','Maya buys through Jordan’s shirt. Jordan earns the next credit, and Sam can see the second generation.'])list.append(el('li',text));
   const start=el('a','Make my shirt');start.className='primary';start.href='/#edit-controls';
   root.append(list,start);
   for(const element of document.querySelectorAll('.demo-actions,.demo-mode-label,.demo-navigation-hint,main>.lead,main>.hint,main>hr,#exit,#clear,#clear-confirm'))element.hidden=true;

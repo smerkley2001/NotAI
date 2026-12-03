@@ -103,10 +103,10 @@ function shipmentSection(order,result){
 }
 async function order(){
  const id=new URLSearchParams(location.search).get('id');if(!uuidPattern.test(id||''))throw new Error('Choose an order from your order history.');
- const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id).order('shipped_at',{ascending:true,nullsFirst:false}).order('id',{ascending:true}),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
+ const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,replacement_checkout,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id).order('shipped_at',{ascending:true,nullsFirst:false}).order('id',{ascending:true}),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
  if(o.error)throw new Error('We couldn’t find that order in your account.');if(i.error)throw i.error;
  list.replaceChildren();
- if(unpaidOrder(o.data))list.append(paymentPanel(id,o.data.order_number,()=>location.reload()));
+ if(unpaidOrder(o.data)||o.data.replacement_checkout)list.append(paymentPanel(id,o.data.order_number,()=>location.reload(),o.data.replacement_checkout));
  document.getElementById('page-title').textContent=`Order #${o.data.order_number}`;
  const details=el('section',undefined,'card');details.append(el('h2','Order summary'),el('p',paymentLabel(o.data)));
  const trackingRequested=location.hash==='#shipments';
@@ -136,9 +136,9 @@ async function credits(){
  // Balances are grouped per currency; no conversion between currencies.
  const entries=[];let start=0;while(true){const page=await client.from('credit_ledger').select('id,amount_minor,currency,kind,created_at').order('created_at',{ascending:true}).order('id',{ascending:true}).range(start,start+499);if(page.error)throw page.error;entries.push(...page.data);if(page.data.length<500)break;start+=500;}const r={data:entries};
  list.replaceChildren();const balance=new Map();for(const e of r.data)balance.set(e.currency,(balance.get(e.currency)||0)+Number(e.amount_minor));
- if(!r.data.length)list.append(el('section','No referral credits yet. Qualifying referral credits and their history will appear here.','card'));
+ if(!r.data.length)list.append(el('section','No spendable referral credit yet. New rewards become available when the referred order ships in full.','card'));
  for(const [currency,amount] of balance){const c=el('section',undefined,'card');c.append(el('h2',money(amount,currency)),el('p','Recorded store credit balance'));list.append(c);}
- const referrals=await client.rpc('my_referrals');if(referrals.error)throw referrals.error;for(const referral of referrals.data){const c=el('section',undefined,'card');c.append(el('h2','Referral '+referral.status),el('p',money(referral.reward_minor,referral.currency)+' · '+new Date(referral.created_at).toLocaleDateString()));list.append(c);}
+ const referrals=await client.rpc('my_referrals');if(referrals.error)throw referrals.error;for(const referral of referrals.data){const c=el('section',undefined,'card');c.append(el('h2',({awaiting_shipment:'Credit pending shipment',disputed:'Credit on hold during payment review',qualified:'Referral credit earned',pending:'Referral awaiting payment',reversed:'Referral credit reversed',rejected:'Referral did not qualify'}[referral.status]||'Referral '+referral.status)),el('p',money(referral.reward_minor,referral.currency)+' · '+new Date(referral.created_at).toLocaleDateString()));list.append(c);}
  for(const e of [...r.data].reverse()){const row=el('article',undefined,'card');row.append(el('strong',`${money(e.amount_minor,e.currency)} · ${e.kind}`),el('p',new Date(e.created_at).toLocaleString(),'meta'));list.append(row);}
 }
 function personName(person){return person.handle?'@'+person.handle:'Private human';}

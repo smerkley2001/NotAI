@@ -45,7 +45,9 @@ do $$declare o jsonb;begin
  begin perform public.process_payment('evt_bad',(o->>'id')::uuid,'paid','cs_b','pi_b',1,0,'USD','{"address":{}}');raise exception 'Wrong amount accepted';exception when raise_exception then if sqlerrm='Wrong amount accepted' then raise;end if;end;
  perform public.process_payment('evt_b',(o->>'id')::uuid,'paid','cs_b','pi_b',3299,0,'USD','{"address":{"line1":"Test"}}');
  perform public.process_payment('evt_b',(o->>'id')::uuid,'paid','cs_b','pi_b',3299,0,'USD','{"address":{"line1":"Test"}}');
- if (select sum(amount_minor) from public.credit_ledger where user_id='10000000-0000-4000-8000-000000000031')<>300 then raise exception 'Reward missing or duplicated';end if;
+ if exists(select from public.credit_ledger where order_id=(o->>'id')::uuid and kind='earn') then raise exception 'Unshipped referral was spendable';end if;
+ update public.orders set fulfillment_status='shipped' where id=(o->>'id')::uuid;
+ if (select coalesce(sum(amount_minor),0) from public.credit_ledger where user_id='10000000-0000-4000-8000-000000000031')<>300 then raise exception 'Reward missing or duplicated';end if;
 end $$;
 reset role;select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated","is_anonymous":false}',true);set local role authenticated;
 do $$declare g jsonb;t text;begin

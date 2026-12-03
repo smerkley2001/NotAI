@@ -161,7 +161,8 @@ async function checkout(){const account=await member();if(!account){login(locati
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
  const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(summary,el('p',shop.fulfillment_note||''),creditLabel,styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,cl,el('p','Shipping and tax are confirmed in checkout. Your order is confirmed only after payment. For a gift, enter the recipient’s delivery address in secure checkout.'),feedback,submit);root.append(form);
  attachSizeGuide([form.querySelector('a[href="/sizes.html"]')],style,'Back to checkout');
- const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'');
+ const replacement=params.get('replaces');
+ const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
  // Keep the active request identity even when this browser cannot persist it.
  let attempt=history.state?.checkoutAttempt;
  if(attempt?.storageKey!==storageKey){
@@ -170,7 +171,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  let key;
  function requestKey({restart=false}={}){
    const chosen=variants.data.find(v=>v.id===size.value);
-   summary.textContent=chosen?'Shirts: '+money(chosen.price_minor*Number(quantity.value),chosen.currency)+' + shipping: '+money(shop.shipping_minor,chosen.currency)+'. Tax and any store credit are confirmed by Stripe.':'';
+   summary.textContent=chosen?'Shirts: '+money(chosen.price_minor*Number(quantity.value),chosen.currency)+' + shipping: '+money(shop.shipping_minor,chosen.currency)+'. Prices are held for 24 hours. Tax and any store credit are confirmed by Stripe.':'';
    const signature=[size.value,quantity.value,credit.checked].join(':');
    if(!restart&&attempt?.signature===signature&&uuidPattern.test(attempt.key)){
      key=attempt.key;
@@ -182,7 +183,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
  requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
- const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,use_credit:credit.checked,request_key:key,gift:params.get('gift')})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
+ const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,displayed_price_minor:variants.data.find(v=>v.id===size.value)?.price_minor,displayed_shipping_minor:shop.shipping_minor,use_credit:credit.checked,request_key:key,gift:params.get('gift'),...(uuidPattern.test(replacement||'')?{replaces:replacement}:{})})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
    stock[size.value]=result.stock_state;
    const option=size.selectedOptions[0];
    if(option){option.disabled=true;option.textContent=option.textContent.replace(/ · (In stock|Stock checked at checkout)$/, ' · '+stockLabel(result.stock_state));}

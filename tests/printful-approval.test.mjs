@@ -16,17 +16,15 @@ const usd=total=>({currency:'USD',subtotal:'30.00',shipping:'5.00',tax:'0.00',to
 // The adapter exercises the app's actual PostgreSQL transactions and order tables.
 async function database(){
   const pg=new PGlite();
-  await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
+  await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
   const files=await readdir('supabase/migrations');
-  for(const name of ['initial_notai_schema','saved_design_workflows','owner_shop_controls','order_print_files','printful_order_approval','shipment_mail_and_returns','owner_financial_reporting','stable_financial_entry_paging','order_cost_sources','printful_failure_history','printful_owner_retry']){
-    await pg.exec(await readFile('supabase/migrations/'+files.find(f=>f.endsWith('_'+name+'.sql')),'utf8'));
-  }
+  for(const name of files.filter(n=>n.endsWith('.sql')).sort())await pg.exec(await readFile('supabase/migrations/'+name,'utf8'));
   await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',[owner,'owner@example.invalid',other,'buyer@example.invalid']);
   await pg.query('insert into shop_owners(auth_user_id) values($1)',[owner]);
   await pg.query('insert into profiles(id,auth_user_id,full_name) values($1,$2,$3)',[profile,other,'Test Human']);
   await pg.query('insert into designs(id,user_id) values($1,$2)',[design,profile]);
   await pg.query("insert into design_revisions(id,design_id,user_id,revision_number,line1,line2,icon_key,font_key,accent_color,shirt_color) values($1,$2,$3,1,'Test','Human','soccer','modern','#22b8ff','black')",[revision,design,profile]);
-  await pg.query("insert into product_variants(id,sku,product_name,color_key,size_key,price_minor) values($1,'BC3001-BLK-2XL','Black tee','black','2XL',2799)",[variant]);
+  await pg.query("insert into product_variants(id,sku,product_name,color_key,size_key,price_minor) values($1,'fixture-printful-2xl','Black tee','black','2XL',2799)",[variant]);
   await pg.exec('set role service_role');
   const query=async(sql,args=[]) => (await pg.query(sql,args)).rows;
   const rpc=async(fn,params)=>{
@@ -354,6 +352,15 @@ test('paid Printful orders require individual approval and recover without dupli
   await refreshPrintful(store,pf,stale,paid);
   assert.equal((await get(stale)).state,'awaiting_approval');assert.equal(staleDraft.status,'draft');
   pf.calculating=false;
+  const lossOrder=await seed(900);
+  pf.estimate='70.00';pf.actual='70.00';
+  const lossQuote=await review(lossOrder);
+  assert.equal(lossQuote.margin.net,5598-7000-192);
+  await assert.rejects(approve(lossOrder,lossQuote.quote_id));
+  await assert.rejects(approvePrintful(store,pf,lossOrder,owner,lossQuote.quote_id,paid,1));
+  await approvePrintful(store,pf,lossOrder,owner,lossQuote.quote_id,paid,-lossQuote.margin.net);
+  assert.equal((await get(lossOrder)).state,'submitted');
+  assert.equal((await query("select count(*)::int n from order_events where order_id=$1 and event_type='fulfillment_loss_accepted'",[lossOrder]))[0].n,1);
   const manual=await seed(500);
   await assert.rejects(query("update orders set fulfillment_status='in_production' where id=$1",[manual]),/Fulfillment desk/);
   await assert.rejects(query("insert into shipments(order_id,user_id,provider_shipment_id) values($1,$2,'manual:test')",[manual,profile]),/Fulfillment desk/);

@@ -33,7 +33,7 @@ test('paged owner directory and finance reads preserve security, exact counts an
  insert into notai_private.finance_entries select id,null,'opex_software','actual',10,'2026-12-01','2026-12-01',null from auth.users;
  `);
  await db.exec(await readFile('tests/fixtures/owner-list-pagination.sql','utf8'));
- await db.exec("create function public.finance_report(p_from date,p_to date,p_offset integer default 0,p_order uuid default null) returns jsonb language sql as $select notai_private.finance_report(p_from,p_to,p_offset,p_order);$;");
+ await db.exec("create function public.finance_report(p_from date,p_to date,p_offset integer default 0,p_order uuid default null) returns jsonb language sql as $$select notai_private.finance_report(p_from,p_to,p_offset,p_order);$$;");
  const q=async sql=>(await db.query(sql)).rows[0].result;
  await assert.rejects(q("select public.owner_directory_page() as result"),/Owner access required/);
  await assert.rejects(q("select public.finance_report_page('2026-12-01','2026-12-03') as result"),/Owner access required/);

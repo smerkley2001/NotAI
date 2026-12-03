@@ -97,8 +97,12 @@
 
 .editor-page .availability-note{font-size:.875rem;line-height:1.5;color:#34553d;margin:.5rem 0 1rem}
 
-.wording-help{border-top:1px solid #dbe3df;padding-top:18px}
-.wording-help summary{min-height:44px;font-weight:700;cursor:pointer}
+.editor-page .panel .wording-help{margin:22px 0 0;padding:18px;border:1px solid #a8c8b6;border-radius:14px;background:#edf5ee;box-shadow:inset 4px 0 #2b755b}
+.wording-help summary{min-height:44px;font-weight:700;cursor:pointer;color:#184d3b}
+.wording-title{font-size:17px;line-height:1.5}
+.wording-title small{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:20px;background:#d8e9dc;font:600 11px system-ui,sans-serif;vertical-align:middle}
+.wording-intro{display:block;margin:6px 0 0;font-size:13px;line-height:1.5;font-weight:400;color:#3e6050}
+.wording-help summary:focus-visible{outline:3px solid #18899d;outline-offset:4px;border-radius:4px}
 .wording-help p{font-size:14px;line-height:1.6}
 .wording-help textarea{display:block;width:100%;max-width:100%;min-height:100px;padding:12px;border:1px solid #b8c9c1;border-radius:10px;background:#fafbf9;font:inherit;color:#122131;resize:vertical}
 .wording-help #word-idea-count{display:block;text-align:right;margin-top:6px;color:#597065}

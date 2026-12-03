@@ -8,14 +8,16 @@ export function mountWordingHelp({read,apply}){
   function accountAction(text,path){accountLink.textContent=text;accountLink.href=path;accountLink.hidden=false;}
   idea.addEventListener('input',()=>{$('word-idea-count').textContent=idea.value.length+'/300';});
   let checked=false;
-  section.addEventListener('toggle',async()=>{
+  async function checkAvailability(){
     if(!section.open||checked)return;
     checked=true;
     try{
       const response=await fetch('/api/suggest');
       if(response.ok&&!(await response.json()).available&&!status.textContent)message('AI wording help is temporarily unavailable. You can still use your own words or a design starter.');
     }catch{}
-  });
+  }
+  section.addEventListener('toggle',checkAvailability);
+  checkAvailability();
   button.addEventListener('click',async()=>{
     const value=idea.value.trim();accountLink.hidden=true;
     if(!value){message('Tell us a little about yourself or your idea first.',true);idea.focus();return;}

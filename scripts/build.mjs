@@ -27,6 +27,8 @@ if(process.env.PRINTFUL_VERIFY_ON_BUILD==='true') {
   if(process.env.VERCEL_ENV==='production'){
     const {verifyLaunchConfiguration}=await import('./verify-printful.mjs');
     await verifyLaunchConfiguration();
+    const {verifyShirtColors}=await import('./verify-shirt-colors.mjs');
+    await verifyShirtColors();
     console.log('Verified order and webhook permissions and front/back print areas for all six launch sizes.');
   }
 }

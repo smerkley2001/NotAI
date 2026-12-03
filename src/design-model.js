@@ -1,8 +1,9 @@
+import {shirtColors} from './garments.js';
 import {validateSymbolPng} from './occasion-image.js';
 export const icons={soccer:'⚽',volleyball:'🏐',basketball:'🏀',guitar:'🎸',art:'🎨',paw:'🐾',books:'📚',star:'⭐',heart:'❤️',gaming:'🎮',tree:'\u{1f384}'};
 export const fonts={modern:'Arial',classic:'Georgia','tech-mono':'Courier New',friendly:'Trebuchet MS',clean:'Verdana'};
 export const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const shirtSizes=Object.freeze(['XS','S','M','L','XL','2XL']);
+export const shirtSizes=Object.freeze(['XS','S','M','L','XL','2XL','3XL','4XL','5XL']);
 const sizeRanks=new Map(shirtSizes.map((size,index)=>[size,index]));
 export function compareVariantSizes(a,b){
   return (sizeRanks.get(a.size_key)??shirtSizes.length)-(sizeRanks.get(b.size_key)??shirtSizes.length)
@@ -11,7 +12,7 @@ export function compareVariantSizes(a,b){
 export function validateDesign(d){
  if(!d||typeof d!=='object')throw new Error('Invalid design.');
  for(const k of ['line1','line2'])if(typeof d[k]!=='string'||Array.from(d[k]).length>32)throw new Error('Each line can have up to 32 characters.');
- if(!Object.hasOwn(icons,d.icon_key)||!Object.hasOwn(fonts,d.font_key)||!['black','charcoal','navy','white'].includes(d.shirt_color)||!/^#[0-9a-f]{6}$/i.test(d.accent_color))throw new Error('Choose a supported font, symbol, and shirt color.');
+ if(!Object.hasOwn(icons,d.icon_key)||!Object.hasOwn(fonts,d.font_key)||!Object.hasOwn(shirtColors,d.shirt_color)||!/^#[0-9a-f]{6}$/i.test(d.accent_color))throw new Error('Choose a supported font, symbol, and shirt color.');
  const design=Object.fromEntries(['line1','line2','icon_key','font_key','shirt_color','accent_color'].map(k=>[k,d[k]]));
  if(d.occasion!=null)design.occasion=validateOccasion(d.occasion,d.icon_key);
  return design;

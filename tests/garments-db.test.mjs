@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+
+test('new colors save and each order freezes the chosen garment model, size and price',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
+ create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+ create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
+ grant usage on schema auth to anon,authenticated,service_role;
+ create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);`);
+ for(const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
+ const row=async(sql,args=[]) => (await db.query(sql,args)).rows[0];
+ const user=randomUUID(),profile=randomUUID(),variant=randomUUID(),key=randomUUID();
+ await row('insert into auth.users(id,email) values($1,$2)',[user,'test@example.invalid']);
+ await row('insert into profiles(id,auth_user_id,full_name) values($1,$2,$3)',[profile,user,'Test Human']);
+ await row("insert into product_variants(id,sku,product_name,color_key,size_key,price_minor,provider_product_id,provider_variant_id,fulfillment_provider) values($1,'TEST-SOFT','Softstyle','sport-grey','5XL',3399,12,'53762','Printful')",[variant]);
+ await db.exec('set role authenticated');await row("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,role:'authenticated',is_anonymous:false})]);
+ const design={line1:'My words',line2:'My shirt',icon_key:'soccer',font_key:'modern',shirt_color:'sport-grey',accent_color:'#117957'};
+ const saved=(await row('select public.save_design(null,0,$1,$2) as value',['My shirt',design])).value;
+ await db.exec('set role service_role');
+ const order=(await row('select public.prepare_order($1,$2,$3,1,599,null,$4) as value',[user,saved.revision_id,variant,key])).value;
+ const snapshot=(await row('select product_snapshot from order_items where order_id=$1',[order.id])).product_snapshot;
+ assert.equal(snapshot.provider_product_id,12);assert.equal(snapshot.color,'sport-grey');assert.equal(snapshot.size,'5XL');assert.equal(order.subtotal_minor,3399);
+ await row("update product_variants set provider_product_id=438,provider_variant_id='11572',price_minor=3599 where id=$1",[variant]);
+ assert.deepEqual((await row('select product_snapshot from order_items where order_id=$1',[order.id])).product_snapshot,snapshot);
+ const again=(await row('select public.prepare_order($1,$2,$3,1,599,null,$4) as value',[user,saved.revision_id,variant,key])).value;
+ assert.equal(again.id,order.id);assert.equal(again.subtotal_minor,3399);
+});

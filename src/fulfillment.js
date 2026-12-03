@@ -1,3 +1,4 @@
+import {fabricColor} from './garments.js';
 import {orderList} from './order-list.js';
 import {openStages,placedDate,paymentChoices,productionChoices} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
@@ -32,7 +33,7 @@ function button(label,style,action){
   };
   return node;
 }
-const fabric={black:'#151515',charcoal:'#46474a',navy:'#17263c',white:'#fff'};
+const fabric=new Proxy({black:'#151515',charcoal:'#46474a',navy:'#17263c',white:'#fff'}, {get:(values,color)=>values[color]||fabricColor(color)});
 function picture(url,alt=''){
   const img=el('img');img.src=url;img.alt=alt;img.referrerPolicy='no-referrer';return img;
 }

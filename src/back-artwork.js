@@ -1,10 +1,11 @@
+import {printInk,fabricColor,blankImage} from './garments.js';
 import QRCode from 'qrcode';
 import {validateDesign} from './design-model.js';
 import {lettering} from './print-lettering.js';
 import {printedShirtAddress,shirtUrl} from './qr.js';
 export const printSpec=Object.freeze({width_px:3000,height_px:3600,dpi:300,width_inches:10,height_inches:12});
 export function backArtwork(design,token=null,{legacy=false,example=false,shortAddress=true,code=null}={}) {
-  const d=validateDesign(design),ink=d.shirt_color==='white'?'#111111':'#FFFFFF';
+  const d=validateDesign(design),ink=printInk(d.shirt_color);
   let qr='';
   if(token!==null||example) {
     const {modules}=QRCode.create(example?'https://www.notaijusti.com/try.html?example=scan':shirtUrl(token),{errorCorrectionLevel:'Q'});

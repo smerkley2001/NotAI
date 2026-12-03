@@ -5,7 +5,12 @@ export default async function handler(req,res){
   noStore(res);
   if(req.method!=='GET')return res.status(405).end();
   try{
-    const {data,error}=await db().from('product_variants').select(stockFields).eq('active',true);
+    let query=db().from('product_variants').select(stockFields).eq('active',true);
+    if(req.query?.color)query=query.eq('color_key',String(req.query.color));
+    if(req.query?.product)query=query.eq('provider_product_id',Number(req.query.product));
+    // Only check the displayed color. Checkout still verifies its exact variant afresh.
+    if(!req.query?.color)query=query.eq('color_key','black');
+    const {data,error}=await query;
     if(error)throw error;
     const stock=data.length?await checkStock(data):{};
     if(Object.values(stock).every(state=>state!=='unknown')){

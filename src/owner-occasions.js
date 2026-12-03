@@ -1,3 +1,4 @@
+import {shirtColors,colorLabel} from './garments.js';
 import {client,login,fail,notify,requireWrites} from './member.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {icons} from './design-model.js';
@@ -113,9 +114,9 @@ function renderStarters(){
   }
 }
 function addSymbol(item){if(entry.symbols.length>=12){showError(Error('Each occasion supports up to 12 symbols.'));return;}entry.symbols.push(item);mark();renderSymbols();renderStarters();}
-for(const color of ['black','navy','charcoal','white']){
+for(const color of Object.keys(shirtColors)){
   const label=element('label',null,'check'),input=element('input');input.type='checkbox';input.value=color;
-  input.onchange=()=>{entry.garment_colors=[...byId('garments').querySelectorAll(':checked')].map(c=>c.value);mark();renderStarters();};label.append(input,element('span',title(color)));byId('garments').append(label);
+  input.onchange=()=>{entry.garment_colors=[...byId('garments').querySelectorAll(':checked')].map(c=>c.value);mark();renderStarters();};label.append(input,element('span',colorLabel(color)));byId('garments').append(label);
 }
 byId('add-symbol').onclick=()=>{const key=byId('builtin').value;if(key)addSymbol({key,label:title(key),image:null});};
 byId('add-color').onclick=()=>{

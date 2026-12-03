@@ -1,9 +1,10 @@
+import {printInk,fabricColor,blankImage} from './garments.js';
 import {iconGroup} from './icons-svg.js';
 import {icons,fonts,validateDesign} from './design-model.js';
 import {lettering,textWidth} from './print-lettering.js';
 export function escapeXml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));}
 export function artwork(design,{legacy=false,legacySymbols=legacy}={}){
-  const d=validateDesign(design),ink=d.shirt_color==='white'?'#111111':'#FFFFFF';
+  const d=validateDesign(design),ink=printInk(d.shirt_color);
   const key=d.font_key,headline={key,weight:700,size:150,fill:ink};
   const start=500-textWidth('Just I.',key,700,150)/2;
   const line=(value,y)=>lettering(value,{key,size:65,y,fill:ink,...(legacy?{width:Math.min(800,Math.max(1,Array.from(value).length)*38)}:{maxWidth:800})});
@@ -16,7 +17,7 @@ export function artwork(design,{legacy=false,legacySymbols=legacy}={}){
     `<path d="M390 525h220" stroke="${d.accent_color}" stroke-width="14"/>`+
     line(d.line1,650)+line(d.line2,720)+symbol+'</svg>';
 }
-export function proofImage(d){const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));img.alt=`Print proof: Not AI, Just I. ${d.line1}. ${d.line2}.`;img.className='proof-art';img.style.background=d.shirt_color==='white'?'#fff':({black:'#141414',navy:'#17263c',charcoal:'#46474a'}[d.shirt_color]);return img;}
+export function proofImage(d){const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));img.alt=`Print proof: Not AI, Just I. ${d.line1}. ${d.line2}.`;img.className='proof-art';img.style.background=fabricColor(d.shirt_color);return img;}
 
 export function shirtPreview(design){
   const d=validateDesign(design);
@@ -24,7 +25,7 @@ export function shirtPreview(design){
   wrap.className='design-preview shirt-mockup';
   const photo=new Image(384,479);
   photo.className='shirt-photo';
-  photo.src=`/shirt-${d.shirt_color}-front.png`;
+  photo.src=blankImage(d.shirt_color);
   photo.alt=`${d.shirt_color} shirt design`;
   const art=new Image();
   art.className='mockup-art';

@@ -72,9 +72,10 @@ export function occasionEditor({read,change,edited,customWords}){
     byId('everyday-starters').hidden=!!saved;
     ideas.replaceChildren();style.replaceChildren();
     for(const b of document.querySelectorAll('#shirts .shirt')){
-      const garment=b.getAttribute('aria-label').split(' ')[0].toLowerCase();
-      b.disabled=!permitted(o,garment);
-      b.title=b.disabled?'Unavailable for '+o.name:'';
+      const garment=b.dataset.color||b.getAttribute('aria-label').split(' ')[0].toLowerCase();
+      b.dataset.occasionUnavailable=String(!permitted(o,garment));
+      b.disabled=b.dataset.occasionUnavailable==='true'||b.dataset.catalogUnavailable==='true';
+      b.title=b.disabled?'Unavailable for this shirt style'+(o?' or '+o.name:''):'';
     }
     if(!o)return;
     for(const [i,idea] of o.starters.entries()){

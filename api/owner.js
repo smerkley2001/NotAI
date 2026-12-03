@@ -1,3 +1,4 @@
+import {checkStock,stockFields} from '../lib/shirt-stock.js';
 import {ownerOrderPage} from '../lib/owner-order-page.js';
 import {db,noStore,respondError,validUuid} from '../lib/server.js';import {owner,settings,readiness,ready,validateSettings,validateVariant,merchantWrites} from '../lib/shop.js';
 export default async function handler(req,res){noStore(res);if(!['GET','POST'].includes(req.method))return res.status(405).end();try{await owner(req);const r=readiness();if(req.method==='GET'){if(!r.database)return res.status(200).json({readiness:r,settings:null,variants:[],orders:[]});const store=db();
@@ -19,5 +20,15 @@ export default async function handler(req,res){noStore(res);if(!['GET','POST'].i
  if(v.error)throw v.error;
  return res.status(200).json({readiness:r,settings:s,variants:v.data,...page});}
  merchantWrites();const b=typeof req.body==='string'?JSON.parse(req.body):req.body;const store=db();if(b?.action==='settings'){const value=validateSettings(b);if(value.ordering_open){if(!ready(r))throw Object.assign(new Error('Complete the payment setup checklist before opening orders.'),{status:400});const count=await store.from('product_variants').select('id',{count:'exact',head:true}).eq('active',true);if(count.error)throw count.error;if(!count.count)throw Object.assign(new Error('Add at least one active product first.'),{status:400});}const result=await store.from('shop_settings').update(value).eq('id',true);if(result.error)throw result.error;return res.status(200).json({saved:true});}
- if(b?.action==='variant'){const value=validateVariant(b);let query;if(b.id){if(!validUuid(b.id))throw Object.assign(new Error('Invalid product.'),{status:400});query=store.from('product_variants').update(value).eq('id',b.id);}else query=store.from('product_variants').insert(value);const result=await query.select('id').single();if(result.error)throw Object.assign(new Error('Could not save product. Use a unique SKU.'),{status:400});return res.status(200).json({id:result.data.id});}
+ if(b?.action==='variant'){const value=validateVariant(b);
+ if(value.active&&value.fulfillment_provider==='Printful'){
+   let original=null;
+   if(b.id&&validUuid(b.id)){const r=await store.from('product_variants').select(stockFields+',active').eq('id',b.id).maybeSingle();if(r.error)throw r.error;original=r.data;}
+   const identity=['provider_product_id','provider_variant_id','fulfillment_provider','color_key','size_key'];
+   if(!original?.active||identity.some(k=>original[k]!==value[k])){
+     const stock=await checkStock([{...value,id:'candidate'}]);
+     if(stock.candidate!=='available')throw Object.assign(new Error('Printful could not verify this exact shirt style, color, size and front/back print as available. Save it as inactive until availability can be confirmed.'),{status:422});
+   }
+ }
+ let query;if(b.id){if(!validUuid(b.id))throw Object.assign(new Error('Invalid product.'),{status:400});query=store.from('product_variants').update(value).eq('id',b.id);}else query=store.from('product_variants').insert(value);const result=await query.select('id').single();if(result.error)throw Object.assign(new Error('Could not save product. Use a unique SKU.'),{status:400});return res.status(200).json({id:result.data.id});}
  if(b?.action==='production'){if(!validUuid(b.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});const result=await store.from('orders').update({fulfillment_status:'in_production',updated_at:new Date().toISOString()}).eq('id',b.order_id).eq('payment_status','paid').eq('fulfillment_status','unfulfilled').select('id').single();if(result.error)throw Object.assign(new Error('Only a paid, unfulfilled order can enter production.'),{status:409});return res.status(200).json({saved:true});}throw Object.assign(new Error('Unknown action.'),{status:400});}catch(e){respondError(res,e);}}

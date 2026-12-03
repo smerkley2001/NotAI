@@ -1,4 +1,4 @@
-import {garmentChoice} from './garment-choice.js';
+import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {handoffControls} from './wearer.js';
 import {demoActive,demoEntry} from './guest.js';
 import {shirtPreview} from './proof.js';
@@ -33,6 +33,7 @@ async function designs(offset,target){
  const rows=r.data||[];
  if(!rows.length&&offset===0){target.append(el('p',archived?'Your archive is empty.':'No saved designs yet. Make your first one.','empty'));}
  for(const d of rows){const card=el('article',undefined,'card design-card');if(d.revision)card.append(shirtPreview(d.revision));card.append(el('h2',d.name),el('p',`Version ${d.revision?.revision_number||0} · ${new Date(d.updated_at).toLocaleDateString()}`,'meta'));
+ if(d.revision&&(d.revision.preferred_style||d.revision.preferred_size))card.append(el('p',choiceLabel(garmentChoice(d.revision),d.revision.shirt_color),'meta'));
  const buttons=el('div',undefined,'card-actions');if(!archived){buttons.append(link('Edit design','/index.html?design='+d.id));if(d.revision)buttons.append(link('Review and order','/proof.html?revision='+d.revision.id));}
  const duplicate=el('button','Duplicate','secondary');duplicate.onclick=()=>act(duplicate,async()=>{requireWrites();const result=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:d.name.slice(0,113)+' (copy)',p_design:{...validateDesign(d.revision),...garmentChoice(d.revision)}});if(result.error)throw result.error;archived=false;document.getElementById('archive-toggle').checked=false;await loadPage(0);notify('A new copy is saved in your designs.');});
  const archive=el('button',archived?'Restore':'Archive','secondary');archive.onclick=()=>act(archive,async()=>{requireWrites();const result=await client.rpc('archive_design',{p_design_id:d.id,p_archived:!archived});if(result.error)throw result.error;await loadPage(0);notify(archived?'Design restored.':'Design archived. You can restore it anytime.');});buttons.append(duplicate,archive);card.append(buttons);target.append(card);}

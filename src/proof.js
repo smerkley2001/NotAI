@@ -25,7 +25,7 @@ export function shirtPreview(design){
   wrap.className='design-preview shirt-mockup';
   const photo=new Image(384,479);
   photo.className='shirt-photo';
-  photo.src=blankImage(d.shirt_color);
+  photo.src=blankImage(d.shirt_color,'front',design.preferred_style??71);
   photo.alt=`${d.shirt_color} shirt design`;
   const art=new Image();
   art.className='mockup-art';

@@ -183,7 +183,14 @@ async function saveCurrent(asCopy,draft){
   const d={...selection(),...(draft||payload())},n=validateName(name.value),atVersion=editVersion;
   account=await member();
   if(!account){
-    if(!rememberDraft())throw new Error('Keep this tab open. Sign in in another tab, then return here and save your design. Leaving now will lose these edits.');
+    if(!rememberDraft()){
+      const message='Leaving this page will lose your edits. Sign in in a separate tab, then return here to save.';
+      notify(message,true);
+      const target=reviewDialog.open?document.getElementById('review-status'):document.getElementById('status');
+      const sign=document.createElement('a');sign.href='/signin.html';sign.target='_blank';sign.rel='noopener';sign.textContent='Sign in in a new tab';
+      target.replaceChildren(message+' ',sign);
+      return false;
+    }
     dirty=false;
     login(giftReturn||'/index.html');
     return false;
@@ -191,7 +198,7 @@ async function saveCurrent(asCopy,draft){
   if(!account.profile){
     const kept=rememberDraft();
     notify(kept?'Finish your profile to save your design. Your draft is kept in this tab.':'Your draft could not be kept in this browser. Keep this page open and complete your profile in another tab.',true);
-    document.getElementById('status').append(' ',profileLink());
+    document.getElementById('status').append(' ',profileLink(!kept));
     return false;
   }
   notify('Saving your design…');
@@ -206,8 +213,10 @@ async function saveCurrent(asCopy,draft){
     asCopy?'Your copy is saved.':`Design saved as version ${result.data.revision_number}.`);
   return !dirty;
 }
-function profileLink(){
-  const link=document.createElement('a');link.href='/account.html';link.textContent='Complete my profile';return link;
+function profileLink(newTab=false){
+  const link=document.createElement('a');link.href='/account.html';link.textContent='Complete my profile';
+  if(newTab){link.target='_blank';link.rel='noopener';link.textContent+=' in a new tab';}
+  return link;
 }
 function historyReplace(id){
   const url=new URL(location.href);
@@ -352,7 +361,7 @@ document.getElementById('continue-shirt').onclick=async e=>{
     if(await persist()){
       if(demoActive()){reviewDialog.close();return;}
       if(proofHref)location.assign(proofLink.href);
-    }else if(account&&!account.profile){document.getElementById('review-status').replaceChildren('Your draft is kept in this tab. ',profileLink());}
+    }else if(account&&!account.profile){const kept=rememberDraft();document.getElementById('review-status').replaceChildren(kept?'Your draft is kept in this tab. ':'Keep this page open to retain your edits. ',profileLink(!kept));}
   }catch(error){document.getElementById('review-status').textContent=error.message;}
   finally{button.disabled=false;reviewRequested=false;}
 };

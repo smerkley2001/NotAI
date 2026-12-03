@@ -52,6 +52,7 @@ async function proof(){
   validatePrintText(d);
   if(d.occasion)root.append(el('p',d.occasion.name,'eyebrow'));
   root.append(el('p',choiceLabel(choice,d.shirt_color),'proof-selection'));
+  if(!choice.preferred_style||!choice.preferred_size)root.append(el('p','Choose the remaining shirt options at checkout.'));
   const back=new Image();back.className='proof-art';back.alt='Back print proof. Unique QR assigned after ordering.';
   back.style.background=fabricColor(d.shirt_color);back.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(d));
   root.append(el('h2','Front'),proofImage(d),el('h2','Back'),back,el('p','Saved version '+row.revision_number+'.'));

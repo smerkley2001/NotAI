@@ -139,12 +139,19 @@ function showQuote(section,order,review,hold,closeReview){
   amount('Customer paid',review.paid_minor);
   for(const [label,value] of printfulCostRows(review.cost))amount(label,value);
   amount('Maximum Printful charge to approve',review.cost.total);
+  const margin=review.margin;
+  if(margin){
+    amount('Customer payment excluding sales tax',margin.pretax);
+    amount(margin.actual_fee?'Recorded payment fees':'Estimated payment fees (2.9% + $0.30 minimum estimate)',margin.fees);
+    amount('Referral reward',margin.reward);
+    amount('Estimated amount left after costs',margin.net);
+  }
   section.append(el('h3','Ship to'),address,cost);
   const actions=el('div',null,'card-actions');
   const send=button(review.retry?'Approve and retry':'Approve and send to Printful','primary',async()=>{
     hold.disabled=true;
     try{
-      const result=await post(order,review.retry?'approve_printful_retry':'approve_printful',{quote_id:review.quote_id});
+      const result=await post(order,review.retry?'approve_printful_retry':'approve_printful',{quote_id:review.quote_id,...(margin?.net<0?{accepted_loss_minor:-margin.net}:{})});
       notify(result.state==='waiting_for_printful'?'Approval saved. Printful is checking the files and costs.':
         review.retry?'Printful accepted the retry for order #'+result.provider_id+'.':'Order #'+order.order_number+' was submitted to Printful.');
       await load();
@@ -152,6 +159,11 @@ function showQuote(section,order,review,hold,closeReview){
       closeReview();throw error;
     }finally{hold.disabled=false;}
   });
+  if(margin?.net<0){
+    const label=el('label',null,'check'),accept=el('input');accept.type='checkbox';send.disabled=true;
+    label.append(accept,document.createTextNode('I approve an estimated loss of '+money(-margin.net)+' on this order.'));
+    accept.onchange=()=>{send.disabled=!accept.checked;};section.append(label);
+  }
   actions.append(send);
   const description=review.retry?'Approval authorizes Printful to retry order #'+review.provider_id+' and charge up to '+money(review.cost.total)+'.':
     'Approval authorizes Printful to charge up to '+money(review.cost.total)+' and print this order.';
@@ -263,9 +275,10 @@ async function cancellationReview(order,section){
   reason.readOnly=!!review.cancellation;
   const confirmed=el('input');confirmed.type='checkbox';confirmed.required=true;
   const check=el('label',null,'check');check.append(confirmed,document.createTextNode('I confirm cancellation and the refund shown above.'));
-  const submit=el('button',review.cancellation?'Continue cancellation':'Cancel order and refund '+amount(review.refund_minor),'primary');submit.type='submit';
+  const submit=el('button',review.retry_refund_id?'Retry refund of '+amount(review.refund_minor):review.cancellation?'Continue cancellation':'Cancel order and refund '+amount(review.refund_minor),'primary');submit.type='submit';
   const close=button('Keep reviewing','secondary',()=>section.replaceChildren());
   const feedback=el('p');feedback.setAttribute('role','status');
+  if(review.retry_refund_id)form.append(el('p','Refund failed — action required. Stripe has confirmed the previous attempt ended. Review the remaining amount before retrying.'));
   form.append(label,reason,check,submit,close,feedback);
   section.replaceChildren(title,el('p','Paid '+amount(review.paid_minor)+' · Already refunded '+amount(review.refunded_minor)),
     el('p','Refund to original payment method '+amount(review.refund_minor)),
@@ -277,19 +290,31 @@ async function cancellationReview(order,section){
   form.onsubmit=async event=>{
     event.preventDefault();submit.disabled=true;close.disabled=true;
     try{
-      const result=await post(order,'cancel_refund',{reason:reason.value,refund_minor:review.refund_minor,confirmed:confirmed.checked});
+      const result=await post(order,'cancel_refund',{reason:reason.value,refund_minor:review.refund_minor,retry_refund_id:review.retry_refund_id||null,confirmed:confirmed.checked});
       await load();
       notify(result.state==='complete'?'Order cancelled and full refund confirmed.':
-        result.refund_status==='failed'||result.refund_status==='canceled'?'Order cancelled. The refund needs attention in Stripe.':
+        result.refund_status==='failed'||result.refund_status==='canceled'?'Refund failed — action required. Open Check cancellation to review and retry.':
         'Order cancelled. Stripe is processing the refund. Use Check cancellation to refresh its status.');
     }catch(error){feedback.textContent=error.message;feedback.className='message error';}
     finally{submit.disabled=false;close.disabled=false;}
   };
 }
+function disputeDetails(d){
+  const box=el('div'),link=el('a','Review dispute and evidence in Stripe');
+  link.href='https://dashboard.stripe.com/disputes/'+encodeURIComponent(d.dispute_id);
+  link.target='_blank';link.rel='noopener noreferrer';
+  box.append(el('p',money(d.amount_minor)+' · '+d.status.replaceAll('_',' ')+(d.evidence_due?' · Evidence due '+new Date(d.evidence_due).toLocaleString():'')),link);
+  return box;
+}
 function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),
     el('p',[placedDate(order.created_at),paymentChoices[order.payment_status],productionChoices[order.fulfillment_status]].filter(Boolean).join(' · ')));
+  for(const d of order.order_disputes||[])card.append(disputeDetails(d));
+  if(order.order_disputes?.some(d=>!['won','warning_closed','prevented'].includes(d.status))){
+    card.append(el('p','Further fulfillment is on hold. If production already started, check with Printful immediately.'));
+    return card;
+  }
   const item=order.printful_submissions,ready=order.order_print_jobs?.state==='ready';
   const mapped=Boolean(item)||order.order_items?.some(i=>i.product_snapshot?.fulfillment_provider==='Printful');
   const cancelSection=el('div');
@@ -344,11 +369,20 @@ function orderCard(order){
 function renderQueue(data){
   mountOwnerMenu();root.replaceChildren();
   alerts.replaceChildren();
+  if(data.disputes?.length){
+    const panel=el('section',null,'card');panel.append(el('h2','Payment disputes needing attention'));
+    for(const d of data.disputes){
+      const link=el('a','Order #'+d.orders.order_number+' · '+d.orders.fulfillment_status.replaceAll('_',' '));
+      link.href='/fulfillment.html?payment=all&production=all#'+d.order_id;
+      panel.append(link,disputeDetails(d));
+    }
+    alerts.append(panel);
+  }
   if(data.cancellations?.length){
     const panel=el('section',null,'card');panel.append(el('h2','Cancellations and refunds'));
     for(const c of data.cancellations){
       const row=el('div'),section=el('div');
-      row.append(el('p','Order #'+c.orders.order_number+' · '+(c.state==='requested'?'Cancellation needs checking':'Refund '+(c.refund_status||'needs checking'))),
+      row.append(el('p','Order #'+c.orders.order_number+' · '+(c.state==='requested'?'Cancellation needs checking':['failed','canceled'].includes(c.refund_status)?'Refund failed — action required':'Refund '+(c.refund_status||'needs checking'))),
         button('Check cancellation for order '+c.orders.order_number,'secondary',
           ()=>cancellationReview({id:c.order_id},section)),section);
       panel.append(row);

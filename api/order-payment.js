@@ -26,7 +26,7 @@ async function selectionFor(store,order){
     (snapshot.fulfillment_provider&&snapshot.fulfillment_provider!==row.fulfillment_provider)){
     throw unavailable('The supplier shirt for this order has changed. Your design is saved. Cancel this unpaid order and review a new selection.',422);
   }
-  return body;
+  return {body,currentSubtotal:row.price_minor*quantity,style:row.provider_product_id??71};
 }
 
 export default async function handler(req,res){
@@ -35,7 +35,7 @@ export default async function handler(req,res){
   try{
     executionGate();
     const user=await authenticated(req),input=typeof req.body==='string'?JSON.parse(req.body):req.body;
-    if(!validUuid(input?.order_id)||!['status','refresh','resume','cancel'].includes(input.action))throw unavailable('Choose an order and a payment action.',400);
+    if(!validUuid(input?.order_id)||!['status','refresh','resume','cancel','replace'].includes(input.action))throw unavailable('Choose an order and a payment action.',400);
     const store=db();
     const profile=await store.from('profiles').select('id').eq('auth_user_id',user.id).is('archived_at',null).maybeSingle();
     if(profile.error)throw unavailable('Unable to check your account.');
@@ -55,14 +55,33 @@ export default async function handler(req,res){
       }
       return res.status(200).json({state:unpaidState(order,session)});
     }
-    let body;
+    let selection;
+    const state=unpaidState(order,session);
+    if(['resume','replace'].includes(input.action)&&['unpaid','expired'].includes(state)){
+      gate();
+      const shop=await settings(store);
+      if(await orderAccess(req,shop,readiness(),user)==='closed')throw unavailable('Ordering is currently closed. You can still cancel this unpaid order.');
+      selection=await selectionFor(store,order);
+      const oldQuote=Date.now()-Date.parse(order.created_at)>=86400000;
+      if(oldQuote&&(selection.currentSubtotal!==order.subtotal_minor||shop.shipping_minor!==order.shipping_minor)){
+        const quote={old_items:order.subtotal_minor,new_items:selection.currentSubtotal,old_shipping:order.shipping_minor,new_shipping:shop.shipping_minor,currency:order.currency};
+        if(input.action!=='replace'||Object.keys(quote).some(k=>input.price_quote?.[k]!==quote[k]))return res.status(200).json({state:'price_changed',quote});
+        const stopped=await recoverOrder({action:'cancel',order,user,store,stripe:payments,session});
+        if(stopped.state!=='cancelled')return res.status(200).json(stopped);
+        const b=selection.body;
+        const params=new URLSearchParams({revision:b.revision_id,variant:b.variant_id,quantity:String(b.quantity),style:String(selection.style),credit:String(b.use_credit),replaces:order.id});
+        if(b.gift)params.set('gift',b.gift);
+        return res.status(200).json({state:'replacement',path:'/checkout.html?'+params});
+      }
+      if(input.action==='replace')return res.status(200).json({state:'unpaid'});
+    }
     const result=await recoverOrder({action:input.action,order,user,store,stripe:payments,session,
       verifySelection:async()=>{
         gate();
         if(await orderAccess(req,await settings(store),readiness(),user)==='closed')throw unavailable('Ordering is currently closed. You can still cancel this unpaid order.');
-        body=await selectionFor(store,order);
+        selection??=await selectionFor(store,order);
       },
-      openSession:current=>checkoutSession({store,payments,user,body,order:current,returnOrigin:checkoutOrigin()})
+      openSession:current=>checkoutSession({store,payments,user,body:selection.body,order:current,returnOrigin:checkoutOrigin()})
     });
     return res.status(200).json(result);
   }catch(error){respondError(res,error);}

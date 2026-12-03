@@ -161,7 +161,8 @@ async function checkout(){const account=await member();if(!account){login(locati
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
  const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(summary,el('p',shop.fulfillment_note||''),creditLabel,styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,cl,el('p','Shipping and tax are confirmed in checkout. Your order is confirmed only after payment. For a gift, enter the recipient’s delivery address in secure checkout.'),feedback,submit);root.append(form);
  attachSizeGuide([form.querySelector('a[href="/sizes.html"]')],style,'Back to checkout');
- const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'');
+ const replacement=params.get('replaces');
+ const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
  // Keep the active request identity even when this browser cannot persist it.
  let attempt=history.state?.checkoutAttempt;
  if(attempt?.storageKey!==storageKey){
@@ -170,7 +171,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  let key;
  function requestKey({restart=false}={}){
    const chosen=variants.data.find(v=>v.id===size.value);
-   summary.textContent=chosen?'Shirts: '+money(chosen.price_minor*Number(quantity.value),chosen.currency)+' + shipping: '+money(shop.shipping_minor,chosen.currency)+'. Tax and any store credit are confirmed by Stripe.':'';
+   summary.textContent=chosen?'Shirts: '+money(chosen.price_minor*Number(quantity.value),chosen.currency)+' + shipping: '+money(shop.shipping_minor,chosen.currency)+'. Prices are held for 24 hours. Tax and any store credit are confirmed by Stripe.':'';
    const signature=[size.value,quantity.value,credit.checked].join(':');
    if(!restart&&attempt?.signature===signature&&uuidPattern.test(attempt.key)){
      key=attempt.key;

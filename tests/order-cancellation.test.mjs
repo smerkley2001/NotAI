@@ -73,8 +73,8 @@ test('cancellation holds production, cancels the supplier and refunds once with 
       refunds:{
         list:async()=>({data:refunds,has_more:false}),
         create:async(params,opts)=>{
-          calls.push('refund');assert.equal(opts.idempotencyKey,'notai-cancel:'+id);
-          const refund={id:'re_'+id,amount:params.amount,status:f.refundStatus,metadata:params.metadata};refunds.push(refund);
+          calls.push('refund');assert.equal(opts.idempotencyKey,'notai-cancel:'+id+(params.metadata.retry_after?':after:'+params.metadata.retry_after:''));
+          const refund={id:'re_'+id+'_'+refunds.length,amount:params.amount,status:f.refundStatus,metadata:params.metadata};refunds.push(refund);
           if(f.loseRefund)throw new Error('Stripe timeout');return refund;
         }
       }
@@ -107,6 +107,14 @@ test('cancellation holds production, cancels the supplier and refunds once with 
   pending.refunds[0].status='succeeded';
   assert.equal((await reconcileCancellations(store,pending.payments)).failed,0);
   assert.equal((await query('select state from order_cancellations where order_id=$1',[pending.id]))[0].state,'complete');
+  const failed=await fixture();failed.refundStatus='failed';
+  assert.equal((await failed.run()).state,'refund_failed');
+  const retryId=(await reviewCancellation(store,failed.payments,failed.id)).retry_refund_id;
+  assert.ok(retryId);await failed.run();assert.equal(failed.refunds.length,1);
+  failed.refundStatus='succeeded';failed.loseRefund=true;
+  await assert.rejects(failed.run({retry_refund_id:retryId}),/timeout/);
+  failed.loseRefund=false;assert.equal((await failed.run({retry_refund_id:retryId})).state,'complete');
+  assert.equal(failed.refunds.length,2);
   const partial=await fixture();partial.refunds.push({id:'previous',amount:250,status:'succeeded',metadata:{}});
   assert.equal((await reviewCancellation(store,partial.payments,partial.id)).refund_minor,750);
   assert.equal((await partial.run()).state,'complete');assert.equal(partial.refunds[1].amount,750);

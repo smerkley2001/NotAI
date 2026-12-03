@@ -97,7 +97,12 @@ function init(){
   };
   if($('variant-form')){
     $('variant-form').onsubmit=event=>{
-      event.preventDefault();action(event.submitter,{action:'variant',id:$('variant-id').value||null,sku:$('sku').value,product_name:$('product-name').value,color_key:$('color').value,size_key:$('size').value,price_minor:Math.round(Number($('price').value)*100),active:$('active').checked,fulfillment_provider:$('supplier').value,provider_variant_id:$('supplier-id').value,provider_product_id:Number($('product-style').value)});
+      event.preventDefault();
+      const saved=catalogData?.variants.find(v=>v.id===$('variant-id').value);
+      const price=Math.round(Number($('price').value)*100);
+      if(saved?.supplier_cost_minor!=null&&price<saved.supplier_cost_minor&&
+        !confirm('The price of '+money(price)+' is below the recorded print cost of '+money(saved.supplier_cost_minor)+'. Save this price?'))return;
+      action(event.submitter,{action:'variant',id:$('variant-id').value||null,sku:$('sku').value,product_name:$('product-name').value,color_key:$('color').value,size_key:$('size').value,price_minor:Math.round(Number($('price').value)*100),active:$('active').checked,fulfillment_provider:$('supplier').value,provider_variant_id:$('supplier-id').value,provider_product_id:Number($('product-style').value)});
     };
     $('new-product').onclick=clear;clear();
   }

@@ -28,7 +28,7 @@ export default async function handler(req,res){
         if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
         const approve=b.action==='approve_printful_retry'?approvePrintfulRetry:approvePrintful;
         return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'approval',
-          ()=>approve(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order))));
+          ()=>approve(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order),Number.isSafeInteger(b.accepted_loss_minor)?b.accepted_loss_minor:null)));
       }
       if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await dispatchQuietly(store,b.order_id);return res.status(200).json(refreshed);}
       if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));
@@ -54,7 +54,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,order_disputes(dispute_id,status,amount_minor,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
@@ -68,16 +68,18 @@ export default async function handler(req,res){
       const cancellations=await store.from('order_cancellations').select('order_id,state,reason,refund_status,orders(order_number)')
         .neq('state','complete').order('requested_at').limit(50);
       if(cancellations.error)throw cancellations.error;
-      let returns=[],notices=[];
+      let returns=[],notices=[],disputes=[];
       if(page.pagination.page===1){
-        const [packages,mail]=await Promise.all([
+        const [packages,mail,disputeRows]=await Promise.all([
           store.from('shipments').select('id,carrier,tracking_number,returned_at,return_reason,orders(order_number)').not('returned_at','is',null).order('returned_at',{ascending:false}).limit(50),
-          store.from('shipment_email_deliveries').select('order_id,shipment_id,state,orders(order_number)').in('state',['pending','sending','review']).order('next_attempt').limit(50)
+          store.from('shipment_email_deliveries').select('order_id,shipment_id,state,orders(order_number)').in('state',['pending','sending','review']).order('next_attempt').limit(50),
+          store.from('order_disputes').select('dispute_id,order_id,status,amount_minor,evidence_due,orders(order_number,fulfillment_status)').not('status','in','(won,warning_closed,prevented,lost)').order('evidence_due',{nullsFirst:false}).limit(50)
         ]);
         if(packages.error)throw packages.error;if(mail.error)throw mail.error;
-        returns=packages.data;notices=mail.data;
+        if(disputeRows.error)throw disputeRows.error;
+        returns=packages.data;notices=mail.data;disputes=disputeRows.data;
       }
-      return res.status(200).json({returns,notices,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
+      return res.status(200).json({returns,notices,disputes,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

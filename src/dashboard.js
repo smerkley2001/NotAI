@@ -136,9 +136,9 @@ async function credits(){
  // Balances are grouped per currency; no conversion between currencies.
  const entries=[];let start=0;while(true){const page=await client.from('credit_ledger').select('id,amount_minor,currency,kind,created_at').order('created_at',{ascending:true}).order('id',{ascending:true}).range(start,start+499);if(page.error)throw page.error;entries.push(...page.data);if(page.data.length<500)break;start+=500;}const r={data:entries};
  list.replaceChildren();const balance=new Map();for(const e of r.data)balance.set(e.currency,(balance.get(e.currency)||0)+Number(e.amount_minor));
- if(!r.data.length)list.append(el('section','No referral credits yet. Qualifying referral credits and their history will appear here.','card'));
+ if(!r.data.length)list.append(el('section','No spendable referral credit yet. New rewards become available when the referred order ships in full.','card'));
  for(const [currency,amount] of balance){const c=el('section',undefined,'card');c.append(el('h2',money(amount,currency)),el('p','Recorded store credit balance'));list.append(c);}
- const referrals=await client.rpc('my_referrals');if(referrals.error)throw referrals.error;for(const referral of referrals.data){const c=el('section',undefined,'card');c.append(el('h2','Referral '+referral.status),el('p',money(referral.reward_minor,referral.currency)+' · '+new Date(referral.created_at).toLocaleDateString()));list.append(c);}
+ const referrals=await client.rpc('my_referrals');if(referrals.error)throw referrals.error;for(const referral of referrals.data){const c=el('section',undefined,'card');c.append(el('h2',({awaiting_shipment:'Credit pending shipment',disputed:'Credit on hold during payment review',qualified:'Referral credit earned',pending:'Referral awaiting payment',reversed:'Referral credit reversed',rejected:'Referral did not qualify'}[referral.status]||'Referral '+referral.status)),el('p',money(referral.reward_minor,referral.currency)+' · '+new Date(referral.created_at).toLocaleDateString()));list.append(c);}
  for(const e of [...r.data].reverse()){const row=el('article',undefined,'card');row.append(el('strong',`${money(e.amount_minor,e.currency)} · ${e.kind}`),el('p',new Date(e.created_at).toLocaleString(),'meta'));list.append(row);}
 }
 function personName(person){return person.handle?'@'+person.handle:'Private human';}

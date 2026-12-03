@@ -98,5 +98,14 @@ try{
  assert.match(initialKey,/^[a-f0-9-]{36}$/);
  await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);await page.locator('select').selectOption(soft.id);await page.getByRole('button',{name:'Share this choice with the giver'}).click();assert.equal(giftChoice.p_variant,soft.id);
  await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/3 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/3 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
+ // The saved Softstyle is no longer sold in this color. A replacement requires a choice.
+ await context.route('**/rest/v1/product_variants?*',route=>route.fulfill({json:variants.filter(v=>v.provider_product_id!==12)}));
+ await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3));
+ await page.locator('#garment-style').waitFor();
+ await page.getByRole('status').filter({hasText:'Gildan 64000 Softstyle · Sport Grey · Size 5XL is currently unavailable'}).waitFor();
+ assert.equal(await page.locator('#garment-style').inputValue(),'');
+ assert.equal(await page.locator('#variant').inputValue(),'');
+ await page.locator('#garment-style').selectOption('438');
+ assert.equal(await page.locator('#variant').inputValue(),classic.id);
  assert.deepEqual(errors,[]);console.log('PASS: desktop/mobile style selection, readable new colors, 5XL, exact style through proof/checkout, gift variant, owner catalog filters; no real payments or orders.');
 }finally{await browser.close();server.close();}

@@ -128,11 +128,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(offsets,[0,24]);
  assert.equal(await page.getByRole('button',{name:'Load more designs'}).isVisible(),false);
  // A failed customer page must be retryable at the same offset, with the existing rows intact.
- const orderOffsets=[];let failed=false;
+ const orderOffsets=[];let failed=false,refunded=1200;
  await context.route('**/rest/v1/orders?*',async route=>{
    const url=new URL(route.request().url()),start=Number(url.searchParams.get('offset')||0);
    const row={id:order,order_number:1,payment_status:'partially_refunded',fulfillment_status:'shipped',
-     total_minor:3299,refunded_minor:1200,currency:'USD',created_at:design.created_at};
+     total_minor:3299,refunded_minor:refunded,currency:'USD',created_at:design.created_at};
    if(url.searchParams.has('id'))return route.fulfill({json:{...row,subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0}});
    orderOffsets.push(start);
    if(start===24&&!failed){failed=true;return route.fulfill({status:400,json:{message:'Simulated page failure'}});}
@@ -147,5 +147,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(orderOffsets,[0,24,24]);
  await page.getByRole('link',{name:'View order'}).first().click();
  for(const text of ['Original total: $32.99','Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();
+ refunded=3299;await page.reload();
+ await page.getByText('Net paid: $0.00',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

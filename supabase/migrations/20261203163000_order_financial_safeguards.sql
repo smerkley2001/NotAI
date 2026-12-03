@@ -243,7 +243,7 @@ begin
 end $$;
 
 revoke all on function public.review_fulfillment_margin(uuid,uuid),public.claim_reviewed_printful(uuid,uuid,uuid,text,bigint,bigint,bigint,bigint) from public,anon,authenticated;
-grant execute on function public.review_fulfillment_margin(uuid,uuid),public.claim_reviewed_printful(uuid,uuid,uuid,text,bigint,bigint,bigint) to service_role;
+grant execute on function public.review_fulfillment_margin(uuid,uuid),public.claim_reviewed_printful(uuid,uuid,uuid,text,bigint,bigint,bigint,bigint) to service_role;
 revoke all on function notai_private.settle_referral(uuid),notai_private.dispute_hold(uuid),notai_private.settle_shipped_referral(),notai_private.checkout_price_changed(uuid) from public,anon,authenticated;
 grant execute on function notai_private.settle_referral(uuid),notai_private.dispute_hold(uuid),notai_private.checkout_price_changed(uuid) to service_role;
 CREATE OR REPLACE FUNCTION notai_private.finance_report_sized(p_from date, p_to date, p_offset integer, p_order uuid, p_page_size integer)

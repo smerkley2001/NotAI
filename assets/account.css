@@ -64,3 +64,9 @@
 .owner-pager button:disabled{cursor:default}
 [aria-busy=true].stack{opacity:.6}
 @media(max-width:420px){.owner-filters{grid-template-columns:minmax(0,1fr)}}
+
+.shipment-tracking{margin:1rem 0;padding:1rem 0;border-block:1px solid #d6dfda;scroll-margin-top:1rem;overflow-wrap:anywhere}
+.shipment-tracking h3,.shipment-tracking h4{margin:0 0 .4rem}
+.shipment-tracking p{margin:.25rem 0}
+.shipment-tracking .secondary{margin-top:.5rem}
+.tracking-package+.tracking-package{margin-top:1rem}

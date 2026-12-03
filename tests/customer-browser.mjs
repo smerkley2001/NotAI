@@ -168,5 +168,40 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByRole('button',{name:'Complete payment'}).count(),0);
  abandoned='processing';await page.reload();await page.getByRole('button',{name:'Refresh payment status'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
+ // The shipment deep link works before dispatch and stays attached to individual packages.
+ let shippingRows=[],trackingOffline=false,shippingStatus='in_production';
+ await context.route('**/rest/v1/orders?*',route=>route.fulfill({json:{
+   order_number:7,payment_status:'paid',fulfillment_status:shippingStatus,subtotal_minor:2799,
+   shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0,total_minor:3299,refunded_minor:0,currency:'USD'
+ }}));
+ await context.route('**/rest/v1/shipments?*',route=>trackingOffline
+   ?route.fulfill({status:400,json:{message:'Simulated shipment lookup failure'}})
+   :route.fulfill({json:shippingRows}));
+ await page.setViewportSize({width:390,height:844});
+ // The paid shipment belongs to a different order than the abandoned checkout above.
+ const shippedOrder='40000000-0000-4000-8000-000000000042';
+ handoffOffline=false;
+ await page.goto('http://127.0.0.1:4175/order.html?id='+shippedOrder+'#shipments');
+ const trackingSection=page.getByRole('region',{name:'Shipment tracking'});
+ await trackingSection.getByText(/Your order is in production/).waitFor();
+ assert.equal(await trackingSection.getByRole('link').count(),0);
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'shipments');
+ shippingStatus='shipped';
+ shippingRows=[{carrier:'UPS',tracking_number:'1Z-TEST',shipped_at:design.created_at}];
+ await page.reload();
+ const singleTracking=trackingSection.getByRole('link',{name:'Track package',exact:true});
+ await singleTracking.waitFor();
+ assert.equal(await singleTracking.getAttribute('href'),'https://www.ups.com/track?tracknum=1Z-TEST');
+ shippingRows.push({carrier:'Test carrier',tracking_url:'https://carrier.example/track/second',returned_at:design.created_at});
+ await page.reload();
+ await trackingSection.getByRole('heading',{name:'Package 2'}).waitFor();
+ assert.equal(await trackingSection.getByRole('link',{name:'Track package 1'}).getAttribute('href'),'https://www.ups.com/track?tracknum=1Z-TEST');
+ assert.equal(await trackingSection.getByRole('link',{name:'Track package 2'}).getAttribute('href'),'https://carrier.example/track/second');
+ await trackingSection.getByText(/Returned to sender/).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ trackingOffline=true;await page.reload();
+ await trackingSection.getByText(/Tracking is temporarily unavailable/).waitFor();
+ await page.getByRole('heading',{name:'Order summary'}).waitFor();
+ await page.getByText('Total: $32.99',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

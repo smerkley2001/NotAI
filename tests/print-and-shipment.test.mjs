@@ -6,6 +6,7 @@ import {backArtwork} from '../src/back-artwork.js';
 import {unsupportedCharacters} from '../src/print-lettering.js';
 import {shipmentMessage,dispatchShipments} from '../lib/shipment-email.js';
 import {safeNext} from '../src/profile.js';
+import {packageTrackingUrl} from '../src/shipment-tracking.js';
 const d={line1:'I live in Illinois',line2:'W'.repeat(32),font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff'};
 const sha=s=>createHash('sha256').update(s).digest('hex');
 test('natural lettering and immutable legacy front/back',()=>{
@@ -24,4 +25,23 @@ test('branded package emails carry safe, exact return links and a monitored repl
   assert.ok(message.html.includes('A &amp; B'));assert.ok(message.text.includes('https://www.notaijusti.com'+url));assert.equal(safeNext(url+'#shipments'),url+'#shipments');assert.equal(safeNext(url+'&next=https://example.com'),'/account.html');
   assert.ok(shipmentMessage({...job,carrier:'Local'},'contact@example.invalid').text.includes(url+'#shipments'));
   for(const env of [{VERCEL_ENV:'preview',RESEND_API_KEY:'test',NOTAI_SUPPORT_EMAIL:'contact@example.invalid'},{VERCEL_ENV:'production'}])assert.ok(['disabled','unconfigured'].includes((await dispatchShipments(null,null,{env})).state));
+});
+
+test('package tracking prefers a supplied secure link, then an encoded carrier lookup',()=>{
+  const expected={
+    UPS:'https://www.ups.com/track?tracknum=',
+    USPS:'https://tools.usps.com/go/TrackConfirmAction?tLabels=',
+    FedEx:'https://www.fedex.com/fedextrack/?trknbr='
+  };
+  for(const [carrier,base] of Object.entries(expected)){
+    const shipment={carrier:' '+carrier+' ',tracking_number:'A / B&9',tracking_url:'http://carrier.example/old'};
+    assert.equal(packageTrackingUrl(shipment,{allowHttp:true}),base+'A%20%2F%20B%269');
+    assert.equal(packageTrackingUrl({...shipment,tracking_url:'https://carrier.example/package/42'}),'https://carrier.example/package/42');
+  }
+  const regional={carrier:'Regional',tracking_number:'42'};
+  assert.equal(packageTrackingUrl({...regional,tracking_url:'javascript:void(0)'},{allowHttp:true}),null);
+  assert.equal(packageTrackingUrl({...regional,tracking_url:'https://login@carrier.example/42'}),null);
+  assert.equal(packageTrackingUrl({...regional,tracking_url:'http://carrier.example/42'}),null);
+  assert.equal(packageTrackingUrl({...regional,tracking_url:'http://carrier.example/42'},{allowHttp:true}),'http://carrier.example/42');
+  assert.equal(packageTrackingUrl({carrier:'UPS',tracking_number:'  '}),null);
 });

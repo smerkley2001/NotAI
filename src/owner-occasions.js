@@ -1,3 +1,4 @@
+import {localOwnerList} from './owner-list.js';
 import {shirtColors,colorLabel} from './garments.js';
 import {client,login,fail,notify,requireWrites} from './member.js';
 import {mountOwnerMenu} from './owner-menu.js';
@@ -9,7 +10,8 @@ const byId=id=>document.getElementById(id);
 const form=byId('occasion-form'),fields=form.elements;
 const builtins=[...new Set([...Object.keys(icons),'tree'])];
 let collections=[],sales=[],entry=null,dirty=false,busy=false,uploading=false;
-let replaceSymbol=null;
+let replaceSymbol=null,occasionList;
+
 const draft=()=>({id:null,slug:'',name:'',description:'',status:'draft',featured:false,colors:['#B93B42','#117957','#EFC660'],garment_colors:['black'],symbols:[{key:'heart',label:'Heart',image:null}],starters:[]});
 const title=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const slugify=s=>s.normalize('NFKD').toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,64).replace(/-$/,'');
@@ -31,9 +33,26 @@ async function request(body,slug){
   const result=await response.json();if(!response.ok)throw Error(result.error||'Occasions could not be loaded.');return result;
 }
 function renderList(){
+  if(!occasionList){
+    const list=byId('occasion-list'),filters=element('form');
+    filters.setAttribute('aria-label','Filter occasions');
+    filters.innerHTML='<label>Find an occasion <input type="search" name="search" maxlength="100"></label><label>Status <select name="status"><option value="">All statuses</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>';
+    list.before(filters);
+    const url=new URL(location.href);
+    filters.elements.search.value=(url.searchParams.get('search')||'').slice(0,100);
+    filters.elements.status.value=url.searchParams.get('status')||'';
+    if(!filters.elements.status.value)filters.elements.status.value='';
+    occasionList=localOwnerList({root:list,form:filters,noun:'occasions',label:'Occasion pages',
+      defaults:{search:'',status:''},read:()=>({search:filters.elements.search.value.trim(),status:filters.elements.status.value}),
+      reset:()=>filters.reset(),
+      rows:()=>collections.filter(c=>(!filters.elements.status.value||c.status===filters.elements.status.value)&&(!filters.elements.search.value.trim()||[c.name,c.description,c.event_date].join(' ').toLowerCase().includes(filters.elements.search.value.trim().toLowerCase()))),
+      render:renderRows});
+  }
+  occasionList.refresh();
+}
+function renderRows(rows){
   const list=byId('occasion-list');list.replaceChildren();
-  if(!collections.length)list.append(element('p','Add your first occasion to start a collection.'));
-  for(const c of collections){
+  for(const c of rows){
     const row=element('article',null,'occasion-row'),body=element('div'),report=sales.find(r=>r.occasion_id===c.id);
     body.append(element('strong',c.name),element('p',[title(c.status),c.event_date,c.featured?'Homepage feature':null].filter(Boolean).join(' · '),'hint'));
     const links=element('div',null,'occasion-links'),orders=element('a',(report?.orders_count||0)+' orders · '+(report?.shirts_count||0)+' shirts');

@@ -238,7 +238,8 @@ for(const [name,endpoint] of [['owner-orders','owner'],['fulfillment','fulfillme
   await filters.locator('[name=from]').fill('2026-03-01');await filters.locator('[name=to]').fill('2026-03-15');
   await filters.locator('[name=production]').selectOption('produced');
   await filters.locator('[name=payment]').selectOption('refunded');
-  await filters.getByRole('button',{name:'Apply filters'}).click();
+  await page.waitForFunction(()=>new URL(location.href).searchParams.get('payment')==='refunded');
+  assert.equal(await filters.getByRole('button',{name:'Apply filters'}).count(),0);
   await page.getByText('No orders match these filters.',{exact:false}).waitFor();
   assert.equal(requests.at(-1).production,'produced');assert.equal(requests.at(-1).payment,'refunded');
   assert.ok(!requests.at(-1).page);assert.equal(await pages.isVisible(),false);

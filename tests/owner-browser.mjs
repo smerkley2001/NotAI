@@ -147,6 +147,29 @@ assert.equal(deskActions.filter(a=>a.action==='approve_printful_retry').length,1
 assert.equal(await page.getByRole('button',{name:'Retry submission'}).count(),0);
 
 
+
+let cancelled=false,cancellationAttempts=0;
+await context.route('**/api/fulfillment',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{orders:cancelled?[]:[{...queue,payment_status:'paid',fulfillment_status:'unfulfilled'}],cancellations:[]}});
+  const data=route.request().postDataJSON();
+  if(data.action==='review_cancellation')return route.fulfill({json:{order_number:42,currency:'USD',paid_minor:5598,refunded_minor:500,refund_minor:5098,credit_minor:300}});
+  assert.equal(data.action,'cancel_refund');assert.equal(data.refund_minor,5098);assert.equal(data.confirmed,true);assert.equal(data.reason,'Customer changed plans');
+  if(++cancellationAttempts===1)return route.fulfill({status:503,json:{error:'The refund is being checked. Please retry.'}});
+  cancelled=true;return route.fulfill({json:{state:'complete'}});
+});
+await page.goto('http://127.0.0.1:4179/fulfillment.html');
+await page.getByRole('button',{name:'Cancel and refund',exact:true}).click();
+await page.getByRole('heading',{name:'Cancel order #42'}).waitFor();
+await page.getByText('Refund to original payment method $50.98',{exact:true}).waitFor();
+await page.getByLabel('Reason for cancellation').fill('Customer changed plans');
+await page.getByRole('button',{name:'Cancel order and refund $50.98',exact:true}).click();
+assert.equal(cancellationAttempts,0);
+await page.getByLabel('I confirm cancellation and the refund shown above.').check();
+await page.getByRole('button',{name:'Cancel order and refund $50.98',exact:true}).click();
+await page.getByText('The refund is being checked. Please retry.',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Cancel order and refund $50.98',exact:true}).click();
+await page.getByRole('status').filter({hasText:'full refund confirmed'}).waitFor();
+assert.equal(cancellationAttempts,2);assert.equal(cancelled,true);
 for(const [name,endpoint] of [['owner','owner'],['fulfillment','fulfillment']]){
   const requests=[];
   await context.route(new RegExp('/api/'+endpoint+'(?:\\?|$)'),route=>{

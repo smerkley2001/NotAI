@@ -26,7 +26,10 @@ try{
     calls++;request=route.request().postDataJSON();await new Promise(resolve=>release=resolve);
     await route.fulfill({status:fail?503:200,json:fail?{error:'AI wording help is busy. Please try again in a few minutes.'}:{suggestions}});
   });
-  await page.goto('http://127.0.0.1:4187/');await page.locator('#wording-help summary').click();
+  await page.goto('http://127.0.0.1:4187/');assert.equal(await page.locator('#wording-help').getAttribute('open'),'');
+  assert.equal(await page.locator('#edit-controls #wording-help').count(),1);
+  assert.equal(await page.locator('#save-controls #wording-help').count(),0);
+  assert.equal(await page.locator('#word-idea').isVisible(),true);
   const first=await page.locator('#l1').inputValue();
   await page.locator('#suggest-words').click();assert.equal(calls,0);assert.match(await page.locator('#word-status').innerText(),/Tell us/);
   await page.locator('#word-idea').fill('A soccer dad who loves terrible jokes');
@@ -43,7 +46,7 @@ try{
   assert.equal(await page.getByRole('button',{name:'Use idea 1',exact:true}).count(),1);assert.equal(await page.locator('#suggest-words').isEnabled(),true);
   for(const width of [320,390,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
   await page.setViewportSize({width:390,height:844});await page.locator('#wording-help').screenshot({path:path.join(tmpdir(),'notai-wording-mobile.png')});
-  await page.evaluate(()=>{localStorage.clear();sessionStorage.setItem('signed-out','1');});await page.reload();await page.locator('#wording-help summary').click();await page.locator('#word-idea').fill('A soccer dad');await page.locator('#suggest-words').click();
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.setItem('signed-out','1');});await page.reload();assert.equal(await page.locator('#wording-help').getAttribute('open'),'');await page.locator('#word-idea').fill('A soccer dad');await page.locator('#suggest-words').click();
   await page.getByRole('link',{name:'Sign in for wording help'}).waitFor();assert.equal(calls,2);assert.deepEqual(errors,[]);
   console.log('PASS wording: blank input, loading, three ideas, explicit selection, draft preservation, retry, sign-in and mobile/desktop layout');
 }finally{await browser.close();server.close();}

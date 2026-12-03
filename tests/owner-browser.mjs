@@ -12,7 +12,7 @@ const menu=page.getByRole('navigation',{name:'Owner menu'});
 const toggle=menu.getByRole('button',{name:'Owner menu'});
 await toggle.click();
 assert.deepEqual(await menu.locator('a').evaluateAll(links=>links.map(a=>a.pathname+a.hash)),[
-  '/owner.html','/owner.html#orders','/fulfillment.html','/owner.html#products-and-sizes',
+  '/owner.html','/owner.html#orders','/fulfillment.html','/owner.html#products-and-sizes','/owner-occasions.html',
   '/finances.html','/finance-entry.html','/owner.html#shipping-settings','/owner.html#payments','/owner-access.html'
 ]);
 await menu.getByRole('link',{name:'Products and sizes'}).click();

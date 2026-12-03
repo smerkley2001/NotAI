@@ -154,6 +154,19 @@
       ]
     },
     {
+      "source": "/owner-occasions.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
       "source": "/finances.html",
       "headers": [
         {

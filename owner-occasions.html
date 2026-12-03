@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Occasions · Not AI, Just I.</title><link rel="stylesheet" href="/assets/account.css">
+<script type="module" src="/assets/owner-occasions.js"></script>
+<style>
+.occasion-layout{display:grid;gap:1.25rem}.occasion-toolbar,.occasion-choices,.occasion-line,.occasion-links{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}
+.occasion-toolbar{justify-content:space-between}.occasion-toolbar h2{margin:0}
+.occasion-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 1rem}
+.occasion-fields label,.occasion-block{display:grid;gap:.25rem;min-width:0}.occasion-fields input,.occasion-fields select,.occasion-fields textarea,.occasion-block input,.occasion-block textarea{min-width:0;width:100%;box-sizing:border-box}
+.occasion-choices input[type=color]{padding:2px;width:3rem;min-height:40px;cursor:pointer}
+.occasion-choice{display:inline-flex;align-items:center;gap:.35rem;padding:.3rem;border:1px solid var(--border,#c5d0cd);border-radius:8px}
+.occasion-line button,.occasion-choice button{border:0;background:none;color:var(--accent,#12343b);padding:.35rem .5rem;text-decoration:underline}
+.occasion-image{height:52px;width:52px;background:#e9efee;object-fit:contain;border-radius:6px;padding:4px}
+.occasion-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.75rem;padding:.85rem 0;border-bottom:1px solid var(--border,#c5d0cd)}.occasion-row p{margin:0}.occasion-row a{margin-right:.6rem}
+.occasion-starter{border:1px solid var(--border,#c5d0cd);border-radius:12px;padding:1rem;margin:1rem 0}
+.occasion-starter h3{margin:0}.occasion-save{position:sticky;bottom:0;background:var(--surface,#f7f6f2);padding:.75rem 0;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border,#c5d0cd);z-index:1}
+#occasion-form[hidden],#occasion-content[hidden]{display:none}#occasion-form fieldset{border:0;padding:0;min-width:0;margin:0}
+.occasion-starter-preview{width:min(100%,180px);display:block;margin:.6rem 0 0;border-radius:10px}
+.occasion-invalid{color:#8f262e}.occasion-layout h2{margin-top:0}
+</style></head><body data-page="owner"><header><a href="/">Not AI, Just I.</a></header>
+<main><a class="secondary" href="/owner.html">Owner dashboard</a>
+<h1>Occasions</h1><p class="lead">Create collections for the days your customers want to wear on their shirts.</p>
+<p id="status" class="message" role="status" aria-live="polite"></p>
+<div id="occasion-content" hidden>
+<section class="card"><div class="occasion-toolbar"><h2>Your collections</h2><button type="button" class="primary" id="new-occasion">Add occasion</button></div>
+<div id="occasion-list"></div></section>
+<form id="occasion-form" hidden><fieldset id="editor-fields"><div class="occasion-layout">
+<section class="card"><h2 id="editor-title" tabindex="-1">New occasion</h2>
+<label class="occasion-block">Name<input name="occasionName" required maxlength="80" placeholder="Mother’s Day"></label>
+<label class="occasion-block">Permanent link name<input name="slug" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="mothers-day"></label>
+<label class="occasion-block">Collection introduction<textarea name="description" rows="2" maxlength="500"></textarea></label>
+<div class="occasion-fields"><label>Visibility<select name="status"><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
+<label>Event date<input type="date" name="event_date"></label></div>
+<p class="hint">Published collections appear in the designer. Archiving removes a collection from new orders and keeps its public link.</p></section>
+<section class="card"><h2>Homepage and ordering dates</h2>
+<label class="check"><input type="checkbox" name="featured"><span>Feature on the homepage</span></label>
+<div class="occasion-fields"><label>Feature from<input type="date" name="featured_from"></label><label>Feature through<input type="date" name="featured_to"></label></div>
+<div class="occasion-fields"><label>Accept orders from<input type="date" name="order_from"></label><label>Accept orders through<input type="date" name="order_to"></label></div>
+<p class="hint">Dates include the entire day in U.S. Central time. Leave a boundary empty to keep it open. Update the dates when preparing the next edition.</p></section>
+<section class="card"><h2>Colors and symbols</h2>
+<h3>Garment colors</h3><p class="hint">Checkout also checks the active shirt variants and Printful stock.</p>
+<div id="garments" class="occasion-choices"></div><h3>Accent palette</h3>
+<div id="palette" class="occasion-choices"></div><button class="secondary" id="add-color" type="button">Add accent</button>
+<h3>Symbols</h3><div id="symbols"></div><div class="occasion-line"><label>Shop symbol <select id="builtin"></select></label><button type="button" class="secondary" id="add-symbol">Add symbol</button></div>
+<label class="occasion-block">Upload your artwork as a PNG<input id="upload" type="file" accept="image/png"></label>
+<p class="hint">Transparent backgrounds work well on fabric. Review the print preview below before publishing.</p></section>
+<section class="card"><div class="occasion-toolbar"><h2>Starting designs</h2><button type="button" class="secondary" id="add-starter">Add starting design</button></div><div id="starters"></div></section>
+</div></fieldset><div class="occasion-save"><button type="submit" class="primary" id="save-occasion">Save occasion</button><button type="button" class="secondary" id="cancel-occasion">Close editor</button><span id="edit-feedback" role="status"></span></div></form>
+</div></main><footer>Made for humans. Made to be yours.</footer></body></html>

@@ -1,4 +1,5 @@
 const shapes={
+ tree:'<path d="m50 5 4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1Z" stroke="none" fill="currentColor"/><path d="m50 27-19 23h10L23 69h13L16 86h68L64 69h13L59 50h10Z"/><path d="M47 86v8h6v-8"/>' ,
  soccer:'<circle cx="50" cy="50" r="43"/><path d="M50 30 69 44 61 66 39 66 31 44Z" fill="currentColor"/><path d="m50 30 0-23m19 37 22-8M61 66l14 22M39 66 25 88M31 44 9 36"/>',
  volleyball:'<circle cx="50" cy="50" r="43"/><path d="M50 7c-23 19-27 42-9 62m-27-43c9 24 27 38 53 36m22-32C63 25 43 34 35 58M78 82c-24-4-41-20-43-45"/>',
  basketball:'<circle cx="50" cy="50" r="43"/><path d="M7 50h86M50 7v86M20 19c40 7 61 42 62 62M19 82c7-40 42-61 62-62"/>',

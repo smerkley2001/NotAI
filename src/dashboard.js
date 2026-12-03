@@ -45,6 +45,7 @@ async function order(){
  if(handoffs.error&&['paid','partially_refunded'].includes(o.data.payment_status))details.append(el('p','Shirt handoff status is temporarily unavailable.','meta'));
  for(const item of i.data){
    const card=el('section',undefined,'card');
+   if(item.personalization_snapshot.occasion)card.append(el('p',item.personalization_snapshot.occasion.name,'eyebrow'));
    card.append(el('h2',item.product_snapshot.product_name||'Personalized shirt'),el('p',`Quantity ${item.quantity} · ${money(item.unit_price_minor,o.data.currency)} each`),el('p',item.personalization_snapshot.line1||''),el('p',item.personalization_snapshot.line2||''),el('p',`${item.product_snapshot.color||''} · ${item.product_snapshot.size||''}`));
    if(!handoffs.error)showHandoffs(card,(handoffs.data||[]).filter(row=>row.order_item_id===item.id));
    card.append(link('Order another size','/checkout.html?revision='+item.revision_id));

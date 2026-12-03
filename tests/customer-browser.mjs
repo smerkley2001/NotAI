@@ -178,10 +178,10 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    ?route.fulfill({status:400,json:{message:'Simulated shipment lookup failure'}})
    :route.fulfill({json:shippingRows}));
  await page.setViewportSize({width:390,height:844});
- // Open the email link as a new document. The previous scenario used this same fixture order ID.
- await page.goto('about:blank');
+ // The paid shipment belongs to a different order than the abandoned checkout above.
+ const shippedOrder='40000000-0000-4000-8000-000000000042';
  handoffOffline=false;
- await page.goto(detail+'#shipments');
+ await page.goto('http://127.0.0.1:4175/order.html?id='+shippedOrder+'#shipments');
  const trackingSection=page.getByRole('region',{name:'Shipment tracking'});
  await trackingSection.getByText(/Your order is in production/).waitFor();
  assert.equal(await trackingSection.getByRole('link').count(),0);

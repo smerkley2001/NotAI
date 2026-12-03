@@ -29,7 +29,7 @@ test('paged owner directory and finance reads preserve security, exact counts an
  create table notai_private.finance_review_events(order_id uuid,actor_id uuid,details jsonb,created_at timestamptz);
  insert into auth.users(id,email,email_confirmed_at) select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'customer'||n||'@example.invalid',now() from generate_series(1,61)n;
  insert into public.shop_owners select id from auth.users where email='customer1@example.invalid';
- insert into notai_private.finance_order_metrics select id,'2026-12-01',100,0,100,0,0,20,5,true,true,false,80,75 from auth.users;
+ insert into notai_private.finance_order_metrics select id,'2026-12-01T12:00:00Z',100,0,100,0,0,20,5,true,true,false,80,75 from auth.users;
  insert into notai_private.finance_entries select id,null,'opex_software','actual',10,'2026-12-01','2026-12-01',null from auth.users;
  `);
  await db.exec(await readFile('tests/fixtures/owner-list-pagination.sql','utf8'));

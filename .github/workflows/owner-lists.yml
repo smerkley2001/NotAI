@@ -29,3 +29,4 @@ jobs:
           node tests/garments-browser.mjs
           node tests/owner-filters-browser.mjs
           node tests/onboarding-browser.mjs
+          node tests/customer-browser.mjs

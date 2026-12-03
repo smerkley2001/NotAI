@@ -34,7 +34,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByText('Test fit',{exact:true}).count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.goto('http://127.0.0.1:4175/proof.html?revision='+revision+'&size=2XL');
- await page.getByRole('link',{name:'Choose size and order'}).click();
+ await page.getByRole('link',{name:'Continue to checkout'}).click();
  const sizePicker=page.getByLabel('Shirt size',{exact:true});await sizePicker.waitFor();
  assert.equal(await sizePicker.inputValue(),largeVariant);
  assert.deepEqual(await sizePicker.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),[smallVariant,variant,largeVariant]);
@@ -57,11 +57,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(savedCopy,null);
  saveUnavailable=false;await page.getByRole('button',{name:'Review in Black'}).click();
  await page.waitForURL('**/proof.html?revision='+alternateRevision+'&size=2XL');
- await page.getByRole('link',{name:'Choose size and order'}).waitFor();
+ await page.getByRole('link',{name:'Continue to checkout'}).waitFor();
  assert.deepEqual(savedCopy,{p_design_id:null,p_expected_revision:0,p_name:'My black shirt',
    p_design:{line1:design.line1,line2:design.line2,font_key:design.font_key,icon_key:design.icon_key,
-     shirt_color:'black',accent_color:design.accent_color}});
- await page.getByRole('link',{name:'Choose size and order'}).click();
+     shirt_color:'black',accent_color:design.accent_color,preferred_size:'2XL'}});
+ await page.getByRole('link',{name:'Continue to checkout'}).click();
  await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),largeVariant);
  // Unavailable gift colors require the recipient's choice, and an empty catalog has a usable return path.
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&gift='+token+'&variant='+variant);
@@ -127,5 +127,27 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('heading',{name:'Gift design 25',exact:true}).waitFor();
  assert.deepEqual(offsets,[0,24]);
  assert.equal(await page.getByRole('button',{name:'Load more designs'}).isVisible(),false);
+ // A failed customer page must be retryable at the same offset, with the existing rows intact.
+ const orderOffsets=[];let failed=false,refunded=1200;
+ await context.route('**/rest/v1/orders?*',async route=>{
+   const url=new URL(route.request().url()),start=Number(url.searchParams.get('offset')||0);
+   const row={id:order,order_number:1,payment_status:'partially_refunded',fulfillment_status:'shipped',
+     total_minor:3299,refunded_minor:refunded,currency:'USD',created_at:design.created_at};
+   if(url.searchParams.has('id'))return route.fulfill({json:{...row,subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0}});
+   orderOffsets.push(start);
+   if(start===24&&!failed){failed=true;return route.fulfill({status:400,json:{message:'Simulated page failure'}});}
+   return route.fulfill({json:Array.from({length:start===0?24:1},(_,i)=>({...row,order_number:start+i+1}))});
+ });
+ await page.goto('http://127.0.0.1:4175/orders.html');
+ await page.getByRole('button',{name:'Load more'}).click();
+ await page.getByRole('button',{name:'Try again'}).waitFor();
+ assert.equal(await page.locator('#items article').count(),24);
+ await page.getByRole('button',{name:'Try again'}).click();
+ await page.getByRole('heading',{name:'Order #25',exact:true}).waitFor();
+ assert.deepEqual(orderOffsets,[0,24,24]);
+ await page.getByRole('link',{name:'View order'}).first().click();
+ for(const text of ['Original total: $32.99','Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();
+ refunded=3299;await page.reload();
+ await page.getByText('Net paid: $0.00',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

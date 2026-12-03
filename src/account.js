@@ -1,3 +1,6 @@
+import {giftPath} from './profile.js';
+import {tabRead} from './tab-storage.js';
+import {garmentChoice} from './garment-choice.js';
 import {bindShirt,shirtState,resumeShirt,scopeShirt} from './shirt-continuation.js';
 import {demoActive,demoEntry,readDrafts,storeDrafts,stopDemo} from './guest.js';
 import {validateDesign,validateName} from './design-model.js';
@@ -14,9 +17,14 @@ let recovery=false;
 const initialHash=new URLSearchParams(location.hash.slice(1));
 const recoveryLink=initialHash.get('type')==='recovery';
 const next=safeNext(new URLSearchParams(location.search).get('next'));
+const giftDestination=giftPath(next);
+if(giftDestination){
+ for(const link of document.querySelectorAll('a[href="/signup.html"],a[href="/signin.html"]'))
+   link.search=new URLSearchParams({next:giftDestination}).toString();
+}
 const redirect=path=>new URL(path,location.origin).href;
 function message(text,error=false){status.textContent=text;status.className=error?'message error':'message';status.focus();}
-function routeLogin(){location.replace('/signin.html?next=/account.html');}
+function routeLogin(){location.replace('/signin.html?next='+encodeURIComponent(giftDestination||'/account.html'));}
 function errorText(error){
  if(error?.code==='23505') return 'That handle is already in use. Please choose another.';
  if(error?.code==='42501') return 'Your profile could not be saved. Please sign in again or try later.';
@@ -41,13 +49,13 @@ async function loadProfile(){
  $('greeting').textContent=data?.full_name?`Hello, ${data.full_name}.`:'Make yourself at home.';
  $('profile-form').hidden=false;
  $('account-content').hidden=false;
- if(!data)message('Finish your profile to get ready for your first design.');
+ if(!data)message(giftDestination||giftPath(user.user_metadata?.gift_return)?'Finish your profile to choose a shirt for your gift.':'Finish your profile to get ready for your first design.');
 }
 bind('signup-form',async f=>{
  const password=validatePassword(f.get('password'),f.get('confirm'));
  const name=validateProfile({full_name:f.get('name'),handle:'',network_visibility:'private'}).full_name;
  const continuation=shirtState(null,true);
- const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
+ const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(giftDestination?{gift_return:giftDestination}:{}),...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
  if(error)throw error;
  if(data.user?.identities?.length)scopeShirt(continuation,data.user.id);
  if(data.session){location.assign('/account.html');return;}
@@ -58,6 +66,9 @@ bind('signin-form',async f=>{
  if(error)throw new Error('We could not sign you in. Check your email and password, and confirm your email if needed.');
  const state=shirtState(data.user?.id,true);
  await bindShirt(client,data.user,state);
+ if(giftDestination&&state?.draft){
+   try{await resumeShirt(client);}catch(e){if(e.code!=='42501')throw e;}
+ }
  if(state?.draft&&['/index.html','/','/account.html'].includes(next)){
    try{location.assign(await resumeShirt(client)||next);}
    catch(e){if(e.code!=='42501')throw e;location.assign('/account.html');}
@@ -80,7 +91,11 @@ bind('profile-form',async f=>{
  else result=await client.from('profiles').insert({...fields,auth_user_id:user.id}).select('id').single();
  if(result.error)throw result.error;
  await loadProfile();
- if(firstProfile&&sessionStorage.getItem('notai-private-shirt-handoff')){location.assign('/wearer.html');return;}
+ if(firstProfile){
+   const gift=giftDestination||giftPath(user.user_metadata?.gift_return);
+   if(gift){await resumeShirt(client);location.assign(gift);return;}
+ }
+ if(firstProfile&&tabRead('notai-private-shirt-handoff')){location.assign('/wearer.html');return;}
  if(firstProfile){
    let draft;try{draft=JSON.parse(sessionStorage.getItem('notai-unsaved-design'));}catch{}
    if(draft?.review===true&&draft.account_id===user.id){location.assign('/index.html');return;}
@@ -148,4 +163,4 @@ async function initialize(){
 }
 initialize().catch(error=>message(errorText(error),true));
 
-function importPanel(){const drafts=readDrafts();if(!drafts.designs.length&&!drafts.profile.full_name)return;const section=document.createElement('section');section.className='card';const title=document.createElement('h2');title.textContent='Keep your browser drafts';const p=document.createElement('p');p.textContent='Import your latest unarchived designs into this account. Browser drafts stay here until you clear them. Sample orders, credits and network data are never imported.';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' Also apply my browser profile preferences (replaces current preferences)'));const b=document.createElement('button');b.textContent='Import browser drafts';section.append(title,p,label,b);document.getElementById('account-content').prepend(section);b.onclick=async()=>{b.disabled=true;try{if(!writesEnabled)throw new Error('Account changes are disabled in this preview.');const data=readDrafts();if(check.checked&&data.profile.full_name){const fields=validateProfile(data.profile);const result=profile?await client.from('profiles').update(fields).eq('id',profile.id).eq('auth_user_id',user.id):await client.from('profiles').insert({...fields,auth_user_id:user.id});if(result.error)throw result.error;await loadProfile();}if(!profile)throw new Error('Save your account profile first, then import your drafts.');data.imports[user.id] ||= {};storeDrafts(data);let count=0;for(const d of data.designs.filter(x=>!x.archived)){const fingerprint=JSON.stringify({name:d.name,design:validateDesign(d.versions.at(-1))});if(data.imports[user.id][d.id]===fingerprint)continue;const r=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:validateName(d.name),p_design:validateDesign(d.versions.at(-1))});if(r.error)throw r.error;data.imports[user.id][d.id]=fingerprint;storeDrafts(data);count++;}message(count+' designs imported. Find them in My designs.');}catch(e){message(errorText(e),true);}finally{b.disabled=false;}};}
+function importPanel(){const drafts=readDrafts();if(!drafts.designs.length&&!drafts.profile.full_name)return;const section=document.createElement('section');section.className='card';const title=document.createElement('h2');title.textContent='Keep your browser drafts';const p=document.createElement('p');p.textContent='Import your latest unarchived designs into this account. Browser drafts stay here until you clear them. Sample orders, credits and network data are never imported.';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' Also apply my browser profile preferences (replaces current preferences)'));const b=document.createElement('button');b.textContent='Import browser drafts';section.append(title,p,label,b);document.getElementById('account-content').prepend(section);b.onclick=async()=>{b.disabled=true;try{if(!writesEnabled)throw new Error('Account changes are disabled in this preview.');const data=readDrafts();if(check.checked&&data.profile.full_name){const fields=validateProfile(data.profile);const result=profile?await client.from('profiles').update(fields).eq('id',profile.id).eq('auth_user_id',user.id):await client.from('profiles').insert({...fields,auth_user_id:user.id});if(result.error)throw result.error;await loadProfile();}if(!profile)throw new Error('Save your account profile first, then import your drafts.');data.imports[user.id] ||= {};storeDrafts(data);let count=0;for(const d of data.designs.filter(x=>!x.archived)){const fingerprint=JSON.stringify({name:d.name,design:{...validateDesign(d.versions.at(-1)),...garmentChoice(d.versions.at(-1))}});if(data.imports[user.id][d.id]===fingerprint)continue;const r=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:validateName(d.name),p_design:{...validateDesign(d.versions.at(-1)),...garmentChoice(d.versions.at(-1))}});if(r.error)throw r.error;data.imports[user.id][d.id]=fingerprint;storeDrafts(data);count++;}message(count+' designs imported. Find them in My designs.');}catch(e){message(errorText(e),true);}finally{b.disabled=false;}};}

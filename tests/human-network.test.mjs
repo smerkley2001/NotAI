@@ -101,12 +101,22 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const resumed=await resume();
   assert.equal(resumed.size,'5XL');
   assert.equal(resumed.style,12);
+  const storedChoice=await first('select preferred_style,preferred_size from public.design_revisions where id=$1',[resumed.review_revision]);
+  assert.deepEqual(storedChoice,{preferred_style:12,preferred_size:'5XL'});
   assert.equal(resumed.review_revision,(await first('select id from public.design_revisions where design_id=$1',[resumed.design_id])).id);
   assert.equal((await first('select r.line1 from public.design_revisions r where design_id=$1',[resumed.design_id])).line1,design.line1);
   await q('select public.remember_my_shirt($1)',[state]);assert.deepEqual(await resume(),resumed);
   assert.equal((await first('select count(*)::int as n from public.designs')).n,1);
   // An older device reconnecting must not overwrite the signup scan.
   await q('select public.remember_my_shirt($1)',[{token:alexOrder.token,scanned_at:Date.now()-86400000}]);
+  // A size-only revision and a save by an older client both keep the correct choice.
+  const edit=async(n,payload)=>(await first("select public.save_design($1,$2,'My shirt',$3) as r",[resumed.design_id,n,payload])).r;
+  const changed=await edit(1,{...design,preferred_size:'3XL',preferred_style:438});
+  const legacy=await edit(2,design);
+  for(const revision of [changed,legacy]){
+    assert.deepEqual(await first('select preferred_style,preferred_size from public.design_revisions where id=$1',[revision.revision_id]),{preferred_style:438,preferred_size:'3XL'});
+  }
+  assert.deepEqual(await first('select preferred_style,preferred_size from public.design_revisions where id=$1',[resumed.review_revision]),storedChoice);
   const camOrder=await order(cam);
   assert.equal((await first('select renderer_version from public.order_print_jobs where order_id=$1',[camOrder.id])).renderer_version,'notai-print-v4');
   assert.match(await addressFor(camOrder.token),/^[2-9A-HJ-NP-Z]{8}$/);

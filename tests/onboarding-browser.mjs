@@ -9,6 +9,7 @@ import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{
   try{
     let route=new URL(req.url,'http://localhost').pathname;
+    if(route.startsWith('/gift/'))route='/gift.html';
     if(route.startsWith('/s/'))route='/shirt.html';
     if(route==='/')route='/index.html';
     const file=path.resolve('dist','.'+route);
@@ -29,6 +30,7 @@ try{
   const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+
     Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url')+'.test';
   let staged=null,profile=null;
+  const gift='/gift/'+('ab'.repeat(16));
   const errors=[];
   for(const context of [phone,laptop]){
     await context.route('https://fonts.googleapis.com/**',r=>r.abort());
@@ -40,7 +42,9 @@ try{
         body={handle:'the_wearer',story:null,design:null,token:'af'.repeat(16)};
       }
       if(endpoint==='user')body=user;
-      if(endpoint==='signup'){staged=req.postDataJSON().data.notai_resume;body={...user,identities:[{id}],session:null};}
+      if(endpoint==='read_gift')body={message:'Choose your gift shirt',status:'invited'};
+      if(endpoint==='list_my_designs')body=[];
+      if(endpoint==='signup'){const metadata=req.postDataJSON().data;staged=metadata.notai_resume;user.user_metadata=metadata;body={...user,identities:[{id}],session:null};}
       if(endpoint==='profiles'){
         if(req.method()==='POST')profile={...req.postDataJSON(),id,archived_at:null};
         body=profile;
@@ -80,6 +84,23 @@ try{
   assert.equal(await confirmed.locator('#l1').inputValue(),'Carried across devices');
   assert.equal(await confirmed.locator('#shirt-size').inputValue(),'5XL');
   assert.equal(await confirmed.locator('#shirt-style').inputValue(),'12');
+  await phone.clearCookies();await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  profile=null;
+  await page.goto(origin+gift);
+  await page.getByRole('link',{name:'Sign in to choose a design'}).click();
+  await page.getByRole('link',{name:'Create an account'}).click();
+  await page.getByLabel('Your name').fill('Gift Recipient');
+  await page.locator('#email-input').fill(user.email);
+  await page.getByLabel('Password',{exact:true}).fill('a secure password');
+  await page.getByLabel('Confirm password').fill('a secure password');
+  await page.getByRole('button',{name:'Create my account'}).click();
+  await page.getByRole('status').filter({hasText:'Check your inbox'}).waitFor();
+  assert.equal(user.user_metadata.gift_return,gift);
+  await confirmed.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  await confirmed.goto(origin+'/account.html#'+new URLSearchParams({access_token:jwt,refresh_token:'test',token_type:'bearer',expires_in:'3600',type:'signup'}));
+  await confirmed.getByLabel('Your name').waitFor();
+  await confirmed.getByRole('button',{name:'Save profile'}).click();
+  await confirmed.waitForURL(origin+gift);await confirmed.getByText('Choose your gift shirt',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS: phone scan and signup, email confirmation in a separate browser, profile completion, original design and size restored.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

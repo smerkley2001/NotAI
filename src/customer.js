@@ -1,3 +1,6 @@
+import {attachSizeGuide} from './size-guide.js';
+import {garmentChoice,choiceLabel} from './garment-choice.js';
+import {tabWrite,tabRemove} from './tab-storage.js';
 import {garments,garmentId,garmentFor,colorLabel,fabricColor} from './garments.js';
 import {occasionOrderingOpen} from './occasion-ordering.js';
 import {rememberScan,bindShirt} from './shirt-continuation.js';
@@ -15,7 +18,8 @@ function token(){
   if(!shirtTokenPattern.test(t)&&!(mode==='shirt'&&shirtCodePattern.test(t)))throw new Error('That link is invalid.');
   return t;
 }
-function draft(design){sessionStorage.setItem('notai-unsaved-design',JSON.stringify({name:'My inspired design',design:validateDesign(design)}));location.assign('/index.html');}
+function draft(design){const kept=tabWrite('notai-unsaved-design',JSON.stringify({name:'My inspired design',design:validateDesign(design)}));
+  location.assign(kept?'/index.html':'/index.html?'+new URLSearchParams({from:mode,token:token()}));}
 async function publicPage(){let keepOnAccount=false;const t=token();const rpc=mode==='share'?'read_share':'read_shirt';const r=await client.rpc(rpc,{p_token:t});if(r.error)throw r.error;if(!r.data)throw new Error(mode==='share'?'This design link is no longer available.':'This shirt link is not active.');root.replaceChildren();
  if(mode==='shirt'){root.append(el('h2',r.data.handle?'A shirt from @'+r.data.handle:'A shirt from another human.'));if(r.data.story)root.append(el('p',r.data.story,'shirt-story'));else root.append(el('p','Their story is theirs to share. Make a shirt that tells yours.'));const source=shirtTokenPattern.test(t)?t:r.data.token;
    if(!shirtTokenPattern.test(source))throw new Error('This shirt link is not active.');
@@ -31,15 +35,34 @@ async function publicPage(){let keepOnAccount=false;const t=token();const rpc=mo
  root.append(link('Start my own design','/'));
  if(keepOnAccount){const p=el('p','Continuing on another device? ');p.append(link('Sign in to keep this connection','/signin.html?next=/index.html'));root.append(p);}
  notify(mode==='shirt'?'A qualifying purchase from this link can earn the wearer $3 credit.':'This is a shared snapshot. Your edits create your own design.');}
-function checkoutPath(revision){
+function revisionUrl(path,revision,choice,design){
   const query=new URLSearchParams({revision});
-  const size=params.get('size');
-  if(shirtSizes.includes(size))query.set('size',size);
-  if(garmentFor(params.get('style')))query.set('style',params.get('style'));
-  return '/checkout.html?'+query;
+  if(design)query.set('design',design);
+  if(choice.preferred_style)query.set('style',String(choice.preferred_style));
+  if(choice.preferred_size)query.set('size',choice.preferred_size);
+  return path+'?'+query;
 }
-async function proof(){const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design first.');const account=await member();if(!account){login(location.pathname+location.search);return;}const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('That saved design is unavailable.');const d=validateDesign(r.data);validatePrintText(d);if(d.occasion)root.append(el('p',d.occasion.name,'eyebrow'));const back=new Image();back.className='proof-art';back.alt='Back print proof. Unique QR assigned after ordering.';back.style.background=fabricColor(d.shirt_color);back.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(d));root.append(el('h2','Front'),proofImage(d),el('h2','Back'),back,el('p',`Saved version ${r.data.revision_number}. ${d.shirt_color} shirt.`),button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')),link('Choose size and order',checkoutPath(id)));notify('Review your wording and colors. You can confirm the shirt size at checkout.');}
-async function checkout(){const account=await member();if(!account){login(location.pathname+location.search);return;}if(!account.profile)throw new Error('Complete your account profile before ordering.');const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design to order.');const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('Design unavailable.');const d=validateDesign(r.data);validatePrintText(d);const {data:auth}=await client.auth.getSession();const response=await fetch('/api/shop-status',{headers:{Authorization:'Bearer '+auth.session.access_token}});const shop=await response.json();if(!response.ok)throw new Error(shop.error||'Ordering is temporarily unavailable.');const catalog=await client.from('product_variants').select('id,product_name,size_key,color_key,price_minor,currency,provider_product_id').eq('active',true);if(catalog.error)throw catalog.error;if(d.occasion){
+async function proof(){
+  const id=params.get('revision');
+  if(!uuidPattern.test(id||''))throw new Error('Choose a saved design first.');
+  if(!await member()){login(location.pathname+location.search);return;}
+  const r=await client.from('design_revisions').select('*').eq('id',id).single();
+  if(r.error)throw new Error('That saved design is unavailable.');
+  const row=r.data,d=validateDesign(row),choice=garmentChoice(row,params);
+  validatePrintText(d);
+  if(d.occasion)root.append(el('p',d.occasion.name,'eyebrow'));
+  root.append(el('p',choiceLabel(choice,d.shirt_color),'proof-selection'));
+  if(!choice.preferred_style||!choice.preferred_size)root.append(el('p','Choose the remaining shirt options at checkout.'));
+  const back=new Image();back.className='proof-art';back.alt='Back print proof. Unique QR assigned after ordering.';
+  back.style.background=fabricColor(d.shirt_color);back.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(d));
+  root.append(el('h2','Front'),proofImage(d),el('h2','Back'),back,el('p','Saved version '+row.revision_number+'.'));
+  const actions=el('div',undefined,'card-actions');
+  if(uuidPattern.test(row.design_id||''))actions.append(link('Edit this design',revisionUrl('/index.html',id,choice,row.design_id)));
+  const order=link('Continue to checkout',revisionUrl('/checkout.html',id,choice));order.className='primary';
+  actions.append(order);root.append(actions,button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')));
+  notify('Review both sides. You can confirm your shirt and size at checkout.');
+}
+async function checkout(){const account=await member();if(!account){login(location.pathname+location.search);return;}if(!account.profile)throw new Error('Complete your account profile before ordering.');const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design to order.');const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('Design unavailable.');const d=validateDesign(r.data),choice=garmentChoice(r.data,params);validatePrintText(d);const {data:auth}=await client.auth.getSession();const response=await fetch('/api/shop-status',{headers:{Authorization:'Bearer '+auth.session.access_token}});const shop=await response.json();if(!response.ok)throw new Error(shop.error||'Ordering is temporarily unavailable.');const catalog=await client.from('product_variants').select('id,product_name,size_key,color_key,price_minor,currency,provider_product_id').eq('active',true);if(catalog.error)throw catalog.error;if(d.occasion){
    const collection=await fetch('/api/occasions?slug='+encodeURIComponent(d.occasion.slug));
    if(!collection.ok)throw new Error('This occasion is unavailable. Your design is saved.');
    const {occasion}=await collection.json();
@@ -57,7 +80,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    const available=[...new Set(catalog.data.map(v=>v.color_key))].sort();
    const colors=el('section',undefined,'card');
    colors.append(el('h2',available.length?'Choose an available shirt color':'Your design is saved'),
-     el('p','This saved design uses '+d.shirt_color+'. There are no sizes available in that color right now.'));
+     el('p',choiceLabel(choice,d.shirt_color)+'. There are no sizes available in that color right now.'));
    if(params.get('gift')){
      colors.append(el('p','This gift cannot be ordered in the chosen color. A new gift invitation lets the recipient choose an available shirt color.'),
        link('Back to my gift invitations','/gifts.html'));
@@ -65,16 +88,13 @@ async function checkout(){const account=await member();if(!account){login(locati
      colors.append(el('p',available.length?'Choose a color below to save a new copy and review both sides of your shirt.':'Your design is saved. Shirt ordering is currently unavailable.'));
      const choices=el('div',undefined,'card-actions');
      for(const color of available){
-       const label=color[0].toUpperCase()+color.slice(1);
+       const label=colorLabel(color);
        choices.append(button('Review in '+label,async()=>{
          requireWrites();
          const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,
-           p_name:'My '+color+' shirt',p_design:validateDesign({...d,shirt_color:color})});
+           p_name:'My '+color+' shirt',p_design:{...validateDesign({...d,shirt_color:color}),...choice}});
          if(saved.error)throw saved.error;
-         const query=new URLSearchParams({revision:saved.data.revision_id});
-         const preferred=params.get('size');
-         if(shirtSizes.includes(preferred))query.set('size',preferred);
-         location.assign('/proof.html?'+query);
+         location.assign(revisionUrl('/proof.html',saved.data.revision_id,choice));
        }));
      }
      colors.append(choices,link('Back to my saved designs','/designs.html'));
@@ -91,18 +111,20 @@ async function checkout(){const account=await member();if(!account){login(locati
  const blocked=state=>state==='unavailable'||state==='unsupported';
  const stockLabel=state=>state==='unavailable'?'Out of stock':state==='unsupported'?'Unavailable for this print':state==='available'?'In stock':'Stock checked at checkout';
  const form=el('form');const summary=el('p');summary.className='message';const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of variants.data.sort(compareVariantSizes)){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';const variantId=params.get('variant');
- const preferredSize=params.get('size');
+ const preferredSize=choice.preferred_size;
  if(variantId)size.value=variantId;
- else if(shirtSizes.includes(preferredSize))size.value=variants.data.find(v=>v.size_key===preferredSize&&garmentId(v)===Number(params.get('style')||71))?.id||'';
+ else if(shirtSizes.includes(preferredSize))size.value=variants.data.find(v=>v.size_key===preferredSize&&garmentId(v)===(choice.preferred_style||71))?.id||'';
  else size.value=(variants.data.find(v=>v.size_key==='M')||variants.data[0]).id;
- const preferredUnavailable=blocked(stock[size.value]);
+ const requestedStyle=choice.preferred_style;
+ const missingStyle=requestedStyle&&!variants.data.some(v=>garmentId(v)===requestedStyle);
+ const preferredUnavailable=blocked(stock[size.value])||(!params.get('gift')&&(missingStyle||preferredSize&&!size.value));
  if(preferredUnavailable||!variants.data.some(v=>!blocked(stock[v.id]))){
    if(params.get('gift')||!variants.data.some(v=>!blocked(stock[v.id]))){
      const reason=params.get('gift')?'The selected gift size is currently unavailable. Your gift selection is saved.':'All sizes in this shirt color are currently unavailable. Your design is saved.';
      root.append(el('p',reason),button('Check availability again',()=>location.reload()),link('My saved designs','/designs.html'));
      notify(reason);return;
    }
-   notify('Your selected size is currently unavailable. Choose another size below. Your design is saved.');
+   notify(choiceLabel(choice,d.shirt_color)+' is currently unavailable. Choose a replacement to continue. Your design is saved.');
    size.value='';
  }
  if(params.get('gift')){
@@ -117,8 +139,11 @@ async function checkout(){const account=await member();if(!account){login(locati
  const fit=el('p');fit.className='availability-note';
  for(const g of garments.filter(g=>variants.data.some(v=>garmentId(v)===g.id)))style.add(new Option(g.name,String(g.id)));
  const chosenRow=variants.data.find(v=>v.id===size.value);
- style.value=String(params.get('gift')?garmentId(chosenRow):garmentFor(params.get('style'))?.id||garmentId(chosenRow));
- if(!style.value)style.selectedIndex=0;
+ style.value=String(params.get('gift')?garmentId(chosenRow):requestedStyle||garmentId(chosenRow));
+ if(!style.value&&missingStyle){
+   const prompt=new Option('Choose an available shirt style','');prompt.disabled=true;
+   style.prepend(prompt);style.value='';style.required=true;
+ }else if(!style.value)style.selectedIndex=0;
  const selectStyle=()=>{
    const previous=variants.data.find(v=>v.id===size.value)?.size_key||preferredSize||'M';
    for(const o of size.options){const row=variants.data.find(v=>v.id===o.value);o.hidden=!!row&&garmentId(row)!==Number(style.value);o.disabled=!row||o.hidden||blocked(stock[o.value]);}
@@ -134,7 +159,8 @@ async function checkout(){const account=await member();if(!account){login(locati
  selectStyle();style.disabled=!!params.get('gift');
  const wearers=el('p','Each shirt has its own QR. After payment, you can give an individual shirt to its wearer from Human Network.');
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
- const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(summary,el('p',shop.fulfillment_note||''),creditLabel,styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html?style='+style.value),ql,quantity,wearers,cl,el('p','Shipping and tax are confirmed in checkout. Your order is confirmed only after payment. For a gift, enter the recipient’s delivery address in secure checkout.'),feedback,submit);root.append(form);
+ const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(summary,el('p',shop.fulfillment_note||''),creditLabel,styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,cl,el('p','Shipping and tax are confirmed in checkout. Your order is confirmed only after payment. For a gift, enter the recipient’s delivery address in secure checkout.'),feedback,submit);root.append(form);
+ attachSizeGuide([form.querySelector('a[href="/sizes.html"]')],style,'Back to checkout');
  const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'');
  // Keep the active request identity even when this browser cannot persist it.
  let attempt=history.state?.checkoutAttempt;
@@ -155,7 +181,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
- requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;form.querySelector('a[href*="sizes.html"]').href='/sizes.html?style='+style.value;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
+ requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
  const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,use_credit:credit.checked,request_key:key,gift:params.get('gift')})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
    stock[size.value]=result.stock_state;
    const option=size.selectedOptions[0];
@@ -167,7 +193,12 @@ async function checkout(){const account=await member();if(!account){login(locati
  }if(result.checkout_state==='finished'){submit.hidden=true;form.append(link('View existing order',uuidPattern.test(result.order_id||'')?'/order.html?id='+result.order_id:'/orders.html'));throw new Error(result.error);}if(response.status===409&&result.checkout_state==='restart'){requestKey({restart:true});}throw new Error(result.error||'Checkout could not open. Please try again.');}const destination=new URL(result.url);if(destination.hostname!=='checkout.stripe.com'||destination.protocol!=='https:')throw new Error('Invalid checkout destination');location.assign(destination.href);}catch(e){feedback.textContent=e instanceof TypeError?'The connection was interrupted. Check your connection and try again with the same selection.':e.message;feedback.className='message error';feedback.hidden=false;feedback.focus();}finally{submit.disabled=false;}};}
 async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:message.value,p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');root.append(out);notify('Invitation created. Copy the link and share it with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
  const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),el('p',g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
-async function gift(){const t=token();sessionStorage.setItem('notai-gift-return',t);const r=await client.rpc('read_gift',{p_token:t});if(r.error)throw r.error;if(!r.data)throw new Error('This invitation is unavailable.');root.append(el('p',r.data.message),el('p','Choose a shirt design that feels like you. Your chosen design will be shared with the gift giver. The giver can pay after you choose. Your choice is shared only with the giver.'),link('Create my design','/'));if(r.data.status!=='invited'){notify('This invitation has already received a design.');return;}const account=await member();if(!account){const sign=link('Sign in to choose a design','/signin.html?next='+encodeURIComponent('/gift/'+t));root.append(sign);notify('Sign in to keep your design and gift choice in your own account.');return;}let offset=0;
+async function gift(){const t=token();tabWrite('notai-gift-return',t);const r=await client.rpc('read_gift',{p_token:t});if(r.error)throw r.error;if(!r.data)throw new Error('This invitation is unavailable.');root.append(el('p',r.data.message),el('p','Choose a shirt design that feels like you. Your chosen design will be shared with the gift giver. The giver can pay after you choose. Your choice is shared only with the giver.'),link('Create my design','/index.html?gift='+t));if(r.data.status!=='invited'){notify('This invitation has already received a design.');return;}const account=await member();if(!account){const sign=link('Sign in to choose a design','/signin.html?next='+encodeURIComponent('/gift/'+t));root.append(sign);notify('Sign in to keep your design and gift choice in your own account.');return;}
+ if(!account.profile){
+   root.append(link('Complete my profile to choose a shirt','/account.html?next='+encodeURIComponent('/gift/'+t)));
+   notify('Finish your profile, then choose a design for this gift.');return;
+ }
+ let offset=0;
  const more=button('Load more designs',()=>loadDesigns());
  more.hidden=true;
  root.append(more);
@@ -175,7 +206,7 @@ async function gift(){const t=token();sessionStorage.setItem('notai-gift-return'
  const designs=await client.rpc('list_my_designs',{p_archived:false,p_offset:offset});if(designs.error)throw designs.error;const hasOccasions=designs.data.some(d=>d.revision.occasion);const collections=hasOccasions?(await (await fetch('/api/occasions')).json()).occasions||[]:[];for(const d of designs.data){const c=el('section',undefined,'card');c.append(el('h2',d.name),proofImage(validateDesign(d.revision)));if(d.revision.occasion){
  const collection=collections.find(item=>item.id===d.revision.occasion.id);
  if(!occasionOrderingOpen(collection)||!collection.garment_colors.includes(d.revision.shirt_color)){c.append(el('p','This occasion design is unavailable for a gift order right now.'));root.insertBefore(c,more);continue;}
- }const choices=await client.from('product_variants').select('id,size_key,product_name,provider_product_id,price_minor,currency').eq('active',true).eq('color_key',d.revision.shirt_color);if(choices.error)throw choices.error;const sizes=el('select');sizes.setAttribute('aria-label','Gift shirt size for '+d.name);for(const v of choices.data.sort(compareVariantSizes)){const option=el('option',(garmentFor(garmentId(v))?.name||v.product_name)+' · '+v.size_key+' · '+money(v.price_minor,v.currency));option.value=v.id;sizes.append(option);}c.append(sizes,button('Share this choice with the giver',async()=>{if(!sizes.value)throw new Error('Gift ordering opens after fulfillment sizes are configured.');requireWrites();const done=await client.rpc('gift_reply',{p_token:t,p_revision:d.revision.id,p_variant:sizes.value});if(done.error)throw done.error;notify('Your design choice has been shared. The giver can now review and purchase your shirt.');root.replaceChildren(el('p','Your choice is saved.'));}));root.insertBefore(c,more);}
+ }const choices=await client.from('product_variants').select('id,size_key,product_name,provider_product_id,price_minor,currency').eq('active',true).eq('color_key',d.revision.shirt_color);if(choices.error)throw choices.error;const sizes=el('select');sizes.setAttribute('aria-label','Gift shirt size for '+d.name);for(const v of choices.data.sort(compareVariantSizes)){const option=el('option',(garmentFor(garmentId(v))?.name||v.product_name)+' · '+v.size_key+' · '+money(v.price_minor,v.currency));option.value=v.id;sizes.append(option);}c.append(sizes,button('Share this choice with the giver',async()=>{if(!sizes.value)throw new Error('Gift ordering opens after fulfillment sizes are configured.');requireWrites();const done=await client.rpc('gift_reply',{p_token:t,p_revision:d.revision.id,p_variant:sizes.value});if(done.error)throw done.error;tabRemove('notai-gift-return');notify('Your design choice has been shared. The giver can now review and purchase your shirt.');root.replaceChildren(el('p','Your choice is saved.'));}));root.insertBefore(c,more);}
  offset+=designs.data.length;more.hidden=designs.data.length<24;
  }
  await loadDesigns();

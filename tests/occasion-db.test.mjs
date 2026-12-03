@@ -31,6 +31,21 @@ test('occasion snapshots survive edits, sales respect availability and QR visibi
     await row("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,role:'authenticated',is_anonymous:false})]);
   };
   const xmas=await row("select * from occasions where slug='christmas'");
+  const uploaded={key:'custom-gift',label:'My artwork',image:'data:image/png;base64,'+'A'.repeat(10000)};
+  await row("update occasions set symbols=symbols||$1::jsonb where id=$2",[JSON.stringify([uploaded]),xmas.id]);
+  const edition=await row("select version from occasions where id=$1",[xmas.id]);
+  const guest={line1:'My artwork',line2:'My words',font_key:'modern',shirt_color:'black',accent_color:'#C94343',icon_key:'star',
+    occasion:{id:xmas.id,version:edition.version,slug:xmas.slug,name:xmas.name,symbol:uploaded}};
+  const state={draft:{key:randomUUID(),at:Date.now(),name:'Recovered artwork',design:guest}};
+  await row("select notai_private.stage_shirt($1,$2)",[user,state]);
+  const staged=await row("select draft from notai_private.shirt_continuations where account_id=$1",[user]);
+  assert.equal(staged.draft.design.occasion.symbol.image,undefined);
+  await db.exec('set role authenticated');
+  await row("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,role:'authenticated',is_anonymous:false})]);
+  const resumed=(await row("select resume_my_shirt() as resumed")).resumed;
+  const recovered=await row("select occasion from design_revisions where design_id=$1",[resumed.design_id]);
+  assert.equal(recovered.occasion.symbol.image,uploaded.image);
+  await db.exec('reset role');
   await signIn(giver);
   const gift=(await row("select gift_invite('For Christmas') as token")).token;
   await signIn(user);
@@ -38,7 +53,7 @@ test('occasion snapshots survive edits, sales respect availability and QR visibi
   const design={line1:'My traditions',line2:'and my family',font_key:'modern',shirt_color:'black',accent_color:'#C94343',icon_key:'tree',
     occasion:{id:xmas.id,version:1,name:'Forged',symbol:{key:'tree',label:'Forged',image:'wrong'}}};
   const save=async(d)=> (await row("select save_design(null,0,'A test design',$1) as saved",[d])).saved;
-  await assert.rejects(save({...design,occasion:{...design.occasion,version:2}}));
+  await assert.rejects(save({...design,occasion:{...design.occasion,version:9999}}));
   const saved=await save(design);
   const snapshot=(await row('select occasion from design_revisions where id=$1',[saved.revision_id])).occasion;
   assert.equal(snapshot.name,'Christmas');assert.equal(snapshot.symbol.image,null);assert.equal(snapshot.symbol.label,'Christmas tree');

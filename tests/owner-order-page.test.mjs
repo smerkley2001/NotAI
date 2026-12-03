@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {orderFilters,ownerOrderPage} from '../lib/owner-order-page.js';
 
+test('occasion sales links include exactly paid and partially refunded orders',async()=>{
+  const rows=['paid','partially_refunded','pending','failed','refunded'].map((payment_status,index)=>({
+    id:String(index),order_number:index+1,payment_status
+  }));
+  const result=await ownerOrderPage(database(rows),{payment:'sales'},'*');
+  assert.deepEqual(result.orders.map(r=>r.payment_status),['partially_refunded','paid']);
+  assert.equal(result.pagination.total,2);
+});
+
 function database(rows){
   return {from:()=>{
     let result=[...rows],head=false,single=false;

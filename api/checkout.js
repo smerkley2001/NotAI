@@ -28,7 +28,7 @@ export default async function handler(req,res){noStore(res);if(req.method!=='POS
  try{await requireStock(variant.data,{gift:!!b.gift});}
  catch(error){if(error.stockState)return res.status(error.status).json({error:error.message,stock_state:error.stockState});throw error;}
  const order=await store.rpc('prepare_order',{p_auth_user:user.id,p_revision:b.revision_id,p_variant:b.variant_id,p_quantity:b.quantity,p_shipping_minor:shipping,p_referral:typeof b.referral==='string'&&/^[a-f0-9]{32}$/.test(b.referral)?b.referral:null,p_key:b.request_key,p_gift:typeof b.gift==='string'&&/^[a-f0-9]{32}$/.test(b.gift)?b.gift:null,p_use_credit:b.use_credit===true});if(order.error)throw Object.assign(new Error('That design or product is unavailable. Please review your selection.'),{status:400});
- const o=order.data;if(o.payment_status!=='pending')throw Object.assign(new Error('This checkout has already finished. Check your orders.'),{status:409});
+ const o=order.data;if(o.payment_status!=='pending')throw Object.assign(new Error('This checkout has already finished. Check your orders.'),{status:409,checkout_state:'finished',order_id:o.id});
  const session=await checkoutSession({store,payments:stripe(),user,body:b,order:o,returnOrigin});
  res.status(200).json({url:session.url,order_id:o.id});
- }catch(e){respondError(res,e);}}
+ }catch(e){if(e.checkout_state)return res.status(e.status).json({error:e.message,checkout_state:e.checkout_state,...(e.order_id?{order_id:e.order_id}:{})});respondError(res,e);}}

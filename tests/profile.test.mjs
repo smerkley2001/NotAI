@@ -19,3 +19,5 @@ test('checks password length and confirmation',()=>{
 });
 
 test('allows a gift return link with a fixed-format bearer token',()=>{assert.equal(safeNext('/gift/'+'a'.repeat(32)),'/gift/'+'a'.repeat(32));assert.equal(safeNext('/gift/../evil'),'/account.html');});
+
+test('owner occasions returns to its editor after sign-in',()=>{assert.equal(safeNext('/owner-occasions.html'),'/owner-occasions.html');});

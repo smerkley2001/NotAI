@@ -1,4 +1,5 @@
 import {ownerOrderPage} from '../lib/owner-order-page.js';
+import {reviewCancellation,cancelAndRefund} from '../lib/order-cancellation.js';
 import {dispatchQuietly} from '../lib/shipment-email.js';
 import {owner,merchantWrites} from '../lib/shop.js';
 import {zipSync,strToU8} from 'fflate';
@@ -15,6 +16,8 @@ export default async function handler(req,res){
     if(req.method==='POST'){
       const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
       if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
+      if(b.action==='review_cancellation')return res.status(200).json(await reviewCancellation(store,stripe(),b.order_id));
+      if(b.action==='cancel_refund')return res.status(200).json(await cancelAndRefund(store,stripe(),printfulClient,b.order_id,user.id,b));
       if(b.action==='preview_print_files')return res.status(200).json(await previewPrintFiles(store,b.order_id));
       if(b.action==='preview_garments')return res.status(200).json(await previewGarments(store,printfulClient(),b.order_id));
       if(b.action==='review_printful')return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'review',
@@ -51,7 +54,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
@@ -62,6 +65,9 @@ export default async function handler(req,res){
         return res.status(200).json({orders:result.data.slice(0,50),next:result.data.length>50?result.data[49].order_number:null,returns:[],notices:[]});
       }
       const page=await ownerOrderPage(store,req.query,fields,true);
+      const cancellations=await store.from('order_cancellations').select('order_id,state,reason,refund_status,orders(order_number)')
+        .neq('state','complete').order('requested_at').limit(50);
+      if(cancellations.error)throw cancellations.error;
       let returns=[],notices=[];
       if(page.pagination.page===1){
         const [packages,mail]=await Promise.all([
@@ -71,7 +77,7 @@ export default async function handler(req,res){
         if(packages.error)throw packages.error;if(mail.error)throw mail.error;
         returns=packages.data;notices=mail.data;
       }
-      return res.status(200).json({returns,notices,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
+      return res.status(200).json({returns,notices,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

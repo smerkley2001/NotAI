@@ -251,12 +251,56 @@ function errorHistory(order){
   };
   return details;
 }
+async function cancellationReview(order,section){
+  section.replaceChildren(el('p','Checking payment and previous refunds.'));
+  const review=await post(order,'review_cancellation');
+  const amount=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:review.currency}).format(value/100);
+  const title=el('h3','Cancel order #'+review.order_number);title.tabIndex=-1;
+  const form=el('form'),reason=el('textarea'),label=el('label','Reason for cancellation');
+  reason.id='cancel-reason-'+order.id;label.htmlFor=reason.id;
+  reason.required=true;reason.maxLength=500;reason.value=review.cancellation?.reason||'';
+  reason.readOnly=!!review.cancellation;
+  const confirmed=el('input');confirmed.type='checkbox';confirmed.required=true;
+  const check=el('label',null,'check');check.append(confirmed,document.createTextNode('I confirm cancellation and the refund shown above.'));
+  const submit=el('button',review.cancellation?'Continue cancellation':'Cancel order and refund '+amount(review.refund_minor),'primary');submit.type='submit';
+  const close=button('Keep reviewing','secondary',()=>section.replaceChildren());
+  const feedback=el('p');feedback.setAttribute('role','status');
+  form.append(label,reason,check,submit,close,feedback);
+  section.replaceChildren(title,el('p','Paid '+amount(review.paid_minor)+' · Already refunded '+amount(review.refunded_minor)),
+    el('p','Refund to original payment method '+amount(review.refund_minor)),
+    ...(review.pending_minor?[el('p','Refund already requested and processing '+amount(review.pending_minor))]:[]),
+    el('p','Store credit restored after the full refund '+amount(review.credit_minor)),
+    el('p','This cancels the entire unshipped order. Printful must confirm cancellation before the refund is requested.'),
+    el('p','Stripe may take time to complete the refund. Any processing fees or supplier costs are handled separately.'),form);
+  title.focus();
+  form.onsubmit=async event=>{
+    event.preventDefault();submit.disabled=true;close.disabled=true;
+    try{
+      const result=await post(order,'cancel_refund',{reason:reason.value,refund_minor:review.refund_minor,confirmed:confirmed.checked});
+      await load();
+      notify(result.state==='complete'?'Order cancelled and full refund confirmed.':
+        result.refund_status==='failed'||result.refund_status==='canceled'?'Order cancelled. The refund needs attention in Stripe.':
+        'Order cancelled. Stripe is processing the refund. Use Check cancellation to refresh its status.');
+    }catch(error){feedback.textContent=error.message;feedback.className='message error';}
+    finally{submit.disabled=false;close.disabled=false;}
+  };
+}
 function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),
     el('p',[placedDate(order.created_at),paymentChoices[order.payment_status],productionChoices[order.fulfillment_status]].filter(Boolean).join(' · ')));
   const item=order.printful_submissions,ready=order.order_print_jobs?.state==='ready';
   const mapped=Boolean(item)||order.order_items?.some(i=>i.product_snapshot?.fulfillment_provider==='Printful');
+  const cancelSection=el('div');
+  if(order.order_cancellations){
+    card.append(el('p',order.order_cancellations.state==='complete'?'Cancellation and refund complete.':'Cancellation in progress. Production approval is on hold.'));
+  }
+  if(['paid','partially_refunded','refunded'].includes(order.payment_status)&&
+     ['unfulfilled','in_production','cancelled'].includes(order.fulfillment_status)&&order.order_cancellations?.state!=='complete'){
+    card.append(button(order.order_cancellations?'Check cancellation':'Cancel and refund','secondary',
+      ()=>cancellationReview(order,cancelSection)),cancelSection);
+  }
+  if(order.order_cancellations)return card;
   if(order.payment_status!=='paid'||!openStages.includes(order.fulfillment_status)){
     if(item?.provider_status)card.append(el('p','Printful status · '+item.provider_status));
     if(item)card.append(errorHistory(order));
@@ -299,6 +343,17 @@ function orderCard(order){
 function renderQueue(data){
   mountOwnerMenu();root.replaceChildren();
   alerts.replaceChildren();
+  if(data.cancellations?.length){
+    const panel=el('section',null,'card');panel.append(el('h2','Cancellations and refunds'));
+    for(const c of data.cancellations){
+      const row=el('div'),section=el('div');
+      row.append(el('p','Order #'+c.orders.order_number+' · '+(c.state==='requested'?'Cancellation needs checking':'Refund '+(c.refund_status||'needs checking'))),
+        button('Check cancellation for order '+c.orders.order_number,'secondary',
+          ()=>cancellationReview({id:c.order_id},section)),section);
+      panel.append(row);
+    }
+    alerts.append(panel);
+  }
   if(data.returns?.length){
     const section=el('section',undefined,'card');section.append(el('h2','Returned packages'));
     for(const r of data.returns)section.append(el('p','Order #'+r.orders.order_number+' · '+[r.carrier,r.tracking_number].filter(Boolean).join(' ')+' · '+new Date(r.returned_at).toLocaleDateString()+(r.return_reason?' · '+r.return_reason:'')));alerts.append(section);

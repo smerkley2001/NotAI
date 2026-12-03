@@ -5,6 +5,7 @@ export function unpaidOrder(order){
 }
 export function paymentLabel(order){
   if(order.payment_status==='failed'&&order.fulfillment_status==='cancelled')return 'Cancelled · Unpaid';
+  if(unpaidOrder(order)&&order.payment_status==='failed')return 'Payment incomplete · Unfulfilled';
   return 'Payment: '+order.payment_status.replaceAll('_',' ')+' · '+order.fulfillment_status.replaceAll('_',' ');
 }
 function element(tag,text,cls){

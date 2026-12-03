@@ -21,7 +21,7 @@ async function selectionFor(store,order){
   const body={revision_id,variant_id,quantity,gift,use_credit:order.credit_minor>0};
   const row=await availableSelection(store,order.user_id,body);
   if(snapshot.color!==row.color_key||snapshot.size!==row.size_key||
-    (snapshot.provider_product_id!=null&&Number(snapshot.provider_product_id)!==Number(row.provider_product_id))||
+    Number(snapshot.provider_product_id??71)!==Number(row.provider_product_id??71)||
     (snapshot.provider_variant_id!=null&&String(snapshot.provider_variant_id)!==String(row.provider_variant_id))||
     (snapshot.fulfillment_provider&&snapshot.fulfillment_provider!==row.fulfillment_provider)){
     throw unavailable('The supplier shirt for this order has changed. Your design is saved. Cancel this unpaid order and review a new selection.',422);

@@ -32,6 +32,7 @@ test('async payment, unknown session and paid orders cannot start another checko
   for(const action of ['resume','cancel'])assert.equal((await f.run(action)).state,'processing');
   f.context.session=null;f.context.order.checkout_session_requested=true;
   assert.equal((await f.run('cancel')).state,'uncertain');
+  f.context.order.stripe_payment_intent='pi_in_progress';assert.equal((await f.run('cancel')).state,'processing');
   f.context.order.payment_status='paid';assert.equal((await f.run('resume')).state,'finished');
   assert.deepEqual(f.calls,[]);
 });

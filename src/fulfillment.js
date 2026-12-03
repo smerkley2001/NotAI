@@ -1,3 +1,5 @@
+import {orderList} from './order-list.js';
+import {openStages,placedDate,paymentChoices,productionChoices} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {client,member,requireWrites,notify,fail,login} from './member.js';
 import {printfulCostRows} from './printful-costs.js';
@@ -250,13 +252,20 @@ function errorHistory(order){
 }
 function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
+  card.append(el('h2','Order #'+order.order_number),orderedShirts(order),
+    el('p',[placedDate(order.created_at),paymentChoices[order.payment_status],productionChoices[order.fulfillment_status]].filter(Boolean).join(' · ')));
   const item=order.printful_submissions,ready=order.order_print_jobs?.state==='ready';
   const mapped=Boolean(item)||order.order_items?.some(i=>i.product_snapshot?.fulfillment_provider==='Printful');
+  if(order.payment_status!=='paid'||!openStages.includes(order.fulfillment_status)){
+    if(item?.provider_status)card.append(el('p','Printful status · '+item.provider_status));
+    if(item)card.append(errorHistory(order));
+    return card;
+  }
   let status=ready?'Print files saved.':'Print files are being prepared.';
   if(mapped&&ready)status=item?.provider_status?'Printful status · '+item.provider_status:item?.state==='submitting'?'Submission in progress.':'Awaiting your approval.';
   if(item?.state==='waiting_for_printful')status='Approved · waiting for Printful to finish checking files and cost.';
   if(item?.state==='awaiting_approval'&&item.review_reason)status=item.review_reason==='price_changed'?'Printful’s price changed. Review the new total.':'Review the current order and artwork before sending.';
-  card.append(el('h2','Order #'+order.order_number),orderedShirts(order),el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
+  card.append(el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
   if(item?.provider_status==='failed'){
     const note=el('p'),link=el('a','Open Printful order');
     link.href='https://www.printful.com/dashboard/default/orders?order_id='+encodeURIComponent(item.provider_id);
@@ -286,24 +295,27 @@ function orderCard(order){
   if(!mapped)card.append(manualForm(order,card));
   return card;
 }
-async function load(after=null){
-  const data=await (await call('/api/fulfillment'+(after?'?after='+encodeURIComponent(after):''))).json();mountOwnerMenu();
-  if(!after)root.replaceChildren();else root.querySelector('.load-orders')?.remove();
-  if(!after&&!data.orders.length)root.append(el('p','No fully paid orders waiting for fulfillment.'));
-  if(!after&&data.returns?.length){
+function renderQueue(data){
+  mountOwnerMenu();root.replaceChildren();
+  alerts.replaceChildren();
+  if(data.returns?.length){
     const section=el('section',undefined,'card');section.append(el('h2','Returned packages'));
-    for(const r of data.returns)section.append(el('p','Order #'+r.orders.order_number+' · '+[r.carrier,r.tracking_number].filter(Boolean).join(' ')+' · '+new Date(r.returned_at).toLocaleDateString()+(r.return_reason?' · '+r.return_reason:'')));root.append(section);
+    for(const r of data.returns)section.append(el('p','Order #'+r.orders.order_number+' · '+[r.carrier,r.tracking_number].filter(Boolean).join(' ')+' · '+new Date(r.returned_at).toLocaleDateString()+(r.return_reason?' · '+r.return_reason:'')));alerts.append(section);
   }
-  if(!after&&data.notices?.length){
+  if(data.notices?.length){
     const section=el('section',undefined,'card');section.append(el('h2','Shipment emails'));
     for(const n of data.notices){
       const row=el('p','Order #'+n.orders.order_number+' · '+(n.state==='review'?'Check the email provider’s delivery log before resending.':n.state==='sending'?'Delivery in progress.':'Waiting to send.'));
       if(n.state==='pending')row.append(button('Retry scheduled email','secondary',async()=>{const result=await post({id:n.order_id},'retry_shipping_email');await load();notify(result.state==='unconfigured'?'Shipment email delivery is not configured.':'Shipment email queue checked.');}));
       section.append(row);
-    }root.append(section);
+    }alerts.append(section);
   }
   for(const order of data.orders)root.append(orderCard(order));
-  if(data.next){const more=button('Load more orders','secondary',()=>load(data.next));more.classList.add('load-orders');root.append(more);}
-  if(!after&&location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
+
 }
+const alerts=document.createElement('div');root.before(alerts);
+const list=orderList({desk:true,root,onError:fail,render:renderQueue,
+  fetchPage:async query=>(await call('/api/fulfillment'+(query.size?'?'+query:''))).json()
+});
+function load(){return list.refresh();}
 try{if(await member())await load();else login('/fulfillment.html');}catch(error){fail(error);}

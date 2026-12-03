@@ -1,3 +1,4 @@
+import {localOwnerList} from './owner-list.js';
 import {garmentId,garmentFor,colorLabel} from './garments.js';
 import {orderList} from './order-list.js';
 import {placedDate} from './order-filters.js';
@@ -7,6 +8,7 @@ import {money} from './design-model.js';
 
 const $=id=>document.getElementById(id);
 const page=document.body.dataset.ownerPage;
+let catalogList,catalogData;
 
 // Preserve bookmarked sections and order filters from the former combined page.
 function legacyDestination(){
@@ -45,22 +47,35 @@ function renderShop(data){
     $('shipping').value=(data.settings.shipping_minor/100).toFixed(2);$('fulfillment-note').value=data.settings.fulfillment_note;$('ordering-open').checked=data.settings.ordering_open;
   }
   if(!$('products'))return;
-  let visible=24;
-  function draw(){
+  catalogData=data;
+  if(catalogList){catalogList.refresh();return;}
+  const url=new URL(location.href);
+  $('catalog-style').value=url.searchParams.get('style')||'';
+  if(!$('catalog-style').value)$('catalog-style').value='';
+  $('catalog-search').value=(url.searchParams.get('search')||'').slice(0,100);
+  catalogList=localOwnerList({
+    root:$('products'),form:$('catalog-filters'),summary:$('catalog-count'),
+    noun:'variants',label:'Product pages',
+    read:()=>({style:$('catalog-style').value,search:$('catalog-search').value.trim()}),
+    reset:()=>{$('catalog-style').value='';$('catalog-search').value='';},
+    defaults:{style:'',search:''},
+    suffix:rows=>rows.filter(v=>v.active).length+' enabled.',
+    rows:()=>{
     const term=$('catalog-search').value.trim().toLowerCase(),style=$('catalog-style').value;
-    const rows=data.variants.filter(v=>(!style||garmentId(v)===Number(style))&&(!term||[v.sku,colorLabel(v.color_key),v.size_key,v.product_name].join(' ').toLowerCase().includes(term)));
-    $('products').replaceChildren();$('catalog-count').textContent=rows.length+' variants · '+rows.filter(v=>v.active).length+' enabled';
+    return catalogData.variants.filter(v=>(!style||garmentId(v)===Number(style))&&(!term||[v.sku,colorLabel(v.color_key),v.size_key,v.product_name].join(' ').toLowerCase().includes(term)));
+    },
+    render:rows=>{
+    $('products').replaceChildren();
     if(!rows.length)$('products').append(el('p','No matching variants.'));
-    for(const variant of rows.slice(0,visible)){
+    for(const variant of rows){
       const card=el('article','');card.className='card';
       card.append(el('h3',(garmentFor(garmentId(variant))?.name||variant.product_name)+' · '+colorLabel(variant.color_key)+' · '+variant.size_key),el('p',variant.sku+' · '+money(variant.price_minor,variant.currency)+' · '+(variant.active?'Enabled':'Inactive')));
       if(variant.supplier_cost_minor!=null)card.append(el('p','Last checked supplier print cost: '+money(variant.supplier_cost_minor)+' (front and back, before shipping and tax). Live costs may change.'));
       const button=el('button','Edit product');button.className='secondary';button.disabled=!r.database;button.onclick=()=>edit(variant);card.append(button);$('products').append(card);
     }
-    $('catalog-more').hidden=visible>=rows.length;
-  }
-  $('catalog-style').onchange=$('catalog-search').oninput=()=>{visible=24;draw();};
-  $('catalog-more').onclick=()=>{visible+=24;draw();};draw();
+    }
+  });
+  catalogList.refresh();
 }
 function renderOrders(data){
   reveal();$('owner-orders').replaceChildren();

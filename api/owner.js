@@ -10,13 +10,13 @@ export default async function handler(req,res){noStore(res);if(!['GET','POST'].i
  // Focused owner pages do not need customer orders or unrelated catalog data.
  if(['dashboard','payments','shipping'].includes(req.query?.view))return res.status(200).json({readiness:r,settings:await settings(store)});
  if(req.query?.view==='products'){
-   const variants=await store.from('product_variants').select('*').order('created_at');
+   const variants=await store.from('product_variants').select('*').order('created_at').order('id');
    if(variants.error)throw variants.error;
    return res.status(200).json({readiness:r,variants:variants.data});
  }
  const orders=ownerOrderPage(store,req.query||{},'id,order_number,payment_status,fulfillment_status,created_at,total_minor,currency,order_items(product_snapshot,occasion_name:personalization_snapshot->occasion->>name)');
  if(req.query?.list==='orders')return res.status(200).json(await orders);
- const [s,v,page]=await Promise.all([settings(store),store.from('product_variants').select('*').order('created_at'),orders]);
+ const [s,v,page]=await Promise.all([settings(store),store.from('product_variants').select('*').order('created_at').order('id'),orders]);
  if(v.error)throw v.error;
  return res.status(200).json({readiness:r,settings:s,variants:v.data,...page});}
  merchantWrites();const b=typeof req.body==='string'?JSON.parse(req.body):req.body;const store=db();if(b?.action==='settings'){const value=validateSettings(b);if(value.ordering_open){if(!ready(r))throw Object.assign(new Error('Complete the payment setup checklist before opening orders.'),{status:400});const count=await store.from('product_variants').select('id',{count:'exact',head:true}).eq('active',true);if(count.error)throw count.error;if(!count.count)throw Object.assign(new Error('Add at least one active product first.'),{status:400});}const result=await store.from('shop_settings').update(value).eq('id',true);if(result.error)throw result.error;return res.status(200).json({saved:true});}

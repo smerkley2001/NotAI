@@ -47,3 +47,20 @@
 .handoff-statuses>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:.25rem 1rem;padding:.35rem 0;border-bottom:1px solid var(--line,#d4e1dc)}
 .handoff-statuses dt{font-weight:600}
 .handoff-statuses dd{margin:0;color:var(--muted,#52636a)}
+
+/* Shared owner list controls */
+.owner-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:12px;align-items:end;margin:18px 0 12px}
+.owner-filters label{display:grid;gap:6px;margin:0;min-width:0}
+.owner-filters input,.owner-filters select{width:100%;max-width:100%;min-width:0;font:inherit}
+.owner-filters>.card-actions,.owner-filters>p,.owner-filters>h2{grid-column:1/-1}
+.owner-filter-note{font-size:.85rem;color:#52636a;margin:0}
+.owner-filter-error{color:#923b29;margin:0}
+.owner-filter-error:empty{display:none}
+.owner-list-summary{font-size:.9rem;margin:12px 0;line-height:1.6}
+.owner-pager{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+.owner-pager label{display:inline-flex;gap:6px;align-items:center;margin:0}
+.owner-pager input{width:5em;min-width:0}
+.owner-pager button{min-height:44px}
+.owner-pager button:disabled{cursor:default}
+[aria-busy=true].stack{opacity:.6}
+@media(max-width:420px){.owner-filters{grid-template-columns:minmax(0,1fr)}}

@@ -335,3 +335,86 @@ begin
   insert into notai_private.network_people(profile_id,parent_id) values (buyer,source_wearer) on conflict do nothing;
 end $function$
 ;
+
+alter table public.orders add column replacement_checkout boolean not null default false;
+grant select(replacement_checkout) on public.orders to authenticated;
+CREATE OR REPLACE FUNCTION notai_private.change_unpaid_checkout(p_order uuid, p_auth_user uuid, p_session text, p_generation integer, p_action text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare o public.orders; available bigint;
+begin
+  select o1.* into o from public.orders o1 join public.profiles p on p.id=o1.user_id
+    where o1.id=p_order and p.auth_user_id=p_auth_user and p.archived_at is null for update of o1;
+  if o.id is null or p_action is null or p_action not in ('cancel','replace','renew') then raise exception 'Order unavailable';end if;
+  if p_action in ('cancel','replace') and o.fulfillment_status='cancelled' and o.payment_status='failed' then return to_jsonb(o);end if;
+  if o.payment_status not in ('pending','failed') or o.fulfillment_status<>'unfulfilled' or o.stripe_payment_intent is not null
+    or o.stripe_session_id is distinct from p_session or o.checkout_generation is distinct from p_generation
+    or o.checkout_lease_until>now()
+    or (o.payment_status='pending' and o.checkout_session_requested and p_session is null)
+    or exists(select from public.shipments where order_id=o.id)
+    then raise exception 'Order changed. Refresh its payment status and try again.';end if;
+  if p_action in ('cancel','replace') then
+    if o.gift_invitation_id is not null and o.payment_status='pending' then
+      update public.gift_invitations set status='submitted' where id=o.gift_invitation_id and status='buying';
+    end if;
+    update public.referral_attributions set status='rejected' where order_id=o.id and status='pending';
+    update public.shirts set qr_state='disabled' where qr_state='pending'
+      and order_item_id in(select id from public.order_items where order_id=o.id);
+    update public.orders set payment_status='failed',fulfillment_status='cancelled',replacement_checkout=(p_action='replace'),updated_at=now(),
+      checkout_attempt_id=null,checkout_lease_until=null where id=o.id returning * into o;
+    insert into public.order_events(order_id,event_type,details) values(o.id,'unpaid_order_cancelled','{}');
+  else
+    if p_session is null and o.payment_status<>'failed' then raise exception 'Checkout already open';end if;
+    if o.payment_status='failed' then
+      perform pg_advisory_xact_lock(hashtextextended(o.user_id::text,0));
+      if o.credit_minor>0 then
+        select coalesce(sum(amount_minor),0)-(select coalesce(sum(credit_minor),0) from public.orders
+          where user_id=o.user_id and currency=o.currency and payment_status='pending') into available
+          from public.credit_ledger where user_id=o.user_id and currency=o.currency;
+        if available<o.credit_minor then raise exception 'The store credit reserved on this order is no longer available. You can cancel it and review a new checkout.';end if;
+      end if;
+      if o.gift_invitation_id is not null then
+        update public.gift_invitations g set status='buying' where g.id=o.gift_invitation_id and g.user_id=o.user_id and g.status='submitted'
+          and exists(select from public.order_items i join public.design_revisions r on r.id=i.revision_id
+            join public.design_revisions gr on gr.id=g.revision_id where i.order_id=o.id and i.variant_id=g.variant_id
+            and notai_private.personalization(r)=notai_private.personalization(gr));
+        if not found then raise exception 'This gift invitation has changed. Review it from Gifts.';end if;
+      end if;
+      update public.referral_attributions a set status='pending' where a.order_id=o.id and a.status='rejected'
+        and exists(select from public.shirts s where s.id=a.source_shirt_id and coalesce(s.wearer_id,s.user_id)=a.referrer_id
+          and notai_private.referral_shirt(s.qr_token,p_auth_user)=s.id);
+    end if;
+    update public.orders set checkout_generation=checkout_generation+1,checkout_reopened_at=now(),stripe_session_id=null,
+      checkout_session_requested=false,checkout_attempt_id=null,checkout_lease_until=null,payment_status='pending',updated_at=now()
+      where id=o.id returning * into o;
+    insert into public.order_events(order_id,event_type,details) values(o.id,'unpaid_checkout_renewed',jsonb_build_object('generation',o.checkout_generation,'retired_session_hash',md5(p_session)));
+  end if;
+  return to_jsonb(o);
+end $function$
+;
+
+alter table public.orders add column replaces_order_id uuid references public.orders(id);
+create unique index order_single_replacement on public.orders(replaces_order_id) where replaces_order_id is not null;
+
+create function public.prepare_replacement_order(p_replaces uuid,p_auth_user uuid,p_revision uuid,p_variant uuid,p_quantity integer,
+  p_shipping_minor bigint,p_referral text,p_key uuid,p_gift text,p_use_credit boolean)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare original public.orders; existing public.orders; replacement jsonb; source_token text;
+begin
+  select o.* into strict original from public.orders o join public.profiles p on p.id=o.user_id
+    where o.id=p_replaces and p.auth_user_id=p_auth_user and p.archived_at is null and o.replacement_checkout
+    and o.fulfillment_status='cancelled' and o.payment_status='failed' for update of o;
+  select * into existing from public.orders where replaces_order_id=p_replaces;
+  if found then return to_jsonb(existing)||jsonb_build_object('existing_replacement',true);end if;
+  if not exists(select from public.order_items where order_id=p_replaces and revision_id=p_revision) then raise exception 'Original design required';end if;
+  select s.qr_token into source_token from public.referral_attributions a join public.shirts s on s.id=a.source_shirt_id
+    where a.order_id=p_replaces and coalesce(s.wearer_id,s.user_id)=a.referrer_id;
+  replacement:=notai_private.prepare_order(p_auth_user,p_revision,p_variant,p_quantity,p_shipping_minor,source_token,gen_random_uuid(),p_gift,p_use_credit);
+  update public.orders set replaces_order_id=p_replaces where id=(replacement->>'id')::uuid;
+  return replacement;
+end $$;
+revoke all on function public.prepare_replacement_order(uuid,uuid,uuid,uuid,integer,bigint,text,uuid,text,boolean) from public,anon,authenticated;
+grant execute on function public.prepare_replacement_order(uuid,uuid,uuid,uuid,integer,bigint,text,uuid,text,boolean) to service_role;

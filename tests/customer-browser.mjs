@@ -168,6 +168,18 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByRole('button',{name:'Complete payment'}).count(),0);
  abandoned='processing';await page.reload();await page.getByRole('button',{name:'Refresh payment status'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
+ abandoned='unpaid';
+ const changedPrice={old_items:2799,new_items:2999,old_shipping:599,new_shipping:699,currency:'USD'};
+ await context.route('**/api/order-payment',route=>{
+   const b=route.request().postDataJSON();
+   if(b.action==='resume')return route.fulfill({json:{state:'price_changed',quote:changedPrice}});
+   if(b.action==='replace'){assert.deepEqual(b.price_quote,changedPrice);return route.fulfill({json:{state:'replacement',path:'/checkout.html?revision='+revision+'&replaces='+order}});}
+   return route.fulfill({json:{state:'unpaid'}});
+ });
+ await page.reload();await page.getByRole('button',{name:'Complete payment'}).click();
+ await page.getByText(/were \$33.98 and are now \$36.98/).waitFor();
+ await page.getByRole('button',{name:'Accept updated price and review checkout'}).click();
+ await page.waitForURL('**/checkout.html?revision='+revision+'&replaces='+order);
  // The shipment deep link works before dispatch and stays attached to individual packages.
  let shippingRows=[],trackingOffline=false,shippingStatus='in_production';
  await context.route('**/rest/v1/orders?*',route=>route.fulfill({json:{

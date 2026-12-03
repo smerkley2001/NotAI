@@ -103,10 +103,10 @@ function shipmentSection(order,result){
 }
 async function order(){
  const id=new URLSearchParams(location.search).get('id');if(!uuidPattern.test(id||''))throw new Error('Choose an order from your order history.');
- const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id).order('shipped_at',{ascending:true,nullsFirst:false}).order('id',{ascending:true}),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
+ const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,replacement_checkout,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id).order('shipped_at',{ascending:true,nullsFirst:false}).order('id',{ascending:true}),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
  if(o.error)throw new Error('We couldn’t find that order in your account.');if(i.error)throw i.error;
  list.replaceChildren();
- if(unpaidOrder(o.data))list.append(paymentPanel(id,o.data.order_number,()=>location.reload()));
+ if(unpaidOrder(o.data)||o.data.replacement_checkout)list.append(paymentPanel(id,o.data.order_number,()=>location.reload(),o.data.replacement_checkout));
  document.getElementById('page-title').textContent=`Order #${o.data.order_number}`;
  const details=el('section',undefined,'card');details.append(el('h2','Order summary'),el('p',paymentLabel(o.data)));
  const trackingRequested=location.hash==='#shipments';

@@ -255,6 +255,17 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.equal((await change(null,1,'cancel')).r.fulfillment_status,'cancelled');
   assert.equal((await change(null,1,'cancel')).r.payment_status,'failed');
   await assert.rejects(change(null,1,'renew'),/changed/);
+  const stale=(await first('select public.prepare_order($1,$2,$3,1,599,null,$4,null,false) as r',[recoveryBuyer.id,recoveryRev,variant,randomUUID()])).r;
+  await q("update public.orders set created_at=now()-interval '25 hours' where id=$1",[stale.id]);
+  await q("update public.product_variants set price_minor=price_minor+100 where id=$1",[variant]);
+  await assert.rejects(q('select public.claim_checkout($1,$2,$3)',[stale.id,recoveryBuyer.id,randomUUID()]),/price needs review/);
+  await q("select public.change_unpaid_checkout($1,$2,null,0,'replace')",[stale.id,recoveryBuyer.id]);
+  const replace=async(user)=>first('select public.prepare_replacement_order($1,$2,$3,$4,1,599,null,$5,null,false) as r',[stale.id,user,recoveryRev,variant,randomUUID()]);
+  await assert.rejects(replace(giver.id));
+  const fresh=(await replace(recoveryBuyer.id)).r,replay=(await replace(recoveryBuyer.id)).r;
+  assert.equal(fresh.id,replay.id);assert.equal(replay.existing_replacement,true);
+  assert.equal(fresh.subtotal_minor,stale.subtotal_minor+100);
+  await q("update public.product_variants set price_minor=price_minor-100 where id=$1",[variant]);
   // Expiration releases both reservations. Renew only if this order can claim them again.
   await role('authenticated',recoveryBuyer);
   const invite=(await first("select public.gift_invite('Recovery gift',null) as token")).token;

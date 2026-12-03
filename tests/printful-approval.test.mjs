@@ -352,6 +352,15 @@ test('paid Printful orders require individual approval and recover without dupli
   await refreshPrintful(store,pf,stale,paid);
   assert.equal((await get(stale)).state,'awaiting_approval');assert.equal(staleDraft.status,'draft');
   pf.calculating=false;
+  const lossOrder=await seed(900);
+  pf.estimate='70.00';pf.actual='70.00';
+  const lossQuote=await review(lossOrder);
+  assert.equal(lossQuote.margin.net,5598-7000-192);
+  await assert.rejects(approve(lossOrder,lossQuote.quote_id));
+  await assert.rejects(approvePrintful(store,pf,lossOrder,owner,lossQuote.quote_id,paid,1));
+  await approvePrintful(store,pf,lossOrder,owner,lossQuote.quote_id,paid,-lossQuote.margin.net);
+  assert.equal((await get(lossOrder)).state,'submitted');
+  assert.equal((await query("select count(*)::int n from order_events where order_id=$1 and event_type='fulfillment_loss_accepted'",[lossOrder]))[0].n,1);
   const manual=await seed(500);
   await assert.rejects(query("update orders set fulfillment_status='in_production' where id=$1",[manual]),/Fulfillment desk/);
   await assert.rejects(query("insert into shipments(order_id,user_id,provider_shipment_id) values($1,$2,'manual:test')",[manual,profile]),/Fulfillment desk/);

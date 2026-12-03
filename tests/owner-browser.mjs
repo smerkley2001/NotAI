@@ -105,9 +105,9 @@ await context.route('**/api/fulfillment',async route=>{
    return route.fulfill({json:quote});
  }
  if(b.action==='refresh_printful')return route.fulfill({json:{state:queue.printful_submissions.provider_status}});
- if(b.action==='review_printful_retry')return route.fulfill({json:{...quote,retry:true,provider_id:4321,quote_id:'retry-ticket'}});
+ if(b.action==='review_printful_retry')return route.fulfill({json:{...quote,margin:{net:-325,fees:175,pretax:4000,reward:300},retry:true,provider_id:4321,quote_id:'retry-ticket'}});
  if(b.action==='approve_printful_retry'){
-   assert.equal(b.quote_id,'retry-ticket');
+   assert.equal(b.quote_id,'retry-ticket');assert.equal(b.accepted_loss_minor,325);
    queue.printful_submissions={state:'submitted',provider_status:'pending',provider_id:4321,submitted_at:new Date().toISOString()};
    queue.fulfillment_status='in_production';
    return route.fulfill({json:{state:'submitted',provider_id:4321}});
@@ -183,6 +183,8 @@ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=inner
 await failedCard.getByRole('button',{name:'Close retry review'}).click();
 assert.equal(deskActions.filter(a=>a.action==='approve_printful_retry').length,0);
 await failedCard.getByRole('button',{name:'Retry submission'}).click();
+assert.equal(await failedCard.getByRole('button',{name:'Approve and retry'}).isDisabled(),true);
+await failedCard.getByLabel('I approve an estimated loss of $3.25 on this order.').check();
 await failedCard.getByRole('button',{name:'Approve and retry'}).click();
 await page.getByText('Printful accepted the retry for order #4321.',{exact:true}).waitFor();
 assert.equal(deskActions.filter(a=>a.action==='approve_printful_retry').length,1);

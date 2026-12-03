@@ -12,7 +12,7 @@ function element(tag,text,cls){
   const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;
 }
 
-export function paymentPanel(id,number,onFinished){
+export function paymentPanel(id,number,onFinished,replacement=false){
   const panel=element('section',null,'card');
   const heading=element('h2','Payment for this order'),message=element('p','Checking payment status…');
   message.setAttribute('role','status');
@@ -59,6 +59,8 @@ export function paymentPanel(id,number,onFinished){
         const url=new URL(result.url);
         if(url.origin!=='https://checkout.stripe.com')throw new Error('The payment link could not be verified.');
         location.assign(url.href);
+      }else if(result.state==='existing_replacement'){
+        location.assign('/order.html?id='+encodeURIComponent(result.id));
       }else if(result.state==='replacement'){
         const next=new URL(result.path,location.origin);
         if(next.origin!==location.origin||next.pathname!=='/checkout.html')throw new Error('The updated checkout could not be opened.');
@@ -69,6 +71,9 @@ export function paymentPanel(id,number,onFinished){
       actions.replaceChildren();button('Refresh payment status',()=>request('refresh'));
     }finally{busy=false;for(const b of actions.children)b.disabled=false;}
   }
-  if(writesEnabled)request('status');else message.textContent='Payment controls are unavailable in this preview.';
+  if(writesEnabled&&replacement){
+    message.textContent='This unpaid order closed when you accepted updated prices. Your design and selections are saved.';
+    button('Review updated checkout',()=>request('replace'),true);
+  }else if(writesEnabled)request('status');else message.textContent='Payment controls are unavailable in this preview.';
   return panel;
 }

@@ -117,7 +117,30 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
     assert.deepEqual(await first('select preferred_style,preferred_size from public.design_revisions where id=$1',[revision.revision_id]),{preferred_style:438,preferred_size:'3XL'});
   }
   assert.deepEqual(await first('select preferred_style,preferred_size from public.design_revisions where id=$1',[resumed.review_revision]),storedChoice);
-  const camOrder=await order(cam);
+  const shopOwner=await signup('ownerone'),secondOwner=await signup('ownertwo');
+  await q('insert into public.shop_owners(auth_user_id) values($1),($2)',[shopOwner.id,secondOwner.id]);
+  const camOrder=await order(cam,null,async()=>{
+    assert.equal((await q('select id from public.owner_order_emails')).length,0);
+  });
+  // Replayed paid events queue one private message per owner, including on the recovery path.
+  const claimOwners=()=>q('select * from public.claim_owner_order_emails($1)',[camOrder.id]);
+  const deliveries=await claimOwners();
+  assert.deepEqual(deliveries.map(d=>d.email).sort(),['ownerone@example.invalid','ownertwo@example.invalid']);
+  assert.ok(deliveries.every(d=>Number(d.quantity)===1&&Number(d.total_minor)===camOrder.total_minor));
+  assert.equal((await claimOwners()).length,0);
+  const job=deliveries.find(d=>d.email==='ownerone@example.invalid');
+  await q("update public.owner_order_emails set lease_until=now()-interval '1 second' where id=$1",[job.id]);
+  const [retried]=await claimOwners();assert.equal(retried.id,job.id);assert.notEqual(retried.lease,job.lease);
+  await q("update public.owner_order_emails set state='pending',lease=null,lease_until=null,first_attempt=now()-interval '1 day' where id=$1",[job.id]);
+  assert.equal((await claimOwners()).length,0);
+  assert.equal((await first('select state from public.owner_order_emails where id=$1',[job.id])).state,'review');
+  await role('authenticated',cam);
+  await assert.rejects(q('select * from public.owner_order_emails'),/permission/);
+  await assert.rejects(claimOwners(),/permission/);
+  await db.exec('reset role');
+  await q('delete from public.shop_owners where auth_user_id in ($1,$2)',[shopOwner.id,secondOwner.id]);
+  assert.equal((await q('select id from public.owner_order_emails')).length,0);
+  await role('service_role');
   assert.equal((await first('select renderer_version from public.order_print_jobs where order_id=$1',[camOrder.id])).renderer_version,'notai-print-v4');
   assert.match(await addressFor(camOrder.token),/^[2-9A-HJ-NP-Z]{8}$/);
   const attr=await first('select referrer_id from public.referral_attributions where order_id=$1',[camOrder.id]);

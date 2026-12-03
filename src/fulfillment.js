@@ -1,3 +1,4 @@
+import {safeNext} from './profile.js';
 import {fabricColor} from './garments.js';
 import {orderList} from './order-list.js';
 import {openStages,placedDate,paymentChoices,productionChoices} from './order-filters.js';
@@ -405,6 +406,17 @@ function renderQueue(data){
     const section=el('section',undefined,'card');section.append(el('h2','Returned packages'));
     for(const r of data.returns)section.append(el('p','Order #'+r.orders.order_number+' · '+[r.carrier,r.tracking_number].filter(Boolean).join(' ')+' · '+new Date(r.returned_at).toLocaleDateString()+(r.return_reason?' · '+r.return_reason:'')));alerts.append(section);
   }
+  if(data.ownerEmailReviews?.length){
+    const section=el('section',undefined,'card');
+    section.append(el('h2','Owner order emails needing review'));
+    for(const n of new Map(data.ownerEmailReviews.map(row=>[row.order_id,row])).values()){
+      const link=el('a','Order #'+n.orders.order_number);
+      link.href='/fulfillment.html?payment=all&production=all#'+n.order_id;
+      const row=el('p');row.append(link,' · Check the owner email address and the Resend delivery log.');
+      section.append(row);
+    }
+    alerts.append(section);
+  }
   if(data.notices?.length){
     const section=el('section',undefined,'card');section.append(el('h2','Shipment emails'));
     for(const n of data.notices){
@@ -421,4 +433,7 @@ const list=orderList({desk:true,root,onError:fail,render:renderQueue,
   fetchPage:async query=>(await call('/api/fulfillment'+(query.size?'?'+query:''))).json()
 });
 function load(){return list.refresh();}
-try{if(await member())await load();else login('/fulfillment.html');}catch(error){fail(error);}
+try{if(await member())await load();else {
+  const target=safeNext(location.pathname+location.search+location.hash);
+  login(target.startsWith('/fulfillment.html')?target:'/fulfillment.html');
+}}catch(error){fail(error);}

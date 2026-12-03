@@ -1,3 +1,4 @@
+import {tryOwnerOrderEmails} from '../lib/owner-order-email.js';
 import {authenticated,checkoutOrigin,db,executionGate,gate,noStore,respondError,stripe,validUuid} from '../lib/server.js';
 import {settings,readiness,orderAccess} from '../lib/shop.js';
 import {availableSelection} from '../lib/checkout-selection.js';
@@ -57,7 +58,7 @@ export default async function handler(req,res){
         const args=paymentArguments({type:'checkout.session.completed',data:{object:session}},order);
         const done=await store.rpc('process_payment',{p_event:'customer_refresh_'+session.id,p_order:order.id,p_currency:session.currency.toUpperCase(),...args});
         if(done.error)throw unavailable('Payment has been received. Your order confirmation is being updated.');
-        await ensureOrderPrintFiles(store,order.id);
+        await Promise.all([tryOwnerOrderEmails(store,order.id),ensureOrderPrintFiles(store,order.id)]);
         return res.status(200).json({state:'finished'});
       }
       return res.status(200).json({state:unpaidState(order,session)});

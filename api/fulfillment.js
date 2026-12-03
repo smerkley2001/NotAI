@@ -68,18 +68,20 @@ export default async function handler(req,res){
       const cancellations=await store.from('order_cancellations').select('order_id,state,reason,refund_status,orders(order_number)')
         .neq('state','complete').order('requested_at').limit(50);
       if(cancellations.error)throw cancellations.error;
-      let returns=[],notices=[],disputes=[];
+      let returns=[],notices=[],disputes=[],ownerEmailReviews=[];
       if(page.pagination.page===1){
-        const [packages,mail,disputeRows]=await Promise.all([
+        const [packages,mail,disputeRows,ownerMail]=await Promise.all([
           store.from('shipments').select('id,carrier,tracking_number,returned_at,return_reason,orders(order_number)').not('returned_at','is',null).order('returned_at',{ascending:false}).limit(50),
           store.from('shipment_email_deliveries').select('order_id,shipment_id,state,orders(order_number)').in('state',['pending','sending','review']).order('next_attempt').limit(50),
-          store.from('order_disputes').select('dispute_id,order_id,status,amount_minor,currency,evidence_due,orders(order_number,fulfillment_status)').not('status','in','(won,warning_closed,prevented,lost)').order('evidence_due',{nullsFirst:false}).limit(50)
+          store.from('order_disputes').select('dispute_id,order_id,status,amount_minor,currency,evidence_due,orders(order_number,fulfillment_status)').not('status','in','(won,warning_closed,prevented,lost)').order('evidence_due',{nullsFirst:false}).limit(50),
+          store.from('owner_order_emails').select('order_id,orders(order_number)').eq('state','review').order('next_attempt').limit(50)
         ]);
         if(packages.error)throw packages.error;if(mail.error)throw mail.error;
         if(disputeRows.error)throw disputeRows.error;
+        if(ownerMail.error)throw ownerMail.error;ownerEmailReviews=ownerMail.data;
         returns=packages.data;notices=mail.data;disputes=disputeRows.data;
       }
-      return res.status(200).json({returns,notices,disputes,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
+      return res.status(200).json({returns,notices,disputes,ownerEmailReviews,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

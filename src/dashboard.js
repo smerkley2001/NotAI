@@ -1,3 +1,4 @@
+import {packageTrackingUrl} from './shipment-tracking.js';
 import {paymentLabel,paymentPanel,unpaidOrder} from './order-payment.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {handoffControls} from './wearer.js';
@@ -45,7 +46,7 @@ async function orders(offset,target){
  if(!r.data.length&&offset===0)target.append(el('p','Your order history will appear here after your first purchase.','empty'));
  for(const o of r.data){const c=el('article',undefined,'card');c.append(el('h2',`Order #${o.order_number}`),el('p',`${new Date(o.created_at).toLocaleDateString()} · ${money(o.total_minor,o.currency)}`),el('p',paymentLabel(o),'meta'),link(unpaidOrder(o)?'View payment options':'View order','/order.html?id='+o.id));if(o.refunded_minor>0)c.append(el('p','Refunded: '+money(o.refunded_minor,o.currency)));target.append(c);}return r.data.length;
 }
-const handoffLabels={with_buyer:'With you',pending:'Invitation pending',expired:'Invitation expired',
+const handoffLabels={with_buyer:'Assigned to you',pending:'Invitation pending',expired:'Invitation expired',
   accepted:'Accepted',gift_assigned:'Assigned to gift recipient',unavailable:'Handoff unavailable'};
 function showHandoffs(card,rows){
   if(!rows.length)return;
@@ -57,14 +58,61 @@ function showHandoffs(card,rows){
   }
   card.append(el('h3','Shirt handoff'),statuses);
 }
+function shippingNote(order){
+  switch(order.fulfillment_status){
+    case 'in_production':return 'Your order is in production. Tracking details will appear here when your shirt ships.';
+    case 'partially_shipped':return 'Part of your order has shipped. Package tracking details are pending.';
+    case 'shipped':return 'Your order has shipped. Carrier tracking details are pending.';
+    case 'delivered':return 'Your order is marked as delivered. No package tracking details were recorded.';
+    case 'cancelled':return 'This order was cancelled. No shipment was recorded.';
+    default:
+      if(order.payment_status==='refunded')return 'This order was refunded. No shipment was recorded.';
+      if(!['paid','partially_refunded'].includes(order.payment_status))return 'Tracking becomes available after payment and shipment.';
+      return 'Your order is awaiting fulfillment. Tracking details will appear here when your shirt ships.';
+  }
+}
+function shipmentSection(order,result){
+  const section=el('section',undefined,'shipment-tracking');
+  section.id='shipments';section.tabIndex=-1;section.setAttribute('aria-labelledby','tracking-title');
+  const heading=el('h3','Shipment tracking');heading.id='tracking-title';section.append(heading);
+  if(result.error){
+    section.append(el('p','Tracking is temporarily unavailable. Refresh this page to try again.'));
+    return section;
+  }
+  if(!result.data.length){section.append(el('p',shippingNote(order)));return section;}
+  for(const [index,shipment] of result.data.entries()){
+    const pkg=el('div',undefined,'tracking-package');
+    const multiple=result.data.length>1;
+    if(multiple)pkg.append(el('h4','Package '+(index+1)));
+    const status=shipment.returned_at?'Returned to sender':shipment.delivered_at?'Delivered '+new Date(shipment.delivered_at).toLocaleDateString():
+      shipment.shipped_at?'Shipped '+new Date(shipment.shipped_at).toLocaleDateString():'Preparing shipment';
+    pkg.append(el('p',[shipment.carrier,status].filter(Boolean).join(' · ')));
+    if(shipment.tracking_number)pkg.append(el('p','Tracking number: '+shipment.tracking_number));
+    const href=packageTrackingUrl(shipment,{allowHttp:true});
+    if(href){
+      const tracking=link(multiple?'Track package '+(index+1):'Track package',href);
+      tracking.target='_blank';tracking.rel='noopener noreferrer';pkg.append(tracking);
+    }else if(shipment.tracking_number&&shipment.carrier){
+      pkg.append(el('p','Use this number on the carrier’s tracking page.','meta'));
+    }else if(!shipment.tracking_number){
+      pkg.append(el('p','Carrier tracking details are pending.','meta'));
+    }
+    section.append(pkg);
+  }
+  return section;
+}
 async function order(){
  const id=new URLSearchParams(location.search).get('id');if(!uuidPattern.test(id||''))throw new Error('Choose an order from your order history.');
- const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
- if(o.error)throw new Error('We couldn’t find that order in your account.');if(i.error)throw i.error;if(s.error)throw s.error;
+ const [o,i,s,handoffs]=await Promise.all([client.from('orders').select('order_number,created_at,payment_status,fulfillment_status,subtotal_minor,shipping_minor,tax_minor,discount_minor,credit_minor,total_minor,refunded_minor,currency').eq('id',id).single(),client.from('order_items').select('id,revision_id,quantity,unit_price_minor,product_snapshot,personalization_snapshot').eq('order_id',id),client.from('shipments').select('carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at').eq('order_id',id).order('shipped_at',{ascending:true,nullsFirst:false}).order('id',{ascending:true}),client.rpc('buyer_shirt_handoffs',{p_order:id})]);
+ if(o.error)throw new Error('We couldn’t find that order in your account.');if(i.error)throw i.error;
  list.replaceChildren();
  if(unpaidOrder(o.data))list.append(paymentPanel(id,o.data.order_number,()=>location.reload()));
  document.getElementById('page-title').textContent=`Order #${o.data.order_number}`;
  const details=el('section',undefined,'card');details.append(el('h2','Order summary'),el('p',paymentLabel(o.data)));
+ const trackingRequested=location.hash==='#shipments';
+ if(['paid','partially_refunded','refunded'].includes(o.data.payment_status)||s.data?.length||trackingRequested){
+   details.append(shipmentSection(o.data,s));
+ }
  for(const [key,label] of [['subtotal_minor','Items'],['shipping_minor','Shipping'],['tax_minor','Tax'],['discount_minor','Discount'],['credit_minor','Store credit used'],['total_minor',o.data.refunded_minor>0?'Original total':'Total']])details.append(el('p',label+': '+money(o.data[key],o.data.currency)));if(o.data.refunded_minor>0){
    details.append(el('p','Refunded: '+money(o.data.refunded_minor,o.data.currency)),
      el('p','Net paid: '+money(o.data.total_minor-o.data.refunded_minor,o.data.currency)));
@@ -79,9 +127,10 @@ async function order(){
    if(!unpaidOrder(o.data))card.append(link('Order another size','/checkout.html?revision='+item.revision_id+'&style='+encodeURIComponent(item.product_snapshot.provider_product_id??71)));
    list.append(card);
  }
- const packages=el('section');packages.id='shipments';list.append(packages);
- for(const shipment of s.data){const card=el('section',undefined,'card');card.append(el('h2','Shipment'),el('p',`${shipment.carrier||'Carrier pending'} · ${shipment.tracking_number||'Tracking pending'}`));if(shipment.tracking_number){const label=shipment.returned_at?'Returned to sender':shipment.delivered_at?'Delivered '+new Date(shipment.delivered_at).toLocaleDateString():shipment.shipped_at?'Shipped '+new Date(shipment.shipped_at).toLocaleDateString():'Preparing shipment';card.append(el('p',label));}if(/^https?:\/\//i.test(shipment.tracking_url||'')){const tracking=link('Track package',shipment.tracking_url);tracking.target='_blank';tracking.rel='noopener noreferrer';card.append(tracking);}packages.append(card);}
- if(location.hash==='#shipments')packages.scrollIntoView();
+ if(trackingRequested){
+   const section=document.getElementById('shipments');
+   section.focus({preventScroll:true});section.scrollIntoView();
+ }
 }
 async function credits(){
  // Balances are grouped per currency; no conversion between currencies.

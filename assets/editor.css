@@ -118,3 +118,5 @@
 .word-suggestion p{font-size:16px;color:#173139;overflow-wrap:anywhere}
 .panel #word-suggestions button{width:100%;margin:0;background:white;color:#12343b}
 .panel #word-suggestions button[aria-pressed=true]{background:#dceee4;border-color:#2b755b}
+
+.garment-detail{display:flex;align-items:center;gap:1rem;margin:.75rem 0 1.25rem}.garment-detail img{width:76px;height:90px;object-fit:contain;border-radius:8px;background:white}.garment-detail p{margin:0;font-size:.9rem;line-height:1.5;color:var(--muted,#52636a)}#shirts .shirt{min-height:44px}#shirts .shirt:before{content:'';display:inline-block;width:14px;height:14px;margin-right:7px;background:var(--garment-color);border:1px solid #9ca5a7;border-radius:50%}

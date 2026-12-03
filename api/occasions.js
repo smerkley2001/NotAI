@@ -1,3 +1,4 @@
+import {shirtColors} from '../src/garments.js';
 import {validateUploadedSymbol} from '../lib/occasion-image.js';
 import {db,noStore,respondError,validUuid} from '../lib/server.js';
 import {owner,merchantWrites} from '../lib/shop.js';
@@ -9,7 +10,7 @@ const fields='id,slug,name,description,status,event_date,featured,featured_from,
 const summaryFields='id,slug,name,description,status,event_date,featured,featured_from,featured_to,order_from,order_to,colors,garment_colors,version,preview:starters->0';
 const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const hex=/^#[a-fA-F0-9]{6}$/;
-const blankColors=['black','navy','white','charcoal'];
+const blankColors=Object.keys(shirtColors);
 const problem=(message,status=400)=>Object.assign(new Error(message),{status});
 function field(value,max,label,optional=false){
   if(typeof value!=='string'||(!optional&&!value.trim())||Array.from(value).length>max)throw problem('Check '+label+'.');
@@ -35,7 +36,7 @@ export function occasionValues(body){
   value.colors=unique(array(body.colors,12,'the accent palette').map(color=>{
     if(typeof color!=='string'||!hex.test(color))throw problem('Choose a valid accent color.');return color.toUpperCase();
   }),'accent color');
-  value.garment_colors=unique(array(body.garment_colors,4,'the garment colors'),'garment color');
+  value.garment_colors=unique(array(body.garment_colors,blankColors.length,'the garment colors'),'garment color');
   if(!value.garment_colors.length||!value.garment_colors.every(color=>blankColors.includes(color)))throw problem('Select at least one supported garment color.');
   value.symbols=array(body.symbols,12,'the symbols').map(s=>{
     const key=field(s?.key,64,'the symbol key'),label=field(s.label,60,'the symbol name');

@@ -1,3 +1,4 @@
+import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,blankImage} from './garments.js';
 import {mountWordingHelp} from './wording-help.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {occasionEditor} from './occasion-editor.js';
@@ -37,29 +38,46 @@ document.getElementById('icons').addEventListener('click',event=>{
 for(const id of ['icons','colors'])document.getElementById(id)?.addEventListener('click',()=>occasions.render());
 let catalogPrices=[];
 let catalogLoaded=false;
+const styleInput=document.getElementById('shirt-style');
+for(const garment of garments)styleInput.add(new Option(garment.name,String(garment.id)));
+let preferredStyle=new URLSearchParams(location.search).get('style');
+try{preferredStyle||=sessionStorage.getItem('notai-preferred-style');}catch{}
+styleInput.value=String(garmentFor(preferredStyle)?.id||71);
+window.notaiDesigner.productId=()=>Number(styleInput.value);
+window.notaiBlank=(color,side)=>blankImage(color,side,styleInput.value);
 function displayPrice(){
   const color=window.notaiDesigner.read().shirt;
-  const row=catalogPrices.find(v=>v.color_key===color&&v.size_key===sizeInput.value);
-  const floor=catalogPrices.reduce((low,v)=>!low||v.price_minor<low.price_minor?v:low,null);
-  const price=row?money(row.price_minor,row.currency):floor?'From '+money(floor.price_minor,floor.currency):'$27.99';
+  const rows=catalogPrices.filter(v=>garmentId(v)===Number(styleInput.value));
+  const row=rows.find(v=>v.color_key===color&&v.size_key===sizeInput.value);
+  const floor=rows.reduce((low,v)=>!low||v.price_minor<low.price_minor?v:low,null);
+  const price=row?money(row.price_minor,row.currency):floor?'From '+money(floor.price_minor,floor.currency):catalogLoaded?'Unavailable':'Loading price';
   document.getElementById('preview-price').textContent=price;
   const availability=document.getElementById('shirt-availability');
-  availability.hidden=!catalogLoaded||catalogPrices.some(v=>v.color_key===color);
-  const colors=[...new Set(catalogPrices.map(v=>v.color_key))].join(', ');
-  const message=colors?'You can preview this color. Shirt colors currently available to order are '+colors+'.':'Your design can be saved. Shirt ordering is currently unavailable.';
-  if(availability.textContent!==message)availability.textContent=message;
+  availability.hidden=!catalogLoaded||!!row;
+  availability.textContent=rows.some(v=>v.color_key===color)?'Choose an available size for this shirt style and color.':'This color is not offered for this shirt style. Choose another color or style; your words will stay.';
+  document.getElementById('shirt-style-description').textContent=garmentFor(styleInput.value)?.description||'';
+  const photo=document.getElementById('garment-photo'),image=rows.find(v=>v.color_key===color)?.catalog_image_url;
+  photo.hidden=!image;if(image){photo.src=image;photo.alt=(garmentFor(styleInput.value)?.name||'Shirt')+' in '+colorLabel(color)+' (blank garment)';}
+  if(catalogLoaded){
+    for(const swatch of document.querySelectorAll('#shirts .shirt')){
+      const key=swatch.dataset.color;swatch.style.setProperty('--garment-color',fabricColor(key));
+      swatch.dataset.catalogUnavailable=String(!rows.some(v=>v.color_key===key));
+      swatch.disabled=swatch.dataset.catalogUnavailable==='true'||swatch.dataset.occasionUnavailable==='true';
+      swatch.title=swatch.disabled?'Unavailable for this shirt style or occasion':colorLabel(key);
+    }
+    for(const option of sizeInput.options)option.disabled=!rows.some(v=>v.color_key===color&&v.size_key===option.value);
+  }
   return price;
 }
-client.from('product_variants').select('color_key,size_key,price_minor,currency').eq('active',true)
-  .then(({data})=>{if(Array.isArray(data)){catalogPrices=data;catalogLoaded=true;
-    for(const swatch of document.querySelectorAll('#shirts .shirt')){
-      const color=swatch.textContent.trim();
-      if(!data.some(v=>v.color_key===color.toLowerCase())){
-        swatch.textContent=color+' · Preview only';
-        swatch.setAttribute('aria-label',color+' shirt, preview only');
-      }
-    }
-    displayPrice();}}).catch(()=>{});
+styleInput.onchange=()=>{
+  try{sessionStorage.setItem('notai-preferred-style',styleInput.value);}catch{}
+  displayPrice();updateProofLink();
+  window.notaiDesigner.apply(window.notaiDesigner.read());
+};
+client.from('product_variants').select('color_key,size_key,price_minor,currency,provider_product_id,catalog_image_url').eq('active',true)
+ .then(({data,error})=>{if(error)throw error;if(Array.isArray(data)){catalogPrices=data;catalogLoaded=true;
+   for(const option of styleInput.options){const rows=data.filter(v=>garmentId(v)===Number(option.value));const floor=Math.min(...rows.map(v=>v.price_minor));option.disabled=!rows.length;option.textContent=garmentFor(option.value).name+(rows.length?' — from '+money(floor):' — unavailable');}
+   displayPrice();}}).catch(()=>{document.getElementById('shirt-availability').hidden=false;document.getElementById('shirt-availability').textContent='Prices and availability could not be loaded. Please refresh before ordering.';});
 
 function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt,...(selectedOccasion?{occasion:selectedOccasion}:{})});}
 function apply(d){
@@ -71,14 +89,14 @@ function apply(d){
 }
 function updateProofLink(){
   proofLink.hidden=!proofHref;
-  proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value);
+  proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value)+'&style='+styleInput.value;
   proofLink.textContent=dirty?'Save and review print proof':'Review print proof and order';
 }
 let reviewRequested=false;
 function rememberDraft(){
   try{
     sessionStorage.setItem(draftKey,JSON.stringify({
-      name:name.value,design:payload(),preferred_size:sizeInput.value,design_id:current,expected_revision:revision,
+      name:name.value,design:payload(),preferred_size:sizeInput.value,preferred_style:Number(styleInput.value),design_id:current,expected_revision:revision,
       account_id:account?.user.id||null,review:reviewRequested
     }));
     return true;
@@ -253,6 +271,7 @@ async function init(){
   if(saved&&(!id||saved.design_id===id)&&editVersion===atVersion){
     name.value=saved.name;
     if(shirtSizes.includes(saved.preferred_size))sizeInput.value=saved.preferred_size;
+    if(garmentFor(saved.preferred_style))styleInput.value=String(saved.preferred_style);
     apply(saved.design);
     // Retain the original revision check if another tab saved in the meantime.
     if(id&&Number.isInteger(saved.expected_revision))revision=saved.expected_revision;
@@ -271,7 +290,7 @@ document.getElementById('share-design').addEventListener('click',async()=>{try{r
 document.getElementById('starter').addEventListener('change',e=>{if(!e.target.value)return;const ideas={soccer:['modest, but handsome','and a great soccer player','soccer'],family:['proud of my people','and always cheering them on','heart'],creative:['made of stories','and a little imagination','art'],quiet:['quietly curious','and still figuring it out','books']};const [line1,line2,icon_key]=ideas[e.target.value];const d=payload();apply({...d,line1,line2,icon_key});changed();notify('A starting point. Change the words until they sound like you.');});
 mountWordingHelp({read:payload,apply:design=>{apply(design);changed();}});
 
-function refreshProof(){checkLettering();displayPrice();document.querySelectorAll('#icons .icon').forEach((button,i)=>{const key=Object.keys(icons)[i];button.innerHTML=iconSvg(key,payload().accent_color);button.setAttribute('aria-label',key+' icon');});const img=document.getElementById('canonical-art');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));img.hidden=document.getElementById('front').style.display==='none';const back=document.getElementById('back');let backImage=back.querySelector('img');if(!backImage){backImage=new Image();backImage.alt='Back design. Your unique QR is assigned with your order.';backImage.style.cssText='display:block;width:100%;height:auto';back.replaceChildren(backImage);}backImage.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(payload()));}
+function refreshProof(){const side=document.getElementById('front').style.display==='none'?'back':'front';document.getElementById('shirtPhoto').src=blankImage(payload().shirt_color,side,styleInput.value);checkLettering();displayPrice();document.querySelectorAll('#icons .icon').forEach((button,i)=>{const key=Object.keys(icons)[i];button.innerHTML=iconSvg(key,payload().accent_color);button.setAttribute('aria-label',key+' icon');});const img=document.getElementById('canonical-art');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));img.hidden=document.getElementById('front').style.display==='none';const back=document.getElementById('back');let backImage=back.querySelector('img');if(!backImage){backImage=new Image();backImage.alt='Back design. Your unique QR is assigned with your order.';backImage.style.cssText='display:block;width:100%;height:auto';back.replaceChildren(backImage);}backImage.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(payload()));}
 function checkLettering(){
   const d=payload();
   let first=null;
@@ -288,9 +307,10 @@ const asImage=svg=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 document.getElementById('review-shirt').onclick=()=>{
   const invalid=checkLettering();if(invalid){invalid.focus();return;}
   const d=payload();
-  document.getElementById('review-choice').textContent=(d.occasion?d.occasion.name+' · ':'')+d.shirt_color+' · Size '+sizeInput.value+' · '+displayPrice();
+  if(catalogLoaded&&!catalogPrices.some(v=>garmentId(v)===Number(styleInput.value)&&v.color_key===d.shirt_color&&v.size_key===sizeInput.value)){notify('Choose an available shirt style, color and size before reviewing.',true);sizeInput.focus();return;}
+  document.getElementById('review-choice').textContent=garmentFor(styleInput.value).name+' · '+(d.occasion?d.occasion.name+' · ':'')+d.shirt_color+' · Size '+sizeInput.value+' · '+displayPrice();
   for(const [id,svg] of [['review-front',artwork(d)],['review-back',backArtwork(d)]]){
-    const image=document.getElementById(id);image.src=asImage(svg);image.style.background=d.shirt_color==='white'?'white':d.shirt_color==='navy'?'#162234':d.shirt_color==='charcoal'?'#49494b':'#191919';
+    const image=document.getElementById(id);image.src=asImage(svg);image.style.background=fabricColor(d.shirt_color);
   }
   document.getElementById('review-status').textContent='';
   document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Continue with this design':'Continue to my account';

@@ -12,7 +12,10 @@ export async function verifyShirtStyles(provider=printfulClient()){
       provider.call('GET','/mockup-generator/printfiles/'+id+'?technique=DTG'),
       provider.call('GET','/products/'+id+'/sizes?unit=inches')
     ]);
-    console.log('NOTAI_STYLE_PRODUCT '+JSON.stringify({id,model,product:catalog.product,sizes}));
+    console.log('NOTAI_STYLE_PRODUCT '+JSON.stringify({id,model,currency:catalog.product.currency,files:catalog.product.files?.filter(f=>['front','back','default'].includes(f.id)),description:catalog.product.description}));
+    for(const table of sizes.size_tables||[])for(const measurement of table.measurements||[]){
+      console.log('NOTAI_STYLE_SIZE '+JSON.stringify({id,type:table.type,unit:table.unit,measurement}));
+    }
     for(const color of ['Black','Navy','White','Charcoal','Red','Royal','Sport Grey','Forest Green']){
       const variants=catalog.variants.filter(v=>v.color===color).map(v=>{
         let print=false;try{placements(areas,v.id);print=true;}catch{}

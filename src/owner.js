@@ -1,3 +1,4 @@
+import {garmentId,garmentFor,colorLabel} from './garments.js';
 import {orderList} from './order-list.js';
 import {placedDate} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
@@ -27,10 +28,11 @@ function el(tag,text){const node=document.createElement(tag);node.textContent=te
 function reveal(){$('owner-content').hidden=false;mountOwnerMenu();}
 function clear(){
   $('variant-form').reset();$('variant-id').value='';$('product-name').value='Not AI, Just I - personalized shirt';
-  $('price').value='27.99';$('supplier').value='Manual';
+  $('price').value='27.99';$('supplier').value='Printful';$('product-style').value='71';
 }
 function edit(variant){
   for(const [id,key] of [['variant-id','id'],['sku','sku'],['product-name','product_name'],['color','color_key'],['size','size_key'],['supplier','fulfillment_provider'],['supplier-id','provider_variant_id']])$(id).value=variant[key]||'';
+  $('product-style').value=String(garmentId(variant));
   $('price').value=(variant.price_minor/100).toFixed(2);$('active').checked=variant.active;
   $('variant-form').scrollIntoView({behavior:'smooth'});$('sku').focus({preventScroll:true});
 }
@@ -43,13 +45,22 @@ function renderShop(data){
     $('shipping').value=(data.settings.shipping_minor/100).toFixed(2);$('fulfillment-note').value=data.settings.fulfillment_note;$('ordering-open').checked=data.settings.ordering_open;
   }
   if(!$('products'))return;
-  $('products').replaceChildren();
-  if(!data.variants.length)$('products').append(el('p','No products yet. Add your first garment above.'));
-  for(const variant of data.variants){
-    const card=el('article','');card.className='card';
-    card.append(el('h3',variant.product_name+' · '+variant.color_key+' · '+variant.size_key),el('p',variant.sku+' · '+money(variant.price_minor,variant.currency)+' · '+(variant.active?'Available':'Inactive')));
-    const button=el('button','Edit product');button.className='secondary';button.disabled=!r.database;button.onclick=()=>edit(variant);card.append(button);$('products').append(card);
+  let visible=24;
+  function draw(){
+    const term=$('catalog-search').value.trim().toLowerCase(),style=$('catalog-style').value;
+    const rows=data.variants.filter(v=>(!style||garmentId(v)===Number(style))&&(!term||[v.sku,colorLabel(v.color_key),v.size_key,v.product_name].join(' ').toLowerCase().includes(term)));
+    $('products').replaceChildren();$('catalog-count').textContent=rows.length+' variants · '+rows.filter(v=>v.active).length+' enabled';
+    if(!rows.length)$('products').append(el('p','No matching variants.'));
+    for(const variant of rows.slice(0,visible)){
+      const card=el('article','');card.className='card';
+      card.append(el('h3',(garmentFor(garmentId(variant))?.name||variant.product_name)+' · '+colorLabel(variant.color_key)+' · '+variant.size_key),el('p',variant.sku+' · '+money(variant.price_minor,variant.currency)+' · '+(variant.active?'Enabled':'Inactive')));
+      if(variant.supplier_cost_minor!=null)card.append(el('p','Last checked supplier print cost: '+money(variant.supplier_cost_minor)+' (front and back, before shipping and tax). Live costs may change.'));
+      const button=el('button','Edit product');button.className='secondary';button.disabled=!r.database;button.onclick=()=>edit(variant);card.append(button);$('products').append(card);
+    }
+    $('catalog-more').hidden=visible>=rows.length;
   }
+  $('catalog-style').onchange=$('catalog-search').oninput=()=>{visible=24;draw();};
+  $('catalog-more').onclick=()=>{visible+=24;draw();};draw();
 }
 function renderOrders(data){
   reveal();$('owner-orders').replaceChildren();
@@ -71,7 +82,7 @@ function init(){
   };
   if($('variant-form')){
     $('variant-form').onsubmit=event=>{
-      event.preventDefault();action(event.submitter,{action:'variant',id:$('variant-id').value||null,sku:$('sku').value,product_name:$('product-name').value,color_key:$('color').value,size_key:$('size').value,price_minor:Math.round(Number($('price').value)*100),active:$('active').checked,fulfillment_provider:$('supplier').value,provider_variant_id:$('supplier-id').value});
+      event.preventDefault();action(event.submitter,{action:'variant',id:$('variant-id').value||null,sku:$('sku').value,product_name:$('product-name').value,color_key:$('color').value,size_key:$('size').value,price_minor:Math.round(Number($('price').value)*100),active:$('active').checked,fulfillment_provider:$('supplier').value,provider_variant_id:$('supplier-id').value,provider_product_id:Number($('product-style').value)});
     };
     $('new-product').onclick=clear;clear();
   }

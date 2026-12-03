@@ -1,3 +1,4 @@
+import {garments,garmentId,garmentFor} from './garments.js';
 import {client} from './member.js';
 import {compareVariantSizes} from './design-model.js';
 
@@ -13,9 +14,9 @@ function cell(row, tag, text, scope){
 function showChart(variants){
   const first=variants[0];
   const color=first.color_key.charAt(0).toUpperCase()+first.color_key.slice(1);
-  const title=first.product_name+' · '+color;
+  const title=garmentFor(garmentId(first))?.name||first.product_name;
   const section=document.createElement('section');
-  section.className='card';
+  section.className='card';section.dataset.style=String(garmentId(first));
   const heading=document.createElement('h2');
   heading.textContent=title;
   const table=document.createElement('table');
@@ -45,7 +46,7 @@ function showChart(variants){
 }
 
 const {data,error}=await client.from('product_variants')
-  .select('product_name,color_key,size_key,measurements,fit_notes')
+  .select('product_name,color_key,size_key,measurements,fit_notes,provider_product_id')
   .eq('active',true).order('product_name').order('color_key');
 if(error){
   root.textContent='The size chart could not be loaded. Please try again.';
@@ -53,10 +54,16 @@ if(error){
   const charts=new Map();
   for(const variant of data){
     if(!Object.keys(variant.measurements||{}).length)continue;
-    const key=JSON.stringify([variant.product_name,variant.color_key]);
+    const key=JSON.stringify([garmentId(variant),variant.product_name]);
     if(!charts.has(key))charts.set(key,[]);
-    charts.get(key).push(variant);
+    if(!charts.get(key).some(v=>v.size_key===variant.size_key))charts.get(key).push(variant);
   }
+  const picker=document.createElement('select');picker.id='size-guide-style';const label=document.createElement('label');label.htmlFor=picker.id;label.textContent='Shirt style';picker.add(new Option('All shirt styles',''));
+  for(const garment of garments)if(data.some(v=>garmentId(v)===garment.id))picker.add(new Option(garment.name,String(garment.id)));
+  root.before(label,picker);
   for(const variants of charts.values())showChart(variants);
+  const filter=()=>{for(const section of root.children)section.hidden=!!picker.value&&section.dataset.style!==picker.value;};
+  const requested=new URLSearchParams(location.search).get('style');if(garmentFor(requested))picker.value=requested;
+  picker.onchange=filter;filter();
   if(!charts.size)root.textContent='Size measurements are currently unavailable.';
 }

@@ -107,7 +107,7 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   // An older device reconnecting must not overwrite the signup scan.
   await q('select public.remember_my_shirt($1)',[{token:alexOrder.token,scanned_at:Date.now()-86400000}]);
   const camOrder=await order(cam);
-  assert.equal((await first('select renderer_version from public.order_print_jobs where order_id=$1',[camOrder.id])).renderer_version,'notai-print-v3');
+  assert.equal((await first('select renderer_version from public.order_print_jobs where order_id=$1',[camOrder.id])).renderer_version,'notai-print-v4');
   assert.match(await addressFor(camOrder.token),/^[2-9A-HJ-NP-Z]{8}$/);
   const attr=await first('select referrer_id from public.referral_attributions where order_id=$1',[camOrder.id]);
   assert.equal(attr.referrer_id,bea.profile);

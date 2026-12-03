@@ -7,8 +7,25 @@ const variant={id:variantUuid,sku:'BLACK_M',product_name:'Cotton tee',color_key:
 let body={readiness:{database:true,stripe:false,webhook:false,enabled:false,mode:'missing'},settings:{ordering_open:false,shipping_minor:599,fulfillment_note:'Made to order'},variants:[variant],orders:[{id:order,order_number:7,payment_status:'paid',fulfillment_status:'unfulfilled',total_minor:3398,currency:'USD'}]};const requests=[];
 await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({auth_user_id:uid})}));
 await context.route('**/api/owner',async r=>{if(r.request().method()==='POST'){const b=r.request().postDataJSON();requests.push(b);if(b.action==='settings')body.settings=b;if(b.action==='production')body.orders[0].fulfillment_status='in_production';}await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(r.request().method()==='POST'?{saved:true}:body)});});
-await page.goto('http://127.0.0.1:4179/owner.html');await page.getByText('Payment mode: missing.',{exact:false}).waitFor();await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
-await context.unroute('**/api/owner');await context.route('**/api/owner',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Owner access required.'})}));await page.reload();await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();assert.equal(await page.locator('#owner-content').isVisible(),false);console.log('PASS owner setup/product/shipping/production, non-owner denial, mobile layout');
+await page.goto('http://127.0.0.1:4179/owner.html');await page.getByText('Payment mode: missing.',{exact:false}).waitFor();
+const menu=page.getByRole('navigation',{name:'Owner menu'});
+const toggle=menu.getByRole('button',{name:'Owner menu'});
+await toggle.click();
+assert.deepEqual(await menu.locator('a').evaluateAll(links=>links.map(a=>a.pathname+a.hash)),[
+  '/owner.html','/owner.html#orders','/fulfillment.html','/owner.html#products-and-sizes',
+  '/finances.html','/finance-entry.html','/owner.html#shipping-settings','/owner.html#payments','/owner-access.html'
+]);
+await menu.getByRole('link',{name:'Products and sizes'}).click();
+assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+assert.equal(await page.locator('#products-and-sizes').evaluate(h=>h===document.activeElement),true);
+await page.setViewportSize({width:1280,height:800});
+await menu.locator('[aria-current="location"]').waitFor();
+assert.equal(await menu.locator('[aria-current]').innerText(),'Products and sizes');
+assert.ok((await menu.boundingBox()).x+(await menu.boundingBox()).width<=(await page.locator('main').boundingBox()).x);
+await page.setViewportSize({width:390,height:844});
+await toggle.click();await page.keyboard.press('Escape');assert.equal(await toggle.evaluate(b=>b===document.activeElement),true);
+await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
+await context.unroute('**/api/owner');await context.route('**/api/owner',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Owner access required.'})}));await page.reload();await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();assert.equal(await page.locator('#owner-content').isVisible(),false);assert.equal(await menu.count(),0);console.log('PASS owner setup/product/shipping/production, non-owner denial, mobile layout');
 
 await context.unroute('https://dompwdardnqvmoncawrk.supabase.co/**');
 await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>{
@@ -58,7 +75,7 @@ await context.route('**/api/fulfillment',async route=>{
  queue.printful_submissions={state:'submitted',provider_status:'pending',provider_id:4321,submitted_at:new Date().toISOString()};
  return route.fulfill({json:{state:'submitted',provider_id:4321}});
 });
-await page.goto('http://127.0.0.1:4179/fulfillment.html');await page.getByText('Awaiting your approval.').waitFor();
+await page.goto('http://127.0.0.1:4179/fulfillment.html');await page.getByText('Awaiting your approval.').waitFor();assert.equal(await menu.locator('[aria-current]').textContent(),'Fulfillment desk');
 const readyShirts=page.getByRole('list',{name:'Shirts in order 42'});
 const otherShirts=page.getByRole('list',{name:'Shirts in order 43'}).getByRole('listitem');
 assert.deepEqual(await readyShirts.locator('dt').allTextContents(),['Color','Size','Quantity']);

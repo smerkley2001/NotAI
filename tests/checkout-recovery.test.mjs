@@ -10,7 +10,7 @@ function fixture(options={}){
   const store={
     async rpc(name,args){
       calls.push([name,args]);
-      if(name==='claim_checkout')return {data:options.busy?null:{session_requested:requested,session_id:sessionId}};
+      if(name==='claim_checkout')return {data:options.busy?null:{session_requested:requested,session_id:sessionId,generation:options.generation||0}};
       if(options.finishError)return {error:new Error('database unavailable')};
       return {data:true};
     },
@@ -104,4 +104,10 @@ test('a completed session is preserved for its payment webhook',async()=>{
 test('failed reservation cleanup keeps the same checkout retryable',async()=>{
   const f=fixture({couponError:new Error('unavailable'),finishError:true});
   await assert.rejects(f.run(),{status:503});
+});
+
+test('renewal uses a new Stripe key for the same order and returns to its detail page',async()=>{
+  const f=fixture({generation:2});await f.run();
+  const [session,options]=f.requests[0];assert.equal(options.idempotencyKey,'notai-order-order-fixture-2');
+  assert.equal(session.metadata.checkout_generation,'2');assert.equal(session.cancel_url,'https://example.invalid/order.html?id=order-fixture');
 });

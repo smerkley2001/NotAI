@@ -149,5 +149,24 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  for(const text of ['Original total: $32.99','Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();
  refunded=3299;await page.reload();
  await page.getByText('Net paid: $0.00',{exact:true}).waitFor();
+ let abandoned='unpaid',cancelCount=0;
+ await context.route('**/rest/v1/orders?*',route=>route.fulfill({json:{order_number:19,payment_status:abandoned==='cancelled'?'failed':'pending',fulfillment_status:abandoned==='cancelled'?'cancelled':'unfulfilled',subtotal_minor:2799,shipping_minor:599,tax_minor:0,discount_minor:0,credit_minor:0,total_minor:3398,refunded_minor:0,currency:'USD'}}));
+ await context.route('**/api/order-payment',route=>{
+   const b=route.request().postDataJSON();assert.equal(b.order_id,order);
+   if(b.action==='cancel'){cancelCount++;abandoned='cancelled';}
+   if(b.action==='resume')return route.fulfill({json:{state:'checkout',url:'https://checkout.stripe.com/test-recovery'}});
+   return route.fulfill({json:{state:abandoned}});
+ });
+ await context.route('https://checkout.stripe.com/test-recovery',route=>route.fulfill({contentType:'text/html',body:'Test checkout'}));
+ const detail='http://127.0.0.1:4175/order.html?id='+order;
+ await page.goto(detail);await page.getByRole('button',{name:'Complete payment'}).click();
+ await page.waitForURL('https://checkout.stripe.com/test-recovery');
+ await page.goto(detail);await page.getByRole('button',{name:'Cancel unpaid order'}).click();
+ await page.getByRole('button',{name:'Keep order'}).click();assert.equal(cancelCount,0);
+ await page.getByRole('button',{name:'Cancel unpaid order'}).click();await page.getByRole('button',{name:'Yes, cancel order'}).click();
+ await page.getByText('Cancelled · Unpaid',{exact:true}).waitFor();assert.equal(cancelCount,1);
+ assert.equal(await page.getByRole('button',{name:'Complete payment'}).count(),0);
+ abandoned='processing';await page.reload();await page.getByRole('button',{name:'Refresh payment status'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

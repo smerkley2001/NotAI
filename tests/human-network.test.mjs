@@ -223,6 +223,30 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const remapped=await first("update public.product_variants set provider_variant_id='test-new-mapping' where id=$1 returning "+details,[selected.id]);
   assert.deepEqual(remapped,{fit_notes:null,measurements:{},catalog_image_url:null,supplier_cost_minor:null,supplier_checked_at:null});
   await db.exec('rollback');
+  // Customer recovery uses service-only transitions, the original order and a verified session generation.
+  const recoveryBuyer=await customer('recoverybuyer');
+  await role('authenticated',recoveryBuyer);
+  const recoveryRev=(await first("select public.save_design(null,0,'Recover this',$1) as r",[design])).r.revision_id;
+  await assert.rejects(q("select public.change_unpaid_checkout($1,$2,null,0,'cancel')",[randomUUID(),recoveryBuyer.id]),/permission/);
+  await role('service_role');
+  const recoveryOrder=(await first('select public.prepare_order($1,$2,$3,1,599,null,$4,null,false) as r',[recoveryBuyer.id,recoveryRev,variant,randomUUID()])).r;
+  const change=(session,generation,action,user=recoveryBuyer.id)=>first('select public.change_unpaid_checkout($1,$2,$3,$4,$5) as r',[recoveryOrder.id,user,session,generation,action]);
+  await q("update public.orders set stripe_session_id='cs_old_unpaid',checkout_session_requested=true where id=$1",[recoveryOrder.id]);
+  await assert.rejects(change('cs_old_unpaid',0,'cancel',giver.id),/unavailable/);
+  const expire=()=>q("select public.process_payment('evt_old_unpaid',$1,'expired','cs_old_unpaid',null,0,0,'USD','{}')",[recoveryOrder.id]);
+  await expire();
+  const renewed=(await change('cs_old_unpaid',0,'renew')).r;
+  assert.equal(renewed.order_number,recoveryOrder.order_number);assert.equal(renewed.checkout_generation,1);assert.equal(renewed.payment_status,'pending');
+  await q("select public.process_payment('evt_late_expiration',$1,'expired','cs_old_unpaid',null,0,0,'USD','{}')",[recoveryOrder.id]);
+  await assert.rejects(change('cs_old_unpaid',0,'cancel'),/changed/);
+  const lease=randomUUID();
+  assert.equal((await first('select public.claim_checkout($1,$2,$3) as r',[renewed.id,recoveryBuyer.id,lease])).r.generation,1);
+  await assert.rejects(change(null,1,'cancel'),/changed/);
+  await q('select public.finish_checkout_attempt($1,$2,false,null)',[renewed.id,lease]);
+  assert.equal((await change(null,1,'cancel')).r.fulfillment_status,'cancelled');
+  assert.equal((await change(null,1,'cancel')).r.payment_status,'failed');
+  await assert.rejects(change(null,1,'renew'),/changed/);
+  await db.exec('reset role');
   // Keep the original commerce regression running alongside the new flow.
   await db.exec('begin;\n'+await readFile('supabase/tests/qr_commerce.sql','utf8'));
 });

@@ -29,7 +29,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.goto('http://127.0.0.1:4175/d/'+token);await page.getByRole('button',{name:'Make my own version'}).waitFor();assert.equal(await page.locator('img.proof-art').count(),1);await page.screenshot({path:path.join(tmpdir(),'notai-shared-design-mobile.png'),fullPage:true});
  await page.goto('http://127.0.0.1:4175/s/'+token);await page.getByText('Soccer makes my day.').waitFor();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('notai-referral')).token),token);
  await page.goto('http://127.0.0.1:4175/sizes.html');
- await page.getByRole('table',{name:'Test shirt · Black garment measurements'}).waitFor();
+ await page.getByRole('table',{name:'Bella + Canvas 3001 garment measurements'}).waitFor();
  assert.deepEqual(await page.getByRole('rowheader').allTextContents(),['XS','M','2XL']);
  assert.equal(await page.getByText('Test fit',{exact:true}).count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -94,11 +94,9 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);
  handoffOffline=true;await page.reload();await page.getByText('Shirt handoff status is temporarily unavailable.').waitFor();
  await page.getByText('TRACK123',{exact:false}).waitFor();
- await page.goto('http://127.0.0.1:4175/');assert.equal(await page.locator('#shirts .selected').innerText(),'Black');await page.getByRole('button',{name:'Charcoal shirt, preview only',exact:true}).click();
- await page.locator('#shirt-availability').filter({hasText:'black'}).waitFor();
- assert.equal(await page.locator('#shirt-availability').isVisible(),true);
- await page.getByRole('button',{name:'Black shirt',exact:true}).click();
- assert.equal(await page.locator('#shirt-availability').isVisible(),false);
+ await page.goto('http://127.0.0.1:4175/');assert.equal(await page.locator('#shirts .selected').innerText(),'Black');await page.waitForFunction(()=>document.querySelector('#shirts [data-color=charcoal]').disabled);
+ assert.equal(await page.getByRole('button',{name:'Charcoal shirt',exact:true}).isDisabled(),true);
+ assert.equal(await page.locator('#shirts .selected').innerText(),'Black');
  await page.locator('#starter').selectOption('family');assert.equal(await page.locator('#l1').inputValue(),'proud of my people');await page.screenshot({path:path.join(tmpdir(),'notai-customizer-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
  // A changed size must be reviewed again, and a finished checkout keeps its request identity.

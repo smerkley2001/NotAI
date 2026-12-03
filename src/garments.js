@@ -2,7 +2,7 @@
 export const garments=Object.freeze([
   {id:71,name:'Bella + Canvas 3001',label:'Original',description:'Lightweight, soft jersey with a side-seamed fit. 4.2 oz cotton; heather blends vary.'},
   {id:12,name:'Gildan 64000 Softstyle',label:'Soft everyday tee',description:'Soft ring-spun cotton with a regular fit. 4.5 oz fabric; Sport Grey contains polyester. White may look off-white.'},
-  {id:438,name:'Gildan 5000 Classic',label:'Classic everyday tee',description:'A more structured, classic fit in heavier cotton. 5–5.3 oz fabric; Sport Grey contains polyester.'}
+  {id:438,name:'Gildan 5000 Classic',label:'Classic everyday tee',description:'A more structured, classic fit in heavier cotton. 5–5.3 oz fabric; Sport Grey contains polyester. White may look off-white.'}
 ]);
 export const garmentId=row=>Number(row?.provider_product_id??71);
 export const garmentFor=id=>garments.find(g=>g.id===Number(id));

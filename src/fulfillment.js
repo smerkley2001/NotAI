@@ -1,3 +1,4 @@
+import {mountOwnerMenu} from './owner-menu.js';
 import {client,member,requireWrites,notify,fail,login} from './member.js';
 import {printfulCostRows} from './printful-costs.js';
 
@@ -286,7 +287,7 @@ function orderCard(order){
   return card;
 }
 async function load(after=null){
-  const data=await (await call('/api/fulfillment'+(after?'?after='+encodeURIComponent(after):''))).json();
+  const data=await (await call('/api/fulfillment'+(after?'?after='+encodeURIComponent(after):''))).json();mountOwnerMenu();
   if(!after)root.replaceChildren();else root.querySelector('.load-orders')?.remove();
   if(!after&&!data.orders.length)root.append(el('p','No fully paid orders waiting for fulfillment.'));
   if(!after&&data.returns?.length){

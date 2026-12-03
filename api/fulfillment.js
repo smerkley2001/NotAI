@@ -1,3 +1,4 @@
+import {ownerOrderPage} from '../lib/owner-order-page.js';
 import {dispatchQuietly} from '../lib/shipment-email.js';
 import {owner,merchantWrites} from '../lib/shop.js';
 import {zipSync,strToU8} from 'fflate';
@@ -50,15 +51,19 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      let query=store.from('orders').select('id,order_number,payment_status,fulfillment_status,created_at,order_items(quantity,product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)').eq('payment_status','paid').in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).order('order_number').order('id',{referencedTable:'order_items'}).limit(51);
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,order_items(quantity,product_snapshot),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
-        query=query.gt('order_number',req.query.after);
+        const result=await store.from('orders').select(fields).eq('payment_status','paid')
+          .in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).gt('order_number',req.query.after)
+          .order('order_number').order('id',{referencedTable:'order_items'}).limit(51);
+        if(result.error)throw result.error;
+        return res.status(200).json({orders:result.data.slice(0,50),next:result.data.length>50?result.data[49].order_number:null,returns:[],notices:[]});
       }
-      const orders=await query;
-      if(orders.error)throw orders.error;
+      const page=await ownerOrderPage(store,req.query,fields,true);
       let returns=[],notices=[];
-      if(!req.query.after){
+      if(page.pagination.page===1){
         const [packages,mail]=await Promise.all([
           store.from('shipments').select('id,carrier,tracking_number,returned_at,return_reason,orders(order_number)').not('returned_at','is',null).order('returned_at',{ascending:false}).limit(50),
           store.from('shipment_email_deliveries').select('order_id,shipment_id,state,orders(order_number)').in('state',['pending','sending','review']).order('next_attempt').limit(50)
@@ -66,7 +71,7 @@ export default async function handler(req,res){
         if(packages.error)throw packages.error;if(mail.error)throw mail.error;
         returns=packages.data;notices=mail.data;
       }
-      return res.status(200).json({returns,notices,orders:orders.data.slice(0,50),next:orders.data.length>50?orders.data[49].order_number:null});
+      return res.status(200).json({returns,notices,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

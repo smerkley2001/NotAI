@@ -24,7 +24,7 @@ assert.equal(await menu.locator('[aria-current]').innerText(),'Products and size
 assert.ok((await menu.boundingBox()).x+(await menu.boundingBox()).width<=(await page.locator('main').boundingBox()).x);
 await page.setViewportSize({width:390,height:844});
 await toggle.click();await page.keyboard.press('Escape');assert.equal(await toggle.evaluate(b=>b===document.activeElement),true);
-await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
+await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.locator('#owner-orders').getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
 await context.unroute('**/api/owner');await context.route('**/api/owner',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Owner access required.'})}));await page.reload();await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();assert.equal(await page.locator('#owner-content').isVisible(),false);assert.equal(await menu.count(),0);console.log('PASS owner setup/product/shipping/production, non-owner denial, mobile layout');
 
 await context.unroute('https://dompwdardnqvmoncawrk.supabase.co/**');
@@ -33,9 +33,9 @@ await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>{
  return r.fulfill({json:api.endsWith('/user')?user:api.endsWith('/profiles')?{id:profile,archived_at:null}:{auth_user_id:uid}});
 });
 const garment={product_name:'Bella+Canvas 3001',fulfillment_provider:'Printful',color:'black',size:'2XL'};
-const queue={id:order,order_number:42,order_items:[{product_snapshot:garment,quantity:2}],
+const queue={payment_status:'paid',fulfillment_status:'unfulfilled',id:order,order_number:42,order_items:[{product_snapshot:garment,quantity:2}],
  order_print_jobs:{state:'ready'},printful_submissions:{state:'awaiting_approval'}};
-const preparing={id:shirt,order_number:43,order_print_jobs:{state:'pending'},order_items:[
+const preparing={payment_status:'paid',fulfillment_status:'unfulfilled',id:shirt,order_number:43,order_print_jobs:{state:'pending'},order_items:[
  {product_snapshot:{...garment,color:'navy',size:'S'},quantity:3},
  {product_snapshot:{...garment,color:'white',size:'M'},quantity:1},
  {product_snapshot:{product_name:'Legacy shirt'},quantity:1}]};
@@ -145,6 +145,42 @@ await failedCard.getByRole('button',{name:'Approve and retry'}).click();
 await page.getByText('Printful accepted the retry for order #4321.',{exact:true}).waitFor();
 assert.equal(deskActions.filter(a=>a.action==='approve_printful_retry').length,1);
 assert.equal(await page.getByRole('button',{name:'Retry submission'}).count(),0);
+
+
+for(const [name,endpoint] of [['owner','owner'],['fulfillment','fulfillment']]){
+  const requests=[];
+  await context.route(new RegExp('/api/'+endpoint+'(?:\\?|$)'),route=>{
+    const q=new URL(route.request().url()).searchParams;
+    requests.push(Object.fromEntries(q));
+    const n=Number(q.get('page')||1);
+    const filtered=q.has('from');
+    const total=filtered?0:113;
+    const orders=Array.from({length:Math.max(0,Math.min(25,total-(n-1)*25))},(_,i)=>({
+      ...queue,id:'20000000-0000-4000-8000-'+String((n-1)*25+i+1).padStart(12,'0'),
+      order_number:(n-1)*25+i+1,total_minor:3398,currency:'USD',created_at:'2026-03-09T04:30:00Z'
+    }));
+    return route.fulfill({json:{...(name==='owner'&&!q.has('list')?body:{}),orders,pagination:{page:n,pages:Math.max(1,Math.ceil(total/25)),page_size:25,total}}});
+  });
+  await page.goto('http://127.0.0.1:4179/'+name+'.html');
+  const filters=page.getByRole('form',{name:'Filter orders'});
+  const pages=page.getByRole('form',{name:'Order pages'});
+  await pages.getByRole('button',{name:'Next'}).click();
+  await page.getByText('Showing 26–50 of 113 orders.',{exact:false}).waitFor();
+  await pages.locator('input').fill('5');await pages.getByRole('button',{name:'Go',exact:true}).click();
+  await page.getByText('Showing 101–113 of 113 orders.',{exact:false}).waitFor();
+  assert.equal(await pages.getByRole('button',{name:'Next'}).isDisabled(),true);
+  await page.reload();await page.getByText('Showing 101–113 of 113 orders.',{exact:false}).waitFor();
+  await filters.locator('[name=from]').fill('2026-03-01');await filters.locator('[name=to]').fill('2026-03-15');
+  await filters.locator('[name=production]').selectOption('produced');
+  await filters.locator('[name=payment]').selectOption('refunded');
+  await filters.getByRole('button',{name:'Apply filters'}).click();
+  await page.getByText('No orders match these filters.',{exact:false}).waitFor();
+  assert.equal(requests.at(-1).production,'produced');assert.equal(requests.at(-1).payment,'refunded');
+  assert.ok(!requests.at(-1).page);assert.equal(await pages.isVisible(),false);
+  await filters.getByRole('button',{name:'Reset filters'}).click();await pages.waitFor();
+  assert.equal(await filters.locator('[name=payment]').inputValue(),name==='owner'?'all':'paid');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+}
 
 assert.deepEqual(errors,[]);
 console.log('PASS Fulfillment desk proofs, hold, price reapproval, submission, and tracking on mobile and desktop');

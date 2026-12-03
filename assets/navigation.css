@@ -49,3 +49,17 @@
   #owner-menu-links { padding: 0 12px 12px; }
   .owner-menu a { min-height: 44px; }
 }
+
+.order-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 18px 0 8px; }
+.order-filters label { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; margin: 0; min-width: 0; }
+.order-filters input, .order-filters select { min-width: 0; width: 100%; max-width: 100%; }
+.order-pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+.order-pager[hidden] { display: none; }
+.order-pager label { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.order-pager input { width: 6em; }
+.order-pager button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) {
+  .order-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .order-filters .card-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) { .order-filters { grid-template-columns: minmax(0,1fr); } }

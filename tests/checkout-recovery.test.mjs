@@ -98,7 +98,7 @@ test('known expiration releases the exact bound session',async()=>{
 });
 test('a completed session is preserved for its payment webhook',async()=>{
   const f=fixture({sessionId:'cs_paid',status:'complete'});
-  await assert.rejects(f.run(),{status:409});
+  await assert.rejects(f.run(),{status:409,checkout_state:'finished',order_id:'order-fixture'});
   assert.equal(lastFinish(f).p_abandon,false);
 });
 test('failed reservation cleanup keeps the same checkout retryable',async()=>{

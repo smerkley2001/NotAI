@@ -1,6 +1,6 @@
 export const pageSize=25;
 export const paymentChoices={
-  all:'All payment statuses',paid:'Paid',pending:'Pending payment',failed:'Payment failed',
+  sales:'Paid and partially refunded',all:'All payment statuses',paid:'Paid',pending:'Pending payment',failed:'Payment failed',
   partially_refunded:'Partially refunded',refunded:'Refunded'
 };
 export const productionChoices={

@@ -100,5 +100,34 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('button',{name:'Black shirt',exact:true}).click();
  assert.equal(await page.locator('#shirt-availability').isVisible(),false);
  await page.locator('#starter').selectOption('family');assert.equal(await page.locator('#l1').inputValue(),'proud of my people');await page.screenshot({path:path.join(tmpdir(),'notai-customizer-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+ // A changed size must be reviewed again, and a finished checkout keeps its request identity.
+ let terminalKey;
+ await context.route('**/api/checkout',async route=>{
+   terminalKey=route.request().postDataJSON().request_key;
+   await route.fulfill({status:409,json:{checkout_state:'finished',order_id:order,error:'This checkout has already finished. Check your orders.'}});
+ });
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision);
+ await page.locator('#confirm-proof').check();
+ await page.locator('#variant').selectOption(largeVariant);
+ assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+ await page.locator('#confirm-proof').check();
+ await page.getByRole('button',{name:'Continue to secure checkout'}).click();
+ await page.getByRole('link',{name:'View existing order'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Continue to secure checkout'}).isVisible(),false);
+ assert.equal(await page.getByRole('link',{name:'View existing order'}).getAttribute('href'),'/order.html?id='+order);
+ assert.equal(await page.evaluate(({revision})=>JSON.parse(sessionStorage.getItem('notai-checkout:'+revision+':')).key,{revision}),terminalKey);
+ const offsets=[];
+ await context.route('**/rest/v1/rpc/list_my_designs',async route=>{
+   const offset=route.request().postDataJSON().p_offset;offsets.push(offset);
+   const count=offset===0?24:1;
+   await route.fulfill({json:Array.from({length:count},(_,i)=>({id:revision,name:'Gift design '+(offset+i+1),revision:design}))});
+ });
+ await page.goto('http://127.0.0.1:4175/gift/'+token);
+ await page.getByRole('button',{name:'Load more designs'}).waitFor();
+ await page.getByRole('button',{name:'Load more designs'}).click();
+ await page.getByRole('heading',{name:'Gift design 25',exact:true}).waitFor();
+ assert.deepEqual(offsets,[0,24]);
+ assert.equal(await page.getByRole('button',{name:'Load more designs'}).isVisible(),false);
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

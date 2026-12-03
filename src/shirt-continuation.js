@@ -22,6 +22,8 @@ function guestIdea(userId){
   try{
     const idea={name:validateName(raw.name),design:validateDesign(raw.design),
       size:shirtSizes.includes(raw.preferred_size)?raw.preferred_size:null,...(raw.review===true?{review:true}:{})};
+    // Published artwork is recovered from the immutable occasion edition.
+    if(idea.design.occasion?.symbol)delete idea.design.occasion.symbol.image;
     const signature=JSON.stringify(idea);
     const previous=read(sessionStorage,'notai-onboarding-draft');
     if(previous?.signature===signature&&previous.owner&&previous.owner!==userId)return null;

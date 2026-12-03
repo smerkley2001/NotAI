@@ -20,7 +20,7 @@ export function safeNext(value) {
  }
  // Only explicitly allowed account pages can be a post-login destination.
  if(typeof value==='string'&&/^\/gift\/[a-f0-9]{32}$/.test(value))return value;
- return ['/', '/index.html', '/account.html','/designs.html','/orders.html','/credits.html','/network.html','/gifts.html','/shares.html','/owner.html','/owner-access.html','/finances.html','/fulfillment.html','/wearer.html'].includes(value) ? value : '/account.html';
+ return ['/', '/index.html', '/account.html','/designs.html','/orders.html','/credits.html','/network.html','/gifts.html','/shares.html','/owner.html','/owner-access.html','/owner-occasions.html','/finances.html','/fulfillment.html','/wearer.html'].includes(value) ? value : '/account.html';
 }
 export function validatePassword(password,confirmation) {
  if(password.length<12) throw new Error('Use at least 12 characters for your password.');

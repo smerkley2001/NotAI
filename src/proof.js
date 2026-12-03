@@ -7,12 +7,14 @@ export function artwork(design,{legacy=false}={}){
   const key=d.font_key,headline={key,weight:700,size:150,fill:ink};
   const start=500-textWidth('Just I.',key,700,150)/2;
   const line=(value,y)=>lettering(value,{key,size:65,y,fill:ink,...(legacy?{width:Math.min(800,Math.max(1,Array.from(value).length)*38)}:{maxWidth:800})});
+  const uploaded=d.occasion?.symbol?.image;
+  const symbol=uploaded?`<image xmlns:xlink="http://www.w3.org/1999/xlink" x="445" y="770" width="110" height="110" preserveAspectRatio="xMidYMid meet" xlink:href="${uploaded}"/>`:iconGroup(d.icon_key,d.accent_color);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="3600" viewBox="0 0 1000 1200"><title>${escapeXml('Not AI, Just I. '+d.line1+' '+d.line2)}</title>`+
     lettering('Not AI,',{...headline,y:310})+
     lettering('Just ',{...headline,x:start,y:470,anchor:'start'})+
     lettering('I.',{...headline,x:start+textWidth('Just ',key,700,150),y:470,anchor:'start',fill:d.accent_color})+
     `<path d="M390 525h220" stroke="${d.accent_color}" stroke-width="14"/>`+
-    line(d.line1,650)+line(d.line2,720)+iconGroup(d.icon_key,d.accent_color)+'</svg>';
+    line(d.line1,650)+line(d.line2,720)+symbol+'</svg>';
 }
 export function proofImage(d){const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));img.alt=`Print proof: Not AI, Just I. ${d.line1}. ${d.line2}.`;img.className='proof-art';img.style.background=d.shirt_color==='white'?'#fff':({black:'#141414',navy:'#17263c',charcoal:'#46474a'}[d.shirt_color]);return img;}
 

@@ -3,7 +3,8 @@ const groups = [
     ['Dashboard', '/owner.html'],
     ['Orders', '/owner.html#orders'],
     ['Fulfillment desk', '/fulfillment.html'],
-    ['Products and sizes', '/owner.html#products-and-sizes']
+    ['Products and sizes', '/owner.html#products-and-sizes'],
+    ['Occasions', '/owner-occasions.html']
   ]],
   ['Finances', [
     ['Shop finances', '/finances.html'],

@@ -10,7 +10,7 @@ export const productionChoices={
 };
 export const openStages=['unfulfilled','in_production','partially_shipped'];
 export function defaults(desk){
-  return {from:'',to:'',payment:desk?'paid':'all',production:desk?'open':'all',page:1};
+  return {from:'',to:'',occasion:'',payment:desk?'paid':'all',production:desk?'open':'all',page:1};
 }
 export function placedDate(value){
   return value?new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric'}).format(new Date(value)):'';

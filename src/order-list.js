@@ -1,3 +1,4 @@
+import {client} from './member.js';
 import {defaults,paymentChoices,productionChoices,pageSize} from './order-filters.js';
 
 export function orderList({desk=false,root,fetchPage,render,onError}){
@@ -17,9 +18,18 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
   const form=document.createElement('form');
   form.className='order-filters';
   form.setAttribute('aria-label','Filter orders');
-  form.innerHTML='<label>From date <input type="date" name="from"></label><label>Through date <input type="date" name="to"></label><label>Payment <select name="payment" aria-label="Payment status"></select></label><label>Production <select name="production" aria-label="Production status"></select></label><div class="card-actions"><button class="primary" type="submit">Apply filters</button><button class="secondary" type="button" name="clear">Reset filters</button></div>';
+  form.innerHTML='<label>From date <input type="date" name="from"></label><label>Through date <input type="date" name="to"></label><label>Payment <select name="payment" aria-label="Payment status"></select></label><label>Production <select name="production" aria-label="Production status"></select></label><label>Occasion <select name="occasion"><option value="">All occasions</option></select></label><div class="card-actions"><button class="primary" type="submit">Apply filters</button><button class="secondary" type="button" name="clear">Reset filters</button></div>';
   for(const [name,choices] of Object.entries({payment:paymentChoices,production:productionChoices})){
     for(const [value,label] of Object.entries(choices))form.elements[name].add(new Option(label,value));
+  }
+  async function fillOccasions(){
+    const {data}=await client.auth.getSession();
+    if(!data.session)return;
+    const response=await fetch('/api/owner?list=occasions',{headers:{Authorization:'Bearer '+data.session.access_token}});
+    if(!response.ok)return;
+    const {occasions}=await response.json();
+    for(const item of occasions||[])form.elements.occasion.add(new Option(item.name,item.id));
+    form.elements.occasion.value=state.occasion;
   }
   const summary=document.createElement('p');
   summary.className='hint';summary.setAttribute('role','status');summary.tabIndex=-1;
@@ -41,10 +51,10 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
       const data=await fetchPage(q,full);
       if(seq!==version)return false;
       render(data);
-      if(!form.isConnected){root.before(form,summary);root.after(pager);}
+      if(!form.isConnected){root.before(form,summary);root.after(pager);fillOccasions().catch(()=>{});}
       const info=data.pagination||{total:data.orders.length,page:1,pages:1,page_size:pageSize};
       state={...next,page:info.page};
-      for(const k of ['from','to','payment','production'])form.elements[k].value=state[k];
+      for(const k of ['from','to','payment','production','occasion'])form.elements[k].value=state[k];
       const focusNote=data.focus_missing?'The linked order is outside this view. ':'';
       const first=(info.page-1)*info.page_size;
       summary.textContent=focusNote+(info.total?'Showing '+(first+1)+'–'+(first+data.orders.length)+' of '+info.total+' orders.':'No orders match these filters.')+' Dates are in U.S. Central time.';

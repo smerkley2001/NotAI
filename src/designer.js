@@ -1,4 +1,5 @@
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
+import {occasionEditor} from './occasion-editor.js';
 import {iconSvg} from './icons-svg.js';
 import {artwork,shirtPreview} from './proof.js';
 import {unsupportedCharacters} from './print-lettering.js';
@@ -18,6 +19,21 @@ const revisionSelect=document.getElementById('revision-select');
 const proofLink=document.getElementById('proof-link');
 const sizeInput=document.getElementById('shirt-size');
 const draftKey='notai-unsaved-design';
+let selectedOccasion=null;
+const originalRead=window.notaiDesigner.read;
+window.notaiDesigner.read=()=>({...originalRead(),...(selectedOccasion?{occasion:selectedOccasion}:{})});
+const occasions=occasionEditor({
+  read:payload,change:d=>{apply(d);changed();},
+  edited:()=>Boolean(dirty||current||draftId),
+  customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))
+});
+// Choosing a standard icon explicitly replaces the uploaded occasion symbol.
+document.getElementById('icons').addEventListener('click',event=>{
+  if(event.target.closest('button')&&selectedOccasion?.symbol){
+    const {symbol,...occasion}=selectedOccasion;selectedOccasion=occasion;
+  }
+},true);
+for(const id of ['icons','colors'])document.getElementById(id)?.addEventListener('click',()=>occasions.render());
 let catalogPrices=[];
 let catalogLoaded=false;
 function displayPrice(){
@@ -44,11 +60,13 @@ client.from('product_variants').select('color_key,size_key,price_minor,currency'
     }
     displayPrice();}}).catch(()=>{});
 
-function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt});}
+function payload(){const d=window.notaiDesigner.read();return validateDesign({line1:d.line1,line2:d.line2,icon_key:Object.keys(icons).find(k=>icons[k]===d.symbol),font_key:Object.keys(fonts).find(k=>fonts[k]===d.font),accent_color:d.accent,shirt_color:d.shirt,...(selectedOccasion?{occasion:selectedOccasion}:{})});}
 function apply(d){
   loading=true;
+  selectedOccasion=d.occasion||null;
   try{window.notaiDesigner.apply({line1:d.line1,line2:d.line2,symbol:icons[d.icon_key],font:fonts[d.font_key],accent:d.accent_color,shirt:d.shirt_color});}
   finally{loading=false;}
+  occasions.render();
 }
 function updateProofLink(){
   proofLink.hidden=!proofHref;
@@ -245,6 +263,7 @@ async function init(){
   }else if(id&&!dirty)notify(`Saved version ${revision}.`);
 }
 initialization=init();
+initialization.then(()=>occasions.init()).catch(()=>{});
 initialization.catch(fail);
 
 document.getElementById('share-design').addEventListener('click',async()=>{try{requireWrites();if(dirty||!current)throw new Error('Save your current design before sharing.');const r=await client.rpc('share_design',{p_revision:revisionSelect.options[0].value,p_revoke:null});if(r.error)throw r.error;const out=document.getElementById('share-url');out.hidden=false;out.value='https://notaijusti.com/d/'+r.data;notify('Link created. Anyone with this link can view this saved version. Manage or revoke links in My shares.');}catch(e){fail(e);}});
@@ -268,7 +287,7 @@ const asImage=svg=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 document.getElementById('review-shirt').onclick=()=>{
   const invalid=checkLettering();if(invalid){invalid.focus();return;}
   const d=payload();
-  document.getElementById('review-choice').textContent=d.shirt_color+' · Size '+sizeInput.value+' · '+displayPrice();
+  document.getElementById('review-choice').textContent=(d.occasion?d.occasion.name+' · ':'')+d.shirt_color+' · Size '+sizeInput.value+' · '+displayPrice();
   for(const [id,svg] of [['review-front',artwork(d)],['review-back',backArtwork(d)]]){
     const image=document.getElementById(id);image.src=asImage(svg);image.style.background=d.shirt_color==='white'?'white':d.shirt_color==='navy'?'#162234':d.shirt_color==='charcoal'?'#49494b':'#191919';
   }

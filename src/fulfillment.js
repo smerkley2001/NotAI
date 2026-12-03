@@ -92,7 +92,8 @@ function orderedShirts(order){
   for(const item of order.order_items){
     const product=item.product_snapshot||{},row=el('li');
     row.append(el('strong',product.product_name||'Shirt'),garmentChoices(product,item.quantity??null));
-    list.append(row);
+    if(item.occasion_name)row.append(el('p',item.occasion_name));
+      list.append(row);
   }
   return list;
 }

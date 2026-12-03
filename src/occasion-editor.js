@@ -1,0 +1,150 @@
+import {icons} from './design-model.js';
+import {iconSvg} from './icons-svg.js';
+import {inRange} from './occasion-ordering.js';
+import {publicOccasions,occasionSnapshot,ideaDesign,element,orderingNote} from './occasion-public.js';
+
+export function occasionEditor({read,change,edited,customWords}){
+  const byId=id=>document.getElementById(id);
+  const select=byId('occasion-select'),ideas=byId('occasion-ideas'),style=byId('occasion-style');
+  const features=byId('featured-occasions'),hint=byId('occasion-description');
+  const incoming=new URLSearchParams(location.search);
+  let published=[];
+  const details=new Map();
+  let selectionRequest=0;
+  async function loadCollection(summary){
+    if(!summary)return;
+    if(!details.has(summary.id)){
+      const full=await publicOccasions(summary.slug);
+      if(full.status!=='published')throw new Error('This collection is no longer available.');
+      details.set(summary.id,full);
+    }
+    return details.get(summary.id);
+  }
+  async function choose(summary,after){
+    const request=++selectionRequest;
+    try{
+      const full=await loadCollection(summary);
+      if(request!==selectionRequest)return;
+      if(selectOccasion(full))after?.(full);
+      render();
+    }catch(error){
+      if(request!==selectionRequest)return;
+      render();hint.hidden=false;hint.textContent=error.message;
+    }
+  }
+  function button(label,action,cls){
+    const b=element('button',label,cls);b.type='button';b.onclick=action;return b;
+  }
+  function permitted(o,color){return !o||!o.garment_colors.length||o.garment_colors.includes(color);}
+  function selectOccasion(o){
+    let d=read();
+    if(d.occasion?.id===o?.id)return true;
+    if((d.occasion?.symbol||d.icon_key==='tree')&&d.occasion?.id!==o?.id){
+      if(!confirm('Switch collections and replace this occasion symbol with a star? Your words will stay.'))return false;
+      d={...d,icon_key:'star'};
+    }
+    if(!permitted(o,d.shirt_color)){
+      const color=o.garment_colors[0];
+      if(!confirm('This collection uses '+o.garment_colors.join(', ')+'. Switch the shirt to '+color+' and keep your wording?'))return false;
+      d={...d,shirt_color:color};
+    }
+    change({...d,occasion:o?occasionSnapshot(o):null});
+    return true;
+  }
+  function useIdea(o,idea){
+    const d=read();
+    if((d.line1!==idea.line1||d.line2!==idea.line2)&&customWords()&&!confirm('Replace your two lines with this idea?'))return;
+    const suggested=ideaDesign(o,idea);
+    change({...suggested,font_key:d.font_key,shirt_color:permitted(o,d.shirt_color)?d.shirt_color:suggested.shirt_color});
+  }
+  function render(){
+    const d=read(),saved=d.occasion,o=details.get(saved?.id);
+    const active=document.activeElement;
+    const focusKey=(ideas.contains(active)||style.contains(active))&&active.dataset.choice;
+    if(saved?.symbol?.image)document.querySelector('#icons .selected')?.classList.remove('selected');
+    select.querySelector('[data-historical]')?.remove();
+    if(saved&&!published.some(p=>p.id===saved.id)){
+      const old=new Option(saved.name+' (saved design)',saved.id);old.dataset.historical='';select.add(old);
+    }
+    select.value=saved?.id||'';
+    hint.textContent=o?[o.description,orderingNote(o)].filter(Boolean).join(' '):saved?'Your saved occasion artwork.':'';
+    hint.hidden=!hint.textContent;
+    byId('everyday-starters').hidden=!!saved;
+    ideas.replaceChildren();style.replaceChildren();
+    for(const b of document.querySelectorAll('#shirts .shirt')){
+      const garment=b.getAttribute('aria-label').split(' ')[0].toLowerCase();
+      b.disabled=!permitted(o,garment);
+      b.title=b.disabled?'Unavailable for '+o.name:'';
+    }
+    if(!o)return;
+    for(const [i,idea] of o.starters.entries()){
+      const b=button('',()=>useIdea(o,idea),'occasion-idea');
+      b.dataset.choice='idea-'+i;
+      b.append(element('strong',idea.name),element('span',[idea.line1,idea.line2].filter(Boolean).join(' / ')));ideas.append(b);
+    }
+    if(ideas.childElementCount)ideas.append(button('Write my own words',()=>byId('l1').focus(),'occasion-own'));
+    if(o.colors.length){
+      const palette=element('div',undefined,'occasion-palette');
+      for(const color of o.colors){
+        const b=button('',()=>change({...read(),accent_color:color}));b.setAttribute('aria-label','Use accent '+color);
+        b.dataset.choice='accent-'+color;b.title=color;b.style.backgroundColor=color;b.setAttribute('aria-pressed',String(color.toLowerCase()===d.accent_color.toLowerCase()));palette.append(b);
+      }
+      style.append(element('p',o.name+' colors','occasion-label'),palette);
+    }
+    if(o.symbols.length){
+      const symbols=element('div',undefined,'occasion-symbols');
+      for(const s of o.symbols){
+        if(!s.image&&!Object.hasOwn(icons,s.key))continue;
+        const b=button('',()=>change({...read(),icon_key:s.image?'star':s.key,occasion:occasionSnapshot(o,s)}));
+        b.dataset.choice='symbol-'+s.key;
+        b.setAttribute('aria-pressed',String(s.image?d.occasion?.symbol?.key===s.key:!d.occasion?.symbol?.image&&d.icon_key===s.key));
+        if(s.image){const img=new Image();img.alt='';img.src=s.image;b.append(img);}
+        else{b.innerHTML=iconSvg(s.key,d.accent_color);}
+        b.append(element('span',s.label));symbols.append(b);
+      }
+      if(symbols.childElementCount)style.append(element('p',o.name+' symbols','occasion-label'),symbols);
+    }
+    if(focusKey)document.querySelector('[data-choice="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
+  }
+  select.onchange=()=>{
+    const o=published.find(p=>p.id===select.value);
+    choose(o);
+  };
+  async function init(){
+    try{
+      published=await publicOccasions();
+      const saved=published.find(p=>p.id===read().occasion?.id);
+      if(saved)await loadCollection(saved);
+      for(const o of published)select.add(new Option(o.name,o.id));
+      for(const featured of published.filter(o=>o.featured&&inRange(o.featured_from,o.featured_to))){
+        const seasonal=button('',()=>choose(featured,()=>{
+            byId('occasion-controls').scrollIntoView({block:'start'});
+            select.focus({preventScroll:true});
+        }),'occasion-feature');
+        const symbolKey=featured.starters[0]?.icon_key;
+        if(Object.hasOwn(icons,symbolKey)){
+          const mark=element('span',undefined,'occasion-feature-symbol');mark.setAttribute('aria-hidden','true');
+          mark.innerHTML=iconSvg(symbolKey);
+          seasonal.append(mark);
+        }
+        seasonal.append(element('span','Design for '+featured.name));features.append(seasonal);
+      }
+      render();
+      const slug=incoming.get('occasion');
+      if(!slug)return;
+      const cleaned=new URL(location.href);
+      cleaned.searchParams.delete('occasion');cleaned.searchParams.delete('idea');
+      window.history.replaceState(window.history.state,'',cleaned.pathname+cleaned.search+cleaned.hash);
+      const found=published.find(o=>o.slug===slug);
+      if(!found){hint.hidden=false;hint.textContent='This occasion is no longer available to start. Your design is here.';return;}
+      if(edited()&&read().occasion?.id!==found.id&&!confirm('Use '+found.name+' with your current design? Cancel to continue your existing design.'))return;
+      const i=incoming.get('idea');
+      await choose(found,full=>{
+        if(i!==null&&/^\d+$/.test(i)&&full.starters[Number(i)])useIdea(full,full.starters[Number(i)]);
+      });
+    }catch{
+      if(incoming.has('occasion')){hint.hidden=false;hint.textContent='Could not load this occasion. Refresh to try again. Your design is safe.';}
+    }
+  }
+  return {init,render};
+}

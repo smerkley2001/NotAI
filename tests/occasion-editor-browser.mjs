@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {extname} from 'node:path';
+import {chromium} from 'playwright';
+
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
+const christmas={
+  id:'21e5ec93-5200-4fd8-b75b-000000000021',slug:'christmas',name:'Christmas',version:1,status:'published',
+  description:'Wear a little Christmas cheer.',featured:true,colors:['#D83441'],garment_colors:['charcoal','black'],
+  symbols:[{key:'tree',label:'Christmas tree',image:null},{key:'ribbon',label:'Ribbon',image:png}],
+  starters:[{name:'A little merry',line1:'Here for the carols',line2:'and the cookies',icon_key:'tree',accent_color:'#D83441'}]
+};
+const server=createServer(async(req,res)=>{
+  try{
+    const {pathname}=new URL(req.url,'http://localhost');
+    const file=await readFile(new URL('../dist'+(pathname==='/'?'/index.html':pathname),import.meta.url));
+    const types={'.css':'text/css','.js':'text/javascript','.png':'image/png','.ttf':'font/ttf'};
+    res.writeHead(200,{'Content-Type':types[extname(pathname)]||'text/html'}).end(file);
+  }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+let browser;
+try{
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://*.supabase.co/**',r=>r.fulfill({json:[]}));
+  const {symbols,starters,...summary}=christmas;
+  await page.route('**/api/occasions*',r=>r.fulfill({json:r.request().url().includes('?slug=')?{occasion:christmas}:{occasions:[{...summary,starters:starters.slice(0,1)}]}}));
+  const base='http://127.0.0.1:'+server.address().port;
+  let consent=true;page.on('dialog',dialog=>dialog.type()!=='confirm'||consent?dialog.accept():dialog.dismiss());
+  await page.goto(base+'/?ref=keep');
+  const select=page.locator('#occasion-select'),feature=page.getByRole('button',{name:'Design for Christmas',exact:true});
+  await feature.waitFor();
+  assert.equal(await select.inputValue(),'');
+  const words=await page.locator('#l1').inputValue();
+  await feature.click();
+  await page.locator('.occasion-idea').first().waitFor();
+  assert.equal(await select.inputValue(),christmas.id);
+  assert.equal(await page.locator('#l1').inputValue(),words);
+  await page.locator('.occasion-idea').first().click();
+  assert.equal(await page.locator('#l1').inputValue(),christmas.starters[0].line1);
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.slug),'christmas');
+  assert.equal(await page.locator('#shirts .shirt[aria-label^="White" i]').isDisabled(),true);
+  await page.getByRole('button',{name:'Ribbon',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.symbol.image),png);
+  assert.equal(await page.locator('#icons .selected').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Ribbon',exact:true}).evaluate(x=>x===document.activeElement),true);
+  assert.ok(decodeURIComponent(await page.locator('#canonical-art').getAttribute('src')).includes(png));
+  await page.locator('#l1').fill('My personal words');
+  consent=false;
+  await page.goto(base+'/?ref=keep&occasion=christmas&idea=0');
+  await feature.waitFor();
+  assert.equal(await page.locator('#l1').inputValue(),'My personal words');
+  assert.equal(new URL(page.url()).search,'?ref=keep');
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.symbol.image),png);
+  await select.selectOption('');
+  assert.equal(await select.inputValue(),christmas.id);
+  consent=true;
+  await select.selectOption('');
+  assert.equal(await page.locator('#l1').inputValue(),'My personal words');
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion),undefined);
+  await page.goto(base+'/occasions.html?slug=christmas');
+  await page.getByRole('heading',{name:'Christmas',exact:true}).waitFor();
+  await page.locator('.mockup-art').first().evaluate(img=>img.decode());
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.getByRole('link',{name:'Make this yours'}).click();
+  await feature.waitFor();
+  await page.locator('.occasion-idea').first().waitFor();
+  assert.equal(await select.inputValue(),christmas.id);
+  assert.equal(await page.locator('#l1').inputValue(),christmas.starters[0].line1);
+  await page.getByRole('button',{name:'Ribbon',exact:true}).click();
+  await page.locator('#icons .icon').first().click();
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.symbol),undefined);
+  assert.equal(await page.getByRole('button',{name:'Ribbon',exact:true}).getAttribute('aria-pressed'),'false');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: everyday and occasion editing, preserved referral query and drafts, collection proof and starter links');
+}finally{
+  await browser?.close();server.close();
+}

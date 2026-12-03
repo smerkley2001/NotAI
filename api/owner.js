@@ -1,7 +1,12 @@
 import {ownerOrderPage} from '../lib/owner-order-page.js';
 import {db,noStore,respondError,validUuid} from '../lib/server.js';import {owner,settings,readiness,ready,validateSettings,validateVariant,merchantWrites} from '../lib/shop.js';
 export default async function handler(req,res){noStore(res);if(!['GET','POST'].includes(req.method))return res.status(405).end();try{await owner(req);const r=readiness();if(req.method==='GET'){if(!r.database)return res.status(200).json({readiness:r,settings:null,variants:[],orders:[]});const store=db();
- const orders=ownerOrderPage(store,req.query||{},'id,order_number,payment_status,fulfillment_status,created_at,total_minor,currency,order_items(product_snapshot)');
+ if(req.query?.list==='occasions'){
+   const choices=await store.from('occasions').select('id,name').order('name');
+   if(choices.error)throw choices.error;
+   return res.status(200).json({occasions:choices.data});
+ }
+ const orders=ownerOrderPage(store,req.query||{},'id,order_number,payment_status,fulfillment_status,created_at,total_minor,currency,order_items(product_snapshot,occasion_name:personalization_snapshot->occasion->>name)');
  if(req.query?.list==='orders')return res.status(200).json(await orders);
  const [s,v,page]=await Promise.all([settings(store),store.from('product_variants').select('*').order('created_at'),orders]);
  if(v.error)throw v.error;

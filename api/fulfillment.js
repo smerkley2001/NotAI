@@ -54,7 +54,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,shipments(carrier,tracking_number,shipped_at),order_disputes(dispute_id,status,amount_minor,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,shipments(carrier,tracking_number,shipped_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
@@ -73,7 +73,7 @@ export default async function handler(req,res){
         const [packages,mail,disputeRows]=await Promise.all([
           store.from('shipments').select('id,carrier,tracking_number,returned_at,return_reason,orders(order_number)').not('returned_at','is',null).order('returned_at',{ascending:false}).limit(50),
           store.from('shipment_email_deliveries').select('order_id,shipment_id,state,orders(order_number)').in('state',['pending','sending','review']).order('next_attempt').limit(50),
-          store.from('order_disputes').select('dispute_id,order_id,status,amount_minor,evidence_due,orders(order_number,fulfillment_status)').not('status','in','(won,warning_closed,prevented,lost)').order('evidence_due',{nullsFirst:false}).limit(50)
+          store.from('order_disputes').select('dispute_id,order_id,status,amount_minor,currency,evidence_due,orders(order_number,fulfillment_status)').not('status','in','(won,warning_closed,prevented,lost)').order('evidence_due',{nullsFirst:false}).limit(50)
         ]);
         if(packages.error)throw packages.error;if(mail.error)throw mail.error;
         if(disputeRows.error)throw disputeRows.error;

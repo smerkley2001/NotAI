@@ -2,7 +2,7 @@
 create table public.order_disputes (
   dispute_id text primary key, order_id uuid not null references public.orders(id),
   status text not null, amount_minor bigint not null check(amount_minor>=0),
-  currency text not null, balance_net_minor bigint not null, evidence_due timestamptz,
+  currency text not null, balance_net_minor bigint, evidence_due timestamptz,
   notice_version uuid not null default gen_random_uuid(), notice_sent_at timestamptz,
   event_time bigint not null, updated_at timestamptz not null default now()
 );
@@ -61,7 +61,7 @@ create function public.record_order_dispute(p_order uuid,p_intent text,p_id text
 declare o public.orders;
 begin
   select * into strict o from public.orders where id=p_order for update;
-  if o.stripe_payment_intent is distinct from p_intent or o.currency is distinct from p_currency or
+  if o.stripe_payment_intent is distinct from p_intent or p_currency !~ '^[A-Z]{3}$' or
     p_status not in ('warning_needs_response','warning_under_review','warning_closed','needs_response','under_review','won','lost','prevented') then
     raise exception 'Dispute requires reconciliation';end if;
   insert into public.order_disputes(dispute_id,order_id,status,amount_minor,currency,balance_net_minor,evidence_due,event_time)
@@ -266,10 +266,10 @@ AS $function$declare actor uuid:=auth.uid();result jsonb;begin
  case when bool_and(cogs_complete and fees_complete) or count(*)=0 then coalesce(sum(contribution),0) else null end as contribution,
  coalesce(sum(gross_profit) filter(where cogs_complete),0) as reviewed_gross_profit,count(*) filter(where cogs_complete) as reviewed_orders from selected),
  page as(select s.*, d.dispute_count, d.dispute_net from selected s left join lateral
- (select count(*) as dispute_count,coalesce(sum(balance_net_minor),0) as dispute_net from public.order_disputes where order_id=s.id) d on true
+ (select count(*) as dispute_count, case when count(balance_net_minor)=count(*) then coalesce(sum(balance_net_minor),0) end as dispute_net from public.order_disputes where order_id=s.id) d on true
  order by created_at desc,id desc limit p_page_size offset p_offset),
  expenses as(select coalesce(sum(amount_minor),0) as operating_expenses from notai_private.finance_entries where category like 'opex_%' and basis='actual' and occurred_on between p_from and p_to)
- select jsonb_build_object('currency','USD','dispute_net',(select coalesce(sum(d.balance_net_minor),0) from public.order_disputes d join selected on selected.id=d.order_id),'summary',(select to_jsonb(s)||jsonb_build_object('gross_margin_percent',case when s.gross_profit is not null and s.net_revenue>0 then round(100.0*s.gross_profit/s.net_revenue,2) else null end,'operating_expenses',e.operating_expenses,'after_expenses',case when s.contribution is not null then s.contribution-e.operating_expenses else null end) from summary s cross join expenses e),'orders',coalesce((select jsonb_agg(to_jsonb(page) order by created_at desc,id desc) from page),'[]'::jsonb),
+ select jsonb_build_object('currency','USD','dispute_count',(select count(*) from public.order_disputes d join selected on selected.id=d.order_id),'dispute_net',(select case when count(d.balance_net_minor)=count(*) then coalesce(sum(d.balance_net_minor),0) end from public.order_disputes d join selected on selected.id=d.order_id),'summary',(select to_jsonb(s)||jsonb_build_object('gross_margin_percent',case when s.gross_profit is not null and s.net_revenue>0 then round(100.0*s.gross_profit/s.net_revenue,2) else null end,'operating_expenses',e.operating_expenses,'after_expenses',case when s.contribution is not null then s.contribution-e.operating_expenses else null end) from summary s cross join expenses e),'orders',coalesce((select jsonb_agg(to_jsonb(page) order by created_at desc,id desc) from page),'[]'::jsonb),
  'entries',coalesce((select jsonb_agg(to_jsonb(e) order by e.occurred_on desc,e.created_at desc,e.id desc) from(select f.*,exists(select 1 from notai_private.finance_entries r where r.reverses_id=f.id) as reversed from notai_private.finance_entries f where (p_order is not null and f.order_id=p_order) or (p_order is null and f.occurred_on between p_from and p_to) order by f.occurred_on desc,f.created_at desc,f.id desc limit p_page_size offset p_offset)e),'[]'::jsonb),
  'cost_sources',case when p_order is not null then (
    select jsonb_build_object(
@@ -418,3 +418,25 @@ begin
 end $$;
 revoke all on function public.prepare_replacement_order(uuid,uuid,uuid,uuid,integer,bigint,text,uuid,text,boolean) from public,anon,authenticated;
 grant execute on function public.prepare_replacement_order(uuid,uuid,uuid,uuid,integer,bigint,text,uuid,text,boolean) to service_role;
+
+CREATE OR REPLACE FUNCTION notai_private.guard_printful_handoff()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare target uuid;begin
+  if tg_table_name='orders' then
+    if old.fulfillment_status=new.fulfillment_status or new.fulfillment_status<>'in_production' then return new;end if;
+    target=new.id;
+    if exists(select 1 from public.printful_submissions where order_id=target and submitted_at is not null) then return new;end if;
+    if notai_private.dispute_hold(target) then raise exception 'Production on hold for payment dispute';end if;
+  else
+    if new.provider_shipment_id not like 'manual:%' then return new;end if;
+    target=new.order_id;
+  end if;
+  if exists(select 1 from public.order_items where order_id=target and product_snapshot->>'fulfillment_provider'='Printful') then
+    raise exception 'Use the Printful approval in the Fulfillment desk';
+  end if;
+  return new;
+end $function$
+;

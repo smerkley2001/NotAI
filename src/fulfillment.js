@@ -303,7 +303,9 @@ function disputeDetails(d){
   const box=el('div'),link=el('a','Review dispute and evidence in Stripe');
   link.href='https://dashboard.stripe.com/disputes/'+encodeURIComponent(d.dispute_id);
   link.target='_blank';link.rel='noopener noreferrer';
-  box.append(el('p',money(d.amount_minor)+' · '+d.status.replaceAll('_',' ')+(d.evidence_due?' · Evidence due '+new Date(d.evidence_due).toLocaleString():'')),link);
+  const disputed=new Intl.NumberFormat('en-US',{style:'currency',currency:d.currency||'USD'});
+  const units=10**disputed.resolvedOptions().maximumFractionDigits;
+  box.append(el('p',disputed.format(d.amount_minor/units)+' · '+d.status.replaceAll('_',' ')+(d.evidence_due?' · Evidence due '+new Date(d.evidence_due).toLocaleString():'')),link);
   return box;
 }
 function orderCard(order){

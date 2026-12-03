@@ -6,6 +6,13 @@ export default async function handler(req,res){noStore(res);if(!['GET','POST'].i
    if(choices.error)throw choices.error;
    return res.status(200).json({occasions:choices.data});
  }
+ // Focused owner pages do not need customer orders or unrelated catalog data.
+ if(['dashboard','payments','shipping'].includes(req.query?.view))return res.status(200).json({readiness:r,settings:await settings(store)});
+ if(req.query?.view==='products'){
+   const variants=await store.from('product_variants').select('*').order('created_at');
+   if(variants.error)throw variants.error;
+   return res.status(200).json({readiness:r,variants:variants.data});
+ }
  const orders=ownerOrderPage(store,req.query||{},'id,order_number,payment_status,fulfillment_status,created_at,total_minor,currency,order_items(product_snapshot,occasion_name:personalization_snapshot->occasion->>name)');
  if(req.query?.list==='orders')return res.status(200).json(await orders);
  const [s,v,page]=await Promise.all([settings(store),store.from('product_variants').select('*').order('created_at'),orders]);

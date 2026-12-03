@@ -33,4 +33,6 @@ if(process.env.PRINTFUL_VERIFY_ON_BUILD==='true') {
 if(process.env.VERCEL_ENV==='production'&&process.env.NOTAI_VERIFY_COLOR_CATALOG==='true'){
   const {verifyShirtColors}=await import('./verify-shirt-colors.mjs');
   await verifyShirtColors();
+  const {verifyShirtStyles}=await import('./verify-shirt-styles.mjs');
+  await verifyShirtStyles();
 }

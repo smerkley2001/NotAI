@@ -1,3 +1,4 @@
+import {safeNext} from '../src/profile.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkStock} from '../lib/shirt-stock.js';
@@ -40,4 +41,15 @@ test('garment layouts reject a different product even when a variant ID is prese
   const areas={product_id:12,variant_printfiles:[{variant_id:505,placements:{front:1,back:1}}],printfiles:[{printfile_id:1,width:3600,height:4800,dpi:300}]};
   assert.throws(()=>garmentLayouts(areas,{},[505],71),/could not be verified/);
   assert.deepEqual(garmentLayouts(areas,{},[505],12),{505:{front:null,back:null}});
+});
+
+test('sign-in restores supported garment checkout destinations',()=>{
+  const base='/checkout.html?revision=00000000-0000-4000-8000-000000000019';
+  for(const style of [12,71,438])for(const size of ['M','3XL','4XL','5XL']){
+    const path=base+'&size='+size+'&style='+style;
+    assert.equal(safeNext(path),path);
+    assert.equal(safeNext(path.replace('checkout','proof')),path.replace('checkout','proof'));
+  }
+  for(const suffix of ['&style=0','&style=0012','&style=12&style=71','&size=7XL','&next=https://example.invalid'])
+    assert.equal(safeNext(base+suffix),'/account.html');
 });

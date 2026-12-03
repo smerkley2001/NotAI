@@ -45,14 +45,35 @@ try{
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.locator('#shirt-style').scrollIntoViewIfNeeded();await page.screenshot({path:'../garment-'+width+'.png'});
  }
+ let previewBody;
+ await context.route('**/api/generate-preview',async route=>{
+   previewBody=route.request().postDataJSON();
+   const png=await readFile('shirt-black-front.png');
+   await route.fulfill({json:{image:'data:image\/png;base64,'+png.toString('base64')}});
+ });
+ await page.locator('#aiPreviewBtn').click();
+ await page.waitForFunction(()=>document.getElementById('aiStatus').textContent.includes('is ready'));
+ assert.equal(previewBody.shirtColor,'sport-grey');
+ assert.match(previewBody.baseImageDataUrl,/^data:image\/png;base64,iVBOR/);
+ await page.locator('#designView').click();
  await page.locator('#review-shirt').click();assert.match(await page.locator('#review-choice').innerText(),/Gildan 64000.*5XL/);
  await page.locator('#continue-shirt').click();await page.waitForURL('**/proof.html?**');assert.equal(new URL(page.url()).searchParams.get('style'),'12');
+ await context.addInitScript(()=>{
+   if(location.pathname==='/checkout.html'){
+     Object.defineProperty(window,'sessionStorage',{get(){throw new DOMException('Storage blocked','SecurityError');}});
+   }
+ });
  await page.getByRole('link',{name:'Choose size and order'}).click();await page.waitForSelector('#garment-style');
  assert.equal(await page.locator('#garment-style').inputValue(),'12');
  const soft=variants.find(v=>v.provider_product_id===12&&v.color_key==='sport-grey'&&v.size_key==='5XL');assert.equal(await page.locator('#variant').inputValue(),soft.id);
  await page.locator('#confirm-proof').check();await page.locator('#garment-style').selectOption('438');assert.equal(await page.locator('#confirm-proof').isChecked(),false);
  const classic=variants.find(v=>v.provider_product_id===438&&v.color_key==='sport-grey'&&v.size_key==='5XL');assert.equal(await page.locator('#variant').inputValue(),classic.id);
  await page.locator('#confirm-proof').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByText('Test checkout stopped before payment').waitFor();assert.equal(checkoutBody.variant_id,classic.id);
+ const initialKey=checkoutBody.request_key;
+ await page.getByRole('button',{name:'Continue to secure checkout'}).click();
+ await page.getByText('Test checkout stopped before payment').waitFor();
+ assert.equal(checkoutBody.request_key,initialKey);
+ assert.match(initialKey,/^[a-f0-9-]{36}$/);
  await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);await page.locator('select').selectOption(soft.id);await page.getByRole('button',{name:'Share this choice with the giver'}).click();assert.equal(giftChoice.p_variant,soft.id);
  await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/3 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/3 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
  assert.deepEqual(errors,[]);console.log('PASS: desktop/mobile style selection, readable new colors, 5XL, exact style through proof/checkout, gift variant, owner catalog filters; no real payments or orders.');

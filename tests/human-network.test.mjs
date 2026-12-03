@@ -89,7 +89,7 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.deepEqual((await network(alex)).children,[{handle:null,branch:null}]);
   assert.deepEqual((await network(bea)).inspired_by,{handle:null});
 
-  const draft={key:randomUUID(),name:'My first design',size:'XL',review:true,design};
+  const draft={key:randomUUID(),name:'My first design',size:'5XL',style:12,review:true,design};
   const state={token:beaOrder.token,scanned_at:Date.now()-1000,draft};
   const cam=await signup('cam',{full_name:'Cam',notai_resume:state});
   const metadata=await first('select raw_user_meta_data as m from auth.users where id=$1',[cam.id]);
@@ -99,7 +99,8 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   await profile(cam);await role('authenticated',cam);
   const resume=async()=>(await first('select public.resume_my_shirt() as r')).r;
   const resumed=await resume();
-  assert.equal(resumed.size,'XL');
+  assert.equal(resumed.size,'5XL');
+  assert.equal(resumed.style,12);
   assert.equal(resumed.review_revision,(await first('select id from public.design_revisions where design_id=$1',[resumed.design_id])).id);
   assert.equal((await first('select r.line1 from public.design_revisions r where design_id=$1',[resumed.design_id])).line1,design.line1);
   await q('select public.remember_my_shirt($1)',[state]);assert.deepEqual(await resume(),resumed);
@@ -203,6 +204,15 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.equal((await q('select * from public.claim_shipment_emails($1)',[original.id])).length,0);
   assert.equal((await first('select state from public.shipment_email_deliveries where shipment_id=$1',[shipment])).state,'review');
   await db.exec('reset role');
+  const details="fit_notes,measurements,catalog_image_url,supplier_cost_minor,supplier_checked_at";
+  const selected=await first("select id,"+details+" from public.product_variants where active and catalog_image_url is not null and supplier_cost_minor is not null and measurements<>'{}'::jsonb limit 1");
+  assert.ok(selected);
+  await db.exec('begin');
+  const repriced=await first("update public.product_variants set price_minor=price_minor+1 where id=$1 returning id,"+details,[selected.id]);
+  assert.deepEqual(repriced,selected);
+  const remapped=await first("update public.product_variants set provider_variant_id='test-new-mapping' where id=$1 returning "+details,[selected.id]);
+  assert.deepEqual(remapped,{fit_notes:null,measurements:{},catalog_image_url:null,supplier_cost_minor:null,supplier_checked_at:null});
+  await db.exec('rollback');
   // Keep the original commerce regression running alongside the new flow.
   await db.exec('begin;\n'+await readFile('supabase/tests/qr_commerce.sql','utf8'));
 });

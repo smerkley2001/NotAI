@@ -54,7 +54,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,order_disputes(dispute_id,status,amount_minor,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,shipments(carrier,tracking_number,shipped_at),order_disputes(dispute_id,status,amount_minor,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);

@@ -3,6 +3,7 @@ create table public.order_disputes (
   dispute_id text primary key, order_id uuid not null references public.orders(id),
   status text not null, amount_minor bigint not null check(amount_minor>=0),
   currency text not null, balance_net_minor bigint not null, evidence_due timestamptz,
+  notice_version uuid not null default gen_random_uuid(), notice_sent_at timestamptz,
   event_time bigint not null, updated_at timestamptz not null default now()
 );
 create index order_disputes_order_idx on public.order_disputes(order_id);
@@ -66,7 +67,9 @@ begin
   insert into public.order_disputes(dispute_id,order_id,status,amount_minor,currency,balance_net_minor,evidence_due,event_time)
     values(p_id,p_order,p_status,p_amount,p_currency,p_net,p_due,p_event_time)
     on conflict(dispute_id) do update set status=excluded.status,amount_minor=excluded.amount_minor,
-      balance_net_minor=excluded.balance_net_minor,evidence_due=excluded.evidence_due,event_time=excluded.event_time,updated_at=now()
+      balance_net_minor=excluded.balance_net_minor,evidence_due=excluded.evidence_due,event_time=excluded.event_time,updated_at=now(),
+      notice_version=case when (order_disputes.status,order_disputes.evidence_due) is distinct from (excluded.status,excluded.evidence_due) then gen_random_uuid() else order_disputes.notice_version end,
+      notice_sent_at=case when (order_disputes.status,order_disputes.evidence_due) is distinct from (excluded.status,excluded.evidence_due) then null else order_disputes.notice_sent_at end
     where order_disputes.order_id=p_order and order_disputes.event_time<=excluded.event_time
       and (order_disputes.status not in ('won','lost') or excluded.status in ('won','lost'));
   perform notai_private.settle_referral(p_order);
@@ -298,3 +301,37 @@ returns void language sql set search_path='' as $$
 $$;
 revoke all on function public.sync_cancellation_refund(uuid,text,text,text,boolean) from public,anon,authenticated;
 grant execute on function public.sync_cancellation_refund(uuid,text,text,text,boolean) to service_role;
+
+create function public.dispute_alert_recipients() returns text[] language sql stable security definer set search_path='' as $$
+  select array_agg(distinct u.email order by u.email) from public.shop_owners o join auth.users u on u.id=o.auth_user_id
+  where u.email is not null and btrim(u.email)<>'';
+$$;
+revoke all on function public.dispute_alert_recipients() from public,anon,authenticated;
+grant execute on function public.dispute_alert_recipients() to service_role;
+
+-- A paid introduction and spendable credit have separate lifecycles.
+CREATE OR REPLACE FUNCTION notai_private.record_introduction(p_order uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare buyer uuid; recipient uuid; source_wearer uuid;
+begin
+  select o.user_id,g.recipient_id into buyer,recipient
+  from public.orders o left join public.gift_invitations g on g.id=o.gift_invitation_id
+  where o.id=p_order;
+  if buyer is null then return; end if;
+  if recipient is not null then
+    insert into notai_private.network_people(profile_id) values (recipient) on conflict do nothing;
+    return;
+  end if;
+  select referrer_id into source_wearer from public.referral_attributions
+  where order_id=p_order and (qualified_at is not null or status in ('awaiting_shipment','disputed','qualified')) and referrer_id<>buyer;
+  -- Establish the parent first. A root or an existing parent can never be reparented into a cycle.
+  if source_wearer is not null then
+    insert into notai_private.network_people(profile_id) values (source_wearer) on conflict do nothing;
+  end if;
+  insert into notai_private.network_people(profile_id,parent_id) values (buyer,source_wearer) on conflict do nothing;
+end $function$
+;

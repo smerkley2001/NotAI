@@ -313,6 +313,11 @@ function orderCard(order){
   for(const d of order.order_disputes||[])card.append(disputeDetails(d));
   if(order.order_disputes?.some(d=>!['won','warning_closed','prevented'].includes(d.status))){
     card.append(el('p','Further fulfillment is on hold. If production already started, check with Printful immediately.'));
+    for(const pkg of order.shipments||[])card.append(el('p',[pkg.carrier,pkg.tracking_number,pkg.shipped_at&&new Date(pkg.shipped_at).toLocaleDateString()].filter(Boolean).join(' · ')));
+    if(order.order_print_jobs?.state==='ready'){
+      const section=el('div'),proof=button('View saved print proof','secondary',()=>openReview(section,order,proof,null));
+      card.append(proof,section);
+    }
     return card;
   }
   const item=order.printful_submissions,ready=order.order_print_jobs?.state==='ready';

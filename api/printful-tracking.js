@@ -5,6 +5,7 @@ import {checkStripePayment} from '../lib/printful-orders.js';
 import {printfulClient} from '../lib/printful.js';
 import {sameSecret,hookKey,ensureTrackingHook,receiveTracking,catchUp} from '../lib/printful-tracking.js';
 
+import {sendDisputeAlerts} from '../lib/dispute-alerts.js';
 export default async function handler(req,res){
   noStore(res);
   try{
@@ -13,13 +14,14 @@ export default async function handler(req,res){
     if(req.method==='GET'){
       if(!secret||!sameSecret(req.headers.authorization,'Bearer '+secret))return res.status(401).end();
       const provider=printfulClient(),store=db();
+      const alertFailure=await sendDisputeAlerts(store).then(()=>false,()=>true);
       const cancellations=await reconcileCancellations(store,stripe());
       let webhook;
       try{webhook=await ensureTrackingHook(provider,secret);}catch{webhook='unavailable';}
       const mail=await dispatchQuietly(store);
       const result=await catchUp(store,provider,verify);
       if(result.checked)await dispatchQuietly(store);
-      return res.status(webhook==='unavailable'||result.failed||cancellations.failed?503:200).json({webhook,mail,cancellations,...result});
+      return res.status(webhook==='unavailable'||result.failed||cancellations.failed||alertFailure?503:200).json({webhook,mail,cancellations,...result});
     }
     if(req.method!=='POST')return res.status(405).end();
     if(!secret||!sameSecret(req.query.hook,hookKey(secret)))return res.status(401).end();

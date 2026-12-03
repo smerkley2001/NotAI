@@ -96,3 +96,21 @@
 #edit-controls, #style-controls, #save-controls { scroll-margin-top: 20px; }
 
 .editor-page .availability-note{font-size:.875rem;line-height:1.5;color:#34553d;margin:.5rem 0 1rem}
+
+.wording-help{border-top:1px solid #dbe3df;padding-top:18px}
+.wording-help summary{min-height:44px;font-weight:700;cursor:pointer}
+.wording-help p{font-size:14px;line-height:1.6}
+.wording-help textarea{display:block;width:100%;max-width:100%;min-height:100px;padding:12px;border:1px solid #b8c9c1;border-radius:10px;background:#fafbf9;font:inherit;color:#122131;resize:vertical}
+.wording-help #word-idea-count{display:block;text-align:right;margin-top:6px;color:#597065}
+.wording-help .word-hint{font-size:12px;color:#597065}
+.wording-help .word-action,.panel #word-suggestions button{min-height:44px;border:1px solid #aabfbd;border-radius:9px;padding:12px 16px;font:600 14px system-ui,sans-serif;cursor:pointer}
+.wording-help .word-action{width:100%;background:#12343b;color:white}
+.wording-help .word-action:disabled{opacity:.65;cursor:wait}
+#word-status:empty{display:none}
+#word-status{font-size:14px;color:#24574b}
+#word-status.error{color:#923b29}
+.word-suggestion{margin-top:12px;padding:16px;border:1px solid #c9d8d0;border-radius:12px;background:#f5f8f2}
+.word-suggestion h3{font-size:13px;margin:0;color:#597065}
+.word-suggestion p{font-size:16px;color:#173139;overflow-wrap:anywhere}
+.panel #word-suggestions button{width:100%;margin:0;background:white;color:#12343b}
+.panel #word-suggestions button[aria-pressed=true]{background:#dceee4;border-color:#2b755b}

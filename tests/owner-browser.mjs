@@ -250,6 +250,13 @@ for(const [name,endpoint] of [['owner-orders','owner'],['fulfillment','fulfillme
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 }
 
+const signedOut=await browser.newContext();
+const emailPage=await signedOut.newPage();
+const emailPath='/fulfillment.html?payment=all&production=all#'+order;
+await emailPage.goto('http://127.0.0.1:4179'+emailPath);
+await emailPage.waitForURL(url=>url.pathname==='/signin.html');
+assert.equal(new URL(emailPage.url()).searchParams.get('next'),emailPath);
+await signedOut.close();
 assert.deepEqual(errors,[]);
 console.log('PASS Fulfillment desk proofs, hold, price reapproval, submission, and tracking on mobile and desktop');
 }finally{await browser.close();server.close();}

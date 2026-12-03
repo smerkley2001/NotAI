@@ -138,8 +138,8 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   await assert.rejects(q('select * from public.owner_order_emails'),/permission/);
   await assert.rejects(claimOwners(),/permission/);
   await db.exec('reset role');
-  await q('delete from public.shop_owners where auth_user_id in ($1,$2)',[shopOwner.id,secondOwner.id]);
-  assert.equal((await q('select id from public.owner_order_emails')).length,0);
+  await q('delete from public.shop_owners where auth_user_id=$1',[secondOwner.id]);
+  assert.deepEqual(await q('select owner_id from public.owner_order_emails'),[{owner_id:shopOwner.id}]);
   await role('service_role');
   assert.equal((await first('select renderer_version from public.order_print_jobs where order_id=$1',[camOrder.id])).renderer_version,'notai-print-v4');
   assert.match(await addressFor(camOrder.token),/^[2-9A-HJ-NP-Z]{8}$/);

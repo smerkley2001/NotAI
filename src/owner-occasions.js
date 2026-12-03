@@ -36,7 +36,7 @@ function renderList(){
     const row=element('article',null,'occasion-row'),body=element('div'),report=sales.find(r=>r.occasion_id===c.id);
     body.append(element('strong',c.name),element('p',[title(c.status),c.event_date,c.featured?'Homepage feature':null].filter(Boolean).join(' · '),'hint'));
     const links=element('div',null,'occasion-links'),orders=element('a',(report?.orders_count||0)+' orders · '+(report?.shirts_count||0)+' shirts');
-    orders.href='/owner.html?payment=sales&occasion='+c.id+'#orders';links.append(orders);
+    orders.href='/owner-orders.html?payment=sales&occasion='+c.id;links.append(orders);
     if(c.status!=='draft'){const link=element('a','View collection');link.href='/occasions.html?slug='+encodeURIComponent(c.slug);links.append(link);}
     const edit=action('Edit',async()=>{
       if(!allowedToLeave())return;

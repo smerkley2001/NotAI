@@ -1,9 +1,9 @@
 const groups = [
   ['Shop', [
     ['Dashboard', '/owner.html'],
-    ['Orders', '/owner.html#orders'],
+    ['Orders', '/owner-orders.html'],
     ['Fulfillment desk', '/fulfillment.html'],
-    ['Products and sizes', '/owner.html#products-and-sizes'],
+    ['Products and sizes', '/owner-products.html'],
     ['Occasions', '/owner-occasions.html']
   ]],
   ['Finances', [
@@ -11,8 +11,8 @@ const groups = [
     ['Record costs', '/finance-entry.html']
   ]],
   ['Administration', [
-    ['Shipping and availability', '/owner.html#shipping-settings'],
-    ['Payment setup', '/owner.html#payments'],
+    ['Shipping and availability', '/owner-shipping.html'],
+    ['Payment setup', '/owner-payments.html'],
     ['Owner access', '/owner-access.html']
   ]]
 ];
@@ -82,8 +82,4 @@ export function mountOwnerMenu() {
   nav.append(title, toggle, links);
   main.before(layout);
   layout.append(nav, main);
-  // Dashboard sections are hidden until owner access has been verified.
-  if (location.pathname === '/owner.html' && location.hash) {
-    requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
-  }
 }

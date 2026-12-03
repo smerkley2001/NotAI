@@ -6,26 +6,68 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
 const variant={id:variantUuid,sku:'BLACK_M',product_name:'Cotton tee',color_key:'black',size_key:'M',price_minor:2799,currency:'USD',active:false,fulfillment_provider:'Manual',provider_variant_id:''};
 let body={readiness:{database:true,stripe:false,webhook:false,enabled:false,mode:'missing'},settings:{ordering_open:false,shipping_minor:599,fulfillment_note:'Made to order'},variants:[variant],orders:[{id:order,order_number:7,payment_status:'paid',fulfillment_status:'unfulfilled',total_minor:3398,currency:'USD'}]};const requests=[];
 await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({auth_user_id:uid})}));
-await context.route('**/api/owner',async r=>{if(r.request().method()==='POST'){const b=r.request().postDataJSON();requests.push(b);if(b.action==='settings')body.settings=b;if(b.action==='production')body.orders[0].fulfillment_status='in_production';}await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(r.request().method()==='POST'?{saved:true}:body)});});
+const ownerRoute=/\/api\/owner(?:\?|$)/;
+const ownerReads=[];
+await context.route(ownerRoute,async route=>{
+  const q=new URL(route.request().url()).searchParams;
+  if(route.request().method()==='POST'){
+    const b=route.request().postDataJSON();requests.push(b);
+    if(b.action==='settings')body.settings=b;
+    return route.fulfill({json:{saved:true}});
+  }
+  ownerReads.push(Object.fromEntries(q));
+  const data=q.get('list')==='occasions'?{occasions:[]}:q.get('list')==='orders'?{orders:body.orders}:q.get('view')==='products'?{readiness:body.readiness,variants:body.variants}:{readiness:body.readiness,settings:body.settings};
+  return route.fulfill({json:data});
+});
 await page.goto('http://127.0.0.1:4179/owner.html');await page.getByText('Payment mode: missing.',{exact:false}).waitFor();
+assert.equal(await page.locator('form').count(),0);
+assert.equal(ownerReads[0].view,'dashboard');
 const menu=page.getByRole('navigation',{name:'Owner menu'});
 const toggle=menu.getByRole('button',{name:'Owner menu'});
 await toggle.click();
 assert.deepEqual(await menu.locator('a').evaluateAll(links=>links.map(a=>a.pathname+a.hash)),[
-  '/owner.html','/owner.html#orders','/fulfillment.html','/owner.html#products-and-sizes','/owner-occasions.html',
-  '/finances.html','/finance-entry.html','/owner.html#shipping-settings','/owner.html#payments','/owner-access.html'
+  '/owner.html','/owner-orders.html','/fulfillment.html','/owner-products.html','/owner-occasions.html',
+  '/finances.html','/finance-entry.html','/owner-shipping.html','/owner-payments.html','/owner-access.html'
 ]);
 await menu.getByRole('link',{name:'Products and sizes'}).click();
+await page.getByRole('button',{name:'Edit product'}).waitFor();
 assert.equal(await toggle.getAttribute('aria-expanded'),'false');
-assert.equal(await page.locator('#products-and-sizes').evaluate(h=>h===document.activeElement),true);
+assert.equal(await page.locator('#settings-form,#owner-orders,#readiness').count(),0);
 await page.setViewportSize({width:1280,height:800});
-await menu.locator('[aria-current="location"]').waitFor();
-assert.equal(await menu.locator('[aria-current]').innerText(),'Products and sizes');
+assert.equal(await menu.locator('[aria-current=page]').innerText(),'Products and sizes');
 assert.ok((await menu.boundingBox()).x+(await menu.boundingBox()).width<=(await page.locator('main').boundingBox()).x);
 await page.setViewportSize({width:390,height:844});
 await toggle.click();await page.keyboard.press('Escape');assert.equal(await toggle.evaluate(b=>b===document.activeElement),true);
-await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();await page.waitForTimeout(100);assert.equal(requests.at(-1).shipping_minor,699);await page.getByRole('button',{name:'Start production'}).click();await page.locator('#owner-orders').getByText('in production',{exact:false}).waitFor();assert.equal(requests.at(-1).action,'production');await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
-await context.unroute('**/api/owner');await context.route('**/api/owner',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Owner access required.'})}));await page.reload();await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();assert.equal(await page.locator('#owner-content').isVisible(),false);assert.equal(await menu.count(),0);console.log('PASS owner setup/product/shipping/production, non-owner denial, mobile layout');
+await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');
+await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();
+await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);
+await page.goto('http://127.0.0.1:4179/owner-shipping.html');await page.locator('#owner-content').waitFor();
+assert.equal(await page.getByLabel('Flat shipping per order').inputValue(),'5.99');
+await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();
+await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests.at(-1).shipping_minor,699);
+await page.goto('http://127.0.0.1:4179/owner-payments.html');await page.locator('#readiness li').first().waitFor();
+assert.equal(await page.locator('details').filter({has:page.locator('#webhook-url')}).getAttribute('open'),null);
+await page.getByText('Setup instructions and technical configuration',{exact:true}).click();await page.locator('#webhook-url').waitFor();
+await page.goto('http://127.0.0.1:4179/owner.html?payment=sales#orders');await page.waitForURL('**/owner-orders.html?payment=sales');
+await page.getByRole('link',{name:'Open in Fulfillment desk'}).waitFor();
+assert.equal(await page.getByRole('link',{name:'Open in Fulfillment desk'}).getAttribute('href'),'/fulfillment.html?payment=all&production=all#'+order);
+assert.equal(await page.getByLabel('Payment status').inputValue(),'sales');
+for(const [hash,destination] of [['products-and-sizes','products'],['shipping-settings','shipping'],['payments','payments']]){
+  await page.goto('http://127.0.0.1:4179/owner.html#'+hash);await page.waitForURL('**/owner-'+destination+'.html');await page.locator('#owner-content').waitFor();
+}
+for(const destination of ['owner','owner-products','owner-shipping','owner-payments','owner-orders']){
+  await page.goto('http://127.0.0.1:4179/'+destination+'.html');await page.locator('#owner-content').waitFor();
+  await page.setViewportSize({width:320,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+}
+await page.goto('http://127.0.0.1:4179/owner.html');await page.locator('#owner-content').waitFor();
+await page.screenshot({path:path.join(tmpdir(),'notai-owner-mobile.png'),fullPage:true});assert.deepEqual(errors,[]);
+await context.unroute(ownerRoute);await context.route(ownerRoute,route=>route.fulfill({status:403,json:{error:'Owner access required.'}}));
+for(const destination of ['owner','owner-products','owner-shipping','owner-payments','owner-orders']){
+  await page.goto('http://127.0.0.1:4179/'+destination+'.html');await page.getByRole('status').filter({hasText:'Owner access required.'}).waitFor();
+  assert.equal(await page.locator('#owner-content').isVisible(),false);assert.equal(await menu.count(),0);
+}
+console.log('PASS separate owner pages, product/shipping saves, legacy links, access denial and mobile layout');
 
 await context.unroute('https://dompwdardnqvmoncawrk.supabase.co/**');
 await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>{
@@ -170,7 +212,7 @@ await page.getByText('The refund is being checked. Please retry.',{exact:true}).
 await page.getByRole('button',{name:'Cancel order and refund $50.98',exact:true}).click();
 await page.getByRole('status').filter({hasText:'full refund confirmed'}).waitFor();
 assert.equal(cancellationAttempts,2);assert.equal(cancelled,true);
-for(const [name,endpoint] of [['owner','owner'],['fulfillment','fulfillment']]){
+for(const [name,endpoint] of [['owner-orders','owner'],['fulfillment','fulfillment']]){
   const requests=[];
   await context.route(new RegExp('/api/'+endpoint+'(?:\\?|$)'),route=>{
     const q=new URL(route.request().url()).searchParams;
@@ -182,7 +224,7 @@ for(const [name,endpoint] of [['owner','owner'],['fulfillment','fulfillment']]){
       ...queue,id:'20000000-0000-4000-8000-'+String((n-1)*25+i+1).padStart(12,'0'),
       order_number:(n-1)*25+i+1,total_minor:3398,currency:'USD',created_at:'2026-03-09T04:30:00Z'
     }));
-    return route.fulfill({json:{...(name==='owner'&&!q.has('list')?body:{}),orders,pagination:{page:n,pages:Math.max(1,Math.ceil(total/25)),page_size:25,total}}});
+    return route.fulfill({json:{...(name==='owner-orders'&&!q.has('list')?body:{}),orders,pagination:{page:n,pages:Math.max(1,Math.ceil(total/25)),page_size:25,total}}});
   });
   await page.goto('http://127.0.0.1:4179/'+name+'.html');
   const filters=page.getByRole('form',{name:'Filter orders'});
@@ -201,7 +243,7 @@ for(const [name,endpoint] of [['owner','owner'],['fulfillment','fulfillment']]){
   assert.equal(requests.at(-1).production,'produced');assert.equal(requests.at(-1).payment,'refunded');
   assert.ok(!requests.at(-1).page);assert.equal(await pages.isVisible(),false);
   await filters.getByRole('button',{name:'Reset filters'}).click();await pages.waitFor();
-  assert.equal(await filters.locator('[name=payment]').inputValue(),name==='owner'?'all':'paid');
+  assert.equal(await filters.locator('[name=payment]').inputValue(),name==='owner-orders'?'all':'paid');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 }
 

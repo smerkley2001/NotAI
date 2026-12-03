@@ -178,6 +178,9 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    ?route.fulfill({status:400,json:{message:'Simulated shipment lookup failure'}})
    :route.fulfill({json:shippingRows}));
  await page.setViewportSize({width:390,height:844});
+ // Open the email link as a new document. The previous scenario used this same fixture order ID.
+ await page.goto('about:blank');
+ handoffOffline=false;
  await page.goto(detail+'#shipments');
  const trackingSection=page.getByRole('region',{name:'Shipment tracking'});
  await trackingSection.getByText(/Your order is in production/).waitFor();

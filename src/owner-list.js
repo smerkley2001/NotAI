@@ -72,8 +72,12 @@ export function autoFilters(form, {apply, reset, pending = () => {}}) {
     if (dates.length === 2 && dates[0].value && dates[1].value && dates[1].value < dates[0].value) {
       dates[1].setCustomValidity('Choose an end date on or after the start date.');
     }
+    for(const input of form.querySelectorAll('input[type=search]')){
+      input.setCustomValidity('');
+      if(input.value.trim()&&input.minLength>input.value.trim().length)input.setCustomValidity('Enter at least '+input.minLength+' characters to search.');
+    }
     const invalid = [...form.elements].find(input => input.willValidate && !input.validity.valid);
-    if (invalid) { error.textContent = invalid.validationMessage; return; }
+    if (invalid) { error.textContent = invalid.validationMessage; pending('Adjust the filters to update results.'); return; }
     apply();
   }
   form.addEventListener('input', event => {
@@ -101,6 +105,6 @@ export function localOwnerList({root, form, noun, label, rows, render, read, res
     paging.update(info, {suffix: suffix(matches), focus});
     saveListQuery({...read(), page}, {...defaults, page: 1});
   }
-  autoFilters(form, {apply: () => {page = 1; draw();}, reset, pending: () => paging.pending()});
+  autoFilters(form, {apply: () => {page = 1; draw();}, reset, pending: message => paging.pending(message)});
   return {refresh: () => draw()};
 }

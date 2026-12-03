@@ -35,7 +35,7 @@ AS $function$declare actor uuid:=auth.uid();result jsonb;begin
  'credit_liability',(select coalesce(sum(greatest(balance,0)),0) from(select sum(amount_minor) as balance from public.credit_ledger where currency='USD' group by user_id)b),
  'reviews',case when p_order is not null then coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc) from(select actor_id,details,created_at from notai_private.finance_review_events where order_id=p_order order by created_at desc limit 10)r),'[]'::jsonb) else '[]'::jsonb end) into result;
  return result;
-end $function$
+end $function$;
 
 revoke all on function notai_private.finance_report_sized(date,date,integer,uuid,integer) from public,anon,authenticated;
 grant execute on function notai_private.finance_report_sized(date,date,integer,uuid,integer) to authenticated;

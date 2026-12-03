@@ -17,7 +17,7 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
   if(state.from&&state.to&&state.from>state.to)state.to='';
   let version=0;
   const form=document.createElement('form');
-  form.className='order-filters';
+  form.className='owner-filters';
   form.setAttribute('aria-label','Filter orders');
   form.innerHTML='<label>From date <input type="date" min="2000-01-01" max="2100-01-01" name="from"></label><label>Through date <input type="date" min="2000-01-01" max="2100-01-01" name="to"></label><label>Payment <select name="payment" aria-label="Payment status"></select></label><label>Production <select name="production" aria-label="Production status"></select></label><label>Occasion <select name="occasion"><option value="">All occasions</option></select></label>';
   for(const [name,choices] of Object.entries({payment:paymentChoices,production:productionChoices})){
@@ -74,7 +74,7 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
     }catch(error){if(seq===version){paging.error(()=>load(state));onError(error);}return false;}
   }
   autoFilters(form,{
-    pending:()=>{version++;locate='';paging.pending();},
+    pending:message=>{version++;locate='';paging.pending(message);},
     apply:()=>load({...Object.fromEntries(new FormData(form)),page:1},{navigate:true}),
     reset:()=>{for(const k of ['from','to','payment','production','occasion'])form.elements[k].value=initial[k];}
   });

@@ -11,7 +11,7 @@ if(!detail){const d=new Date(to+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-29);fr
 const defaultPeriod={from,to},url=new URL(location.href);
 const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')&&value>='2000-01-01'&&value<='2100-01-01'&&Number.isFinite(+new Date(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 if(!detail){
-  const a=url.searchParams.get('from'),b=url.searchParams.get('to');
+  const a=url.searchParams.get('from')||from,b=url.searchParams.get('to')||to;
   if(validDate(a)&&validDate(b)&&a<=b){from=a;to=b;}
   $('from').value=from;$('to').value=to;
   orderOffset=Math.min(4000,pageNumber(url.searchParams.get('page'))-1)*pageSize;
@@ -120,7 +120,7 @@ async function mutation(button,body){if(busy)return;busy=true;button.disabled=tr
 if(detail){for(const [value,label] of Object.entries(labels).filter(([k])=>orderId?!k.startsWith('opex_'):k.startsWith('opex_'))){const o=el('option',label);o.value=value;$('category').append(o);}$('occurred').value=today();$('entry-form').onsubmit=async e=>{e.preventDefault();const amount=Math.round(Number($('amount').value)*100)*($('cost-credit').checked?-1:1);const body={action:'entry',order_id:orderId||null,category:$('category').value,basis:$('basis').value,amount_minor:amount,occurred_on:$('occurred').value,provider:$('provider').value,reference:$('reference').value,note:$('note').value};const signature=JSON.stringify(body);if(requestSignature!==signature){requestSignature=signature;requestKey=crypto.randomUUID();}if(await mutation(e.submitter,{...body,request_key:requestKey})){$('amount').value='';$('note').value='';$('reference').value='';$('cost-credit').checked=false;}};$('review-form').onsubmit=e=>{e.preventDefault();mutation(e.submitter,{action:'review',order_id:orderId,cogs_complete:$('cogs-complete').checked,fees_complete:$('fees-complete').checked,refund_tax_minor:$('refund-tax').value===''?null:Math.round(Number($('refund-tax').value)*100)});};}
 else{
  autoFilters($('period-form'),{
-   pending:()=>{loadVersion++;entryPager.pending();orderPager.pending();},
+   pending:message=>{loadVersion++;entryPager.pending(message);orderPager.pending(message);},
    reset:()=>{$('from').value=defaultPeriod.from;$('to').value=defaultPeriod.to;},
    apply:()=>{from=$('from').value;to=$('to').value;orderOffset=entryOffset=0;load();}
  });

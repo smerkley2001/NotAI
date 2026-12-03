@@ -28,7 +28,7 @@ async function load(focus=false){
  }catch(error){if(seq===version){paging.error(()=>load());fail(error);}}
 }
 autoFilters($('search-form'),{
- pending:()=>{version++;paging.pending();},
+ pending:message=>{version++;paging.pending(message);},
  reset:()=>{$('user-search').value='';},
  apply:()=>{search=$('user-search').value.trim();mode=search?'users':'owners';page=1;load();}
 });

@@ -65,9 +65,18 @@ test('order review stays with the buyer, tolerates retries and separates owner r
   assert.equal(both.requests.filter(x=>!x.reply).length,2);
   await answerRequest(store,owner,{order_id:order,request_id:history[1].id,reply:'Checking.'});
   await assert.rejects(checkCancellationRequests(store,order),e=>e.status===409);
+  const pending=(await read()).requests[0],cursor=(await read()).previous;
+  assert.equal(pending.reason,'cancel');
+  assert.equal(cursor,history[1].id);
+  const followUp={reason:'delivery',message:'Can I change the address?',previous:cursor};
+  await Promise.all([read(followUp),read(followUp)]);
+  assert.equal(history.length,4);
+  await answerRequest(store,owner,{order_id:order,request_id:history[0].id,reply:'Please contact the shop.'});
+  await assert.rejects(read(followUp),e=>e.status===409);
+  await assert.rejects(checkCancellationRequests(store,order),e=>e.status===409);
   stage='cancelled';
-  await answerRequest(store,owner,{...answer,request_id:history[0].id,decision:'cancelled'});
-  assert.equal((await read()).requests[0].decision,'cancelled');
+  await answerRequest(store,owner,{...answer,request_id:pending.id,decision:'cancelled'});
+  assert.equal((await read()).requests.find(row=>row.id===pending.id).decision,'cancelled');
 });
 
 test('the desk counts and reaches requests beyond 50, and backs up when the last page clears',async()=>{

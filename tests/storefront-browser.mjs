@@ -42,6 +42,8 @@ try{
   assert.equal(draft.review,true);assert.equal(draft.preferred_size,'XL');assert.equal(draft.design.line1,'I live in Illinois');
   await page.goto(origin+'/order.html?id=00000000-0000-4000-8000-000000000123#shipments');await page.waitForURL('**/signin.html?**');
   assert.equal(new URL(page.url()).searchParams.get('next'),'/order.html?id=00000000-0000-4000-8000-000000000123#shipments');
+  await page.goto(origin+'/order.html?id=00000000-0000-4000-8000-000000000123#share-your-story');await page.waitForURL('**/signin.html?**');
+  assert.equal(new URL(page.url()).searchParams.get('next'),'/order.html?id=00000000-0000-4000-8000-000000000123#share-your-story');
   await page.setViewportSize({width:1280,height:800});await page.goto(origin);await page.locator('.site-header').waitFor();assert.equal(await menu.isVisible(),false);
   console.log('Mobile and desktop storefront, guest proof, scan demo, draft continuation and order return links passed.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

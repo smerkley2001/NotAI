@@ -68,5 +68,6 @@ export async function mountShowcase(host,orderId){
   form.onsubmit=async e=>{e.preventDefault();if(!localPhoto){status.textContent='Choose a valid photo first.';return;}submit.disabled=true;status.textContent='Submitting for review…';try{current=(await growthRequest('submit-story',{auth:true,body:{order_id:orderId,display_name:name.value,story:story.value,photo:localPhoto,consent:check.checked}})).item;localPhoto=null;render();}catch(error){status.textContent=error.message;submit.disabled=false;}};
  }
  try{const r=await growthRequest('my-story',{auth:true,query:{order:orderId}});current=r.item;eligible=r.eligible;if(!eligible&&!current){panel.remove();return;}render();}catch{panel.replaceChildren(el('h2','Real Humans. Real Stories.'),el('p','Story submissions are temporarily unavailable.','meta'));}
+ if(location.hash==='#share-your-story'&&panel.isConnected)panel.scrollIntoView({block:'start'});
  window.addEventListener('pagehide',()=>{localPhoto=null;seq++;});
 }

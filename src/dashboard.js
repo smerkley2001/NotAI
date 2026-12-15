@@ -1,3 +1,4 @@
+import {mountImpact,mountShowcase} from './growth-ui.js';
 import {packageTrackingUrl} from './shipment-tracking.js';
 import {paymentLabel,paymentPanel,unpaidOrder} from './order-payment.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
@@ -128,6 +129,7 @@ async function order(){
    if(!unpaidOrder(o.data))card.append(link('Order another size','/checkout.html?revision='+item.revision_id+'&style='+encodeURIComponent(item.product_snapshot.provider_product_id??71)));
    list.append(card);
  }
+ if(o.data.fulfillment_status==='delivered'||location.hash==='#share-your-story')mountShowcase(list,id).catch(()=>{});
  if(trackingRequested){
    const section=document.getElementById('shipments');
    section.focus({preventScroll:true});section.scrollIntoView();
@@ -207,6 +209,8 @@ async function network(offset,target){
    if(page.children.length)fillBranch(section,page,null,1);
    else section.append(el('p','Your first connection appears when someone buys their first shirt through yours.'));
    target.append(section);
+   // Load separately after the existing network results are inserted.
+   const impact=el('div',undefined,'network-card');section.before(impact);mountImpact(impact).catch(()=>{});
  }
  if(!r.data.length&&offset===0)target.append(el('p','Your purchased shirts will appear here. Each shirt will have its own QR identity.','empty'));
  for(const shirt of r.data){const c=el('article',undefined,'card');c.append(el('h2','Shirt '+shirt.unit_number+' · '+shirt.qr_token.slice(-6)),el('p',new Date(shirt.created_at).toLocaleDateString()),el('p','QR status: '+shirt.qr_state));const qr=el('img');qr.className='qr-image';qr.alt='QR code linking to this shirt’s permanent page';qr.src=await qrPng(shirt.qr_token);const address=shirt.shirt_addresses?.code?printedShirtAddress(shirt.shirt_addresses.code):null;c.append(qr,address?link(address,'https://'+address):link('Open shirt page',shirtUrl(shirt.qr_token)));const downloadSvg=el('button','Download QR SVG','secondary');downloadSvg.onclick=()=>act(downloadSvg,async()=>download(await qrSvg(shirt.qr_token),'notai-shirt-'+shirt.qr_token+'.svg'));c.append(downloadSvg);const downloadPng=el('button','Download QR PNG','secondary');downloadPng.onclick=()=>act(downloadPng,async()=>{const a=el('a');a.href=await qrPng(shirt.qr_token);a.download='notai-shirt-'+shirt.qr_token+'.png';a.click();});c.append(downloadPng);if(shirt.qr_state==='pending')c.append(el('p','This code is reserved for your shirt. Scanning will work after payment is confirmed.'));

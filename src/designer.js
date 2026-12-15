@@ -8,6 +8,7 @@ import {setGarmentMockup} from './garment-mockup.js';
 import {mountWordingHelp} from './wording-help.js';
 import {mountInspiration} from './inspiration-gallery.js';
 import {mountDesignGuidance} from './design-guidance-ui.js';
+import {measure} from './growth-client.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {occasionEditor} from './occasion-editor.js';
 import {iconSvg} from './icons-svg.js';
@@ -471,6 +472,7 @@ document.getElementById('review-shirt').onclick=()=>{
   document.getElementById('review-status').textContent='';
   document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Save & continue to print proof':'Sign in & continue';
   reviewDialog.showModal();
+  measure('reviewed',{...d,...selection()});
 };
 document.getElementById('return-edit').onclick=()=>reviewDialog.close();
 document.getElementById('continue-shirt').onclick=async e=>{
@@ -500,3 +502,5 @@ window.notaiDesigner.artworkPng=async()=>{const image=new Image();image.src='dat
 
 const giftReturn=giftPath('/gift/'+(new URLSearchParams(location.search).get('gift')||tabRead('notai-gift-return')));
 if(giftReturn){const a=document.createElement('a');a.href=giftReturn;a.textContent='Return to my gift invitation →';document.getElementById('save-design').after(a);}
+
+for(const id of ['l1','l2','font','shirt-size'])document.getElementById(id)?.addEventListener('input',()=>{measure('design_started');if(document.getElementById('l1').value.trim()&&document.getElementById('l2').value.trim()&&['l1','l2'].some(k=>document.getElementById(k).value!==document.getElementById(k).defaultValue))measure('personalized');});

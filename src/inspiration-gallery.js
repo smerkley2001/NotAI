@@ -1,6 +1,7 @@
 import {inspirationCategories,searchInspiration} from './inspiration-data.js';
 import {publicOccasions,editLink,orderingNote} from './occasion-public.js';
 import {shirtPreview} from './proof.js';
+import {measure} from './growth-client.js';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 export function mountInspiration({read,apply,customWords}){
  const dialog=document.getElementById('inspiration-dialog'),open=document.getElementById('browse-inspiration');
@@ -20,6 +21,7 @@ export function mountInspiration({read,apply,customWords}){
      if(customWords()&&(d.line1!==idea.line1||d.line2!==idea.line2)&&!confirm('Replace your two lines and symbol with this idea? Your shirt, font and accent color stay the same.'))return;
      const now=read(),occasion=now.occasion?{...now.occasion}:null;if(occasion)delete occasion.symbol;
      apply({...now,line1:idea.line1,line2:idea.line2,icon_key:idea.icon_key,occasion});
+     measure('idea_used');measure('design_started');measure('personalized');
      dialog.close();document.getElementById('l1').focus({preventScroll:true});
    };
    c.append(b);host.append(c);

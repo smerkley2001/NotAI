@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {PNG} from 'pngjs';
-import {eventValues,scanDigest,growthEnabled} from '../lib/growth-measurement.js';
+import {eventValues,measuredValues,scanDigest,growthEnabled} from '../lib/growth-measurement.js';
 import {cleanShowcase,photoReceipt,reviewedPhoto} from '../lib/growth-showcase.js';
 import {customerMessage,customerEmailEnabled,dispatchCustomerEmails} from '../lib/customer-email.js';
 
@@ -17,6 +17,13 @@ test('measurements are allowlisted and scan digests cannot be reused across days
  assert.notEqual(scanDigest('secret','shirt','2026-12-01',id),scanDigest('secret','shirt','2026-12-02',id));
  assert.notEqual(scanDigest('secret','shirt','2026-12-01',id),scanDigest('secret','other','2026-12-01',id));
  assert.equal(growthEnabled({}),false);
+});
+test('only a validated ad visit can carry a different opted-in origin',async()=>{
+ const first_session_id=randomUUID(),event={session_id:randomUUID(),first_session_id,event:'visit',campaign:'teachers.ad2',source:'paid',device:'desktop'};
+ assert.equal((await measuredValues(event)).first_session_id,first_session_id);
+ for(const change of [{event:'reviewed'},{campaign:'Private text'},{source:'direct'},{first_session_id:'unknown'},{first_session_id:event.session_id}]){
+   assert.equal((await measuredValues({...event,...change})).first_session_id,undefined);
+ }
 });
 test('customer photos require consent and are decoded, bounded and re-encoded',()=>{
  const data=(w,h)=>{const image=new PNG({width:w,height:h});image.data.fill(255);return 'data:image/png;base64,'+PNG.sync.write(image).toString('base64');};

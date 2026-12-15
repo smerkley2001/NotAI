@@ -67,6 +67,9 @@ export function performancePanel(root,data,segmented){
    data.campaigns.map(c=>[c.campaign,c.visits,c.orders,c.new_customers,amount(c.revenue),amount(c.contribution),...(segmented?[]:[amount(c.spend),c.new_customers&&c.spend>=0&&c.spend!=null?amount(Math.round(c.spend/c.new_customers)):'—'])]),
    'No tagged activity yet. Copy an ad link in Occasions and record campaign expenses in Finance.');
  campaigns.append(el('p',segmented?'Clear the device and source filters to compare spending.':'Spending includes actual marketing expenses dated in this period, net of corrections. Spend per new buyer uses only linked first purchases. Unmeasured sales may make that figure look high.','meta'));
+ const first=grid('Where did these visits start?',['Original source','Original campaign','Visits','Orders','Net revenue'],
+   (data.first_campaigns||[]).map(c=>[c.source,c.campaign||'Untagged',c.visits,c.orders,amount(c.revenue)]),'No measured visits in this period.');
+ first.append(el('p','This groups the same orders by the first opted-in visit within 24 hours. A later ad can start a new measured session. Count each purchase only once across these two views.','meta'));
  const ideas=grid('Which starting points get used?',['First idea chosen','Sessions','Orders','Net revenue'],
    data.ideas.map(i=>[ideaTitle(i.idea_key),i.visits,i.orders,amount(i.revenue)]),'No measured starter choices yet.');
  ideas.append(el('p','Orders are linked to sessions that tried each idea. Shoppers can edit or replace an idea before they buy.','meta'));
@@ -74,5 +77,5 @@ export function performancePanel(root,data,segmented){
  const stopsPanel=grid('Where did shoppers pause?',['Furthest step without payment','Sessions'],
    stopNames.filter(([key])=>stops[key]).map(([key,label])=>[label,stops[key]]),'No unfinished measured sessions.');
  stopsPanel.append(el('p','A session counts once at its furthest recorded step. Shoppers can return and finish later.','meta'));
- root.replaceChildren(all,styles,el('h2','Measured campaigns and designs'),el('p','Opt-in sessions first seen during this period, including later linked purchases. Each session keeps its first campaign and first idea. Device and source filters apply here.','meta'),campaigns,ideas,stopsPanel);
+ root.replaceChildren(all,styles,el('h2','Measured campaigns and designs'),el('p','Opt-in sessions first seen during this period, including later linked purchases. Purchases use the latest eligible ad or the original visit if there was no later ad. Device and source filters apply to the purchasing session.','meta'),campaigns,first,ideas,stopsPanel);
 }

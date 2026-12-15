@@ -27,7 +27,7 @@ try{
   await page.locator('#expanded-back').click();assert.equal(await page.locator('#expanded-image .shirt-mockup').getAttribute('data-side'),'back');
   await page.keyboard.press('Escape');assert.equal(await page.locator('#expanded-preview').isVisible(),false);
   assert.equal(await page.locator('#l1').inputValue(),'A live design');
-  assert.equal(await page.locator('#expand-preview').evaluate(e=>e===document.activeElement),true);
+  await page.waitForFunction(()=>document.activeElement?.id==='expand-preview');
   await page.locator('#l1').fill('My avocado 🥑');await page.locator('#review-shirt').click();
   assert.equal(await page.locator('#l1').getAttribute('aria-invalid'),'true');assert.ok(await page.locator('#l1').evaluate(el=>el===document.activeElement));
   await page.locator('#l1').fill('I live in Illinois');await page.locator('#shirt-size').selectOption('XL');await page.locator('#review-shirt').click();await page.locator('dialog[open]').waitFor();

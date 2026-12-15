@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+import {PNG} from 'pngjs';
+import {eventValues,scanDigest,growthEnabled} from '../lib/growth-measurement.js';
+import {cleanShowcase} from '../lib/growth-showcase.js';
+import {customerMessage,customerEmailEnabled,dispatchCustomerEmails} from '../lib/customer-email.js';
+
+test('measurements are allowlisted and scan digests cannot be reused across days or shirts',()=>{
+ const id=randomUUID(),x=eventValues({session_id:id,event:'reviewed',device:'mobile',source:'qr',style:12,color:'navy',size:'XL',occasion:true,email:'never-store@example.invalid',line1:'private design',token:'secret'});
+ assert.deepEqual(x,{session_id:id,event:'reviewed',device:'mobile',source:'qr',style:12,color:'navy',size:'XL',occasion:true});
+ assert.throws(()=>eventValues({...x,session_id:'bad'}));
+ assert.throws(()=>eventValues({...x,event:'payment_confirmed'}));
+ assert.equal(scanDigest('secret','shirt','2026-12-01',id),scanDigest('secret','shirt','2026-12-01',id));
+ assert.notEqual(scanDigest('secret','shirt','2026-12-01',id),scanDigest('secret','shirt','2026-12-02',id));
+ assert.notEqual(scanDigest('secret','shirt','2026-12-01',id),scanDigest('secret','other','2026-12-01',id));
+ assert.equal(growthEnabled({}),false);
+});
+test('customer photos require consent and are decoded, bounded and re-encoded',()=>{
+ const data=(w,h)=>{const image=new PNG({width:w,height:h});image.data.fill(255);return 'data:image/png;base64,'+PNG.sync.write(image).toString('base64');};
+ const body={order_id:randomUUID(),consent:true,story:' A real story. ',display_name:' Human ',photo:data(160,180)};
+ const clean=cleanShowcase(body);
+ assert.equal(clean.story,'A real story.');assert.equal(clean.display_name,'Human');
+ const image=PNG.sync.read(Buffer.from(clean.photo_png,'base64'));assert.equal(image.width,160);assert.equal(image.height,180);
+ for(const bad of [{consent:false},{photo:data(159,180)},{photo:'data:image/png;base64,AAAA'},{story:''},{order_id:'not-uuid'}])assert.throws(()=>cleanShowcase({...body,...bad}));
+});
+test('customer mail uses order-specific links, excludes another buyer from credit mail, and requires optional-mail prerequisites',async()=>{
+ const c={eligible:true,kind:'payment_confirmed',email:'customer@example.invalid',order_id:randomUUID(),order_number:837,amount_minor:2499,currency:'USD',quantity:1,unsubscribe_token:randomUUID()};
+ const mail=customerMessage(c,'support@example.invalid');
+ assert.match(mail.text,/Order #837/);assert.ok(mail.text.includes(c.order_id));assert.match(mail.text,/\$24\.99 paid/);
+ const credit=customerMessage({...c,kind:'credit_earned',amount_minor:300},'support@example.invalid');
+ assert.match(credit.text,/\$3\.00/);assert.ok(!credit.text.includes(c.order_id));assert.ok(!credit.text.includes('837'));
+ assert.throws(()=>customerMessage({...c,kind:'checkout_reminder'},'support@example.invalid'));
+ const optional=customerMessage({...c,kind:'story_invite'},'support@example.invalid','Test postal address <example>');
+ assert.match(optional.text,/Unsubscribe:/);assert.ok(optional.text.includes(c.unsubscribe_token));assert.match(optional.html,/&lt;example&gt;/);
+ assert.equal(customerEmailEnabled({VERCEL_ENV:'preview',NOTAI_CUSTOMER_EMAIL_ENABLED:'true',RESEND_API_KEY:'test',NOTAI_SUPPORT_EMAIL:'support@example.invalid'}),false);
+ let called=false;assert.equal((await dispatchCustomerEmails(null,null,{env:{},send:()=>{called=true;}})).state,'disabled');assert.equal(called,false);
+});
+test('additive growth SQL isolates data, deduplicates milestones, respects privacy, withdraws photos, and rechecks email eligibility',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec(`
+ create role anon;create role authenticated;create role service_role bypassrls;
+ create schema auth;create schema notai_private;
+ create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,email_confirmed_at timestamptz,banned_until timestamptz);
+ create table public.profiles(id uuid primary key,auth_user_id uuid references auth.users,archived_at timestamptz,network_visibility text);
+ create table public.orders(id uuid primary key,user_id uuid references profiles,payment_status text,fulfillment_status text,stripe_session_id text,stripe_payment_intent text,contact_email text,order_number bigint,currency text,total_minor bigint,created_at timestamptz default now());
+ create table public.shirts(id uuid primary key,user_id uuid,wearer_id uuid,qr_state text);
+ create table public.order_items(order_id uuid,quantity integer);
+ create table public.credit_ledger(id uuid primary key,user_id uuid,currency text,amount_minor bigint,kind text,order_id uuid,reverses_entry_id uuid);
+ create table notai_private.network_people(profile_id uuid primary key,parent_id uuid);
+ `);
+ for(const file of ['20261215090000_growth_measurement_and_showcase.sql','20261215090100_customer_email_lifecycle.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
+ const q=async(sql,params=[]) => (await db.query(sql,params)).rows;
+ const one=async(sql,params=[]) => (await q(sql,params))[0];
+ const [u,p,child,grand,great,order,shirt,session,story,entry]=Array.from({length:10},randomUUID);
+ await q("insert into auth.users(id,email,email_confirmed_at) values($1,'customer@example.invalid',now())",[u]);
+ await q("insert into profiles values($1,$2,null,'public'),($3,null,null,'private'),($4,null,null,'public'),($5,null,null,'public')",[p,u,child,grand,great]);
+ await q("insert into notai_private.network_people values($1,$2),($3,$1),($4,$3)",[child,p,grand,great]);
+ await q("insert into orders(id,user_id,payment_status,fulfillment_status,contact_email,order_number,currency,total_minor) values($1,$2,'pending','unfulfilled','customer@example.invalid',123,'USD',2499)",[order,p]);
+ await q("insert into order_items values($1,1)",[order]);
+ await q("insert into shirts values($1,$2,null,'active')",[shirt,p]);
+ await q("insert into growth_events(session_id,event,device,source) values($1,'visit','mobile','qr')",[session]);
+ await q("insert into growth_events(session_id,event,device,source) values($1,'visit','mobile','qr') on conflict do nothing",[session]);
+ await q("insert into growth_events(session_id,event,device,source,style,color,size) values($1,'reviewed','mobile','qr',12,'navy','XL')",[session]);
+ await q("insert into growth_order_sessions(order_id,session_id) values($1,$2)",[order,session]);
+ const report=async()=> (await one("select growth_report((now() at time zone 'America/Chicago')::date,(now() at time zone 'America/Chicago')::date,'mobile','qr') as r")).r;
+ let r=await report();assert.equal(r.sessions,1);assert.equal(r.opened,1);assert.equal(r.purchased,0);assert.equal(r.styles['12'],1);
+ await q("update orders set stripe_session_id='test-session' where id=$1",[order]);
+ assert.equal((await q("select kind from customer_email_jobs")).length,0);
+ await q("insert into customer_email_preferences(profile_id,checkout_reminders,story_invitations) values($1,true,true)",[p]);
+ await q("update orders set stripe_session_id='test-session-2' where id=$1",[order]);
+ await q("update orders set payment_status='paid' where id=$1",[order]);
+ await q("update orders set payment_status='paid' where id=$1",[order]);
+ r=await report();assert.equal(r.purchased,1);assert.equal(r.confirmed_orders,1);
+ await q("update orders set fulfillment_status='in_production' where id=$1",[order]);
+ await q("update orders set fulfillment_status='delivered' where id=$1",[order]);
+ await q("insert into credit_ledger values($1,$2,'USD',300,'earn',$3,null)",[entry,p,order]);
+ await q("insert into growth_scan_days(shirt_id,wearer_id,session_digest) values($1,$2,$3)",[shirt,p,'a'.repeat(64)]);
+ await q("insert into growth_scan_days(shirt_id,wearer_id,session_digest) values($1,$2,$3) on conflict do nothing",[shirt,p,'a'.repeat(64)]);
+ let impact=(await one("select growth_impact($1) as r",[p])).r;
+ assert.equal(impact.direct,1);assert.equal(impact.connections,1);assert.equal(impact.scans_90d,1);assert.equal(impact.credits[0].earned,300);
+ await q("update profiles set network_visibility='public' where id=$1",[child]);
+ impact=(await one("select growth_impact($1) as r",[p])).r;assert.equal(impact.connections,3);
+ await q("update shirts set wearer_id=$1 where id=$2",[child,shirt]);
+ assert.equal((await one("select growth_impact($1) as r",[p])).r.scans_90d,0);
+ await q("insert into customer_showcase(id,order_id,profile_id,story,photo_png,consent_at) values($1,$2,$3,'Sample','test-bytes',now())",[story,order,p]);
+ assert.equal((await one("select growth_showcase_photo($1) as photo",[story])).photo,null);
+ await q("update customer_showcase set state='published' where id=$1",[story]);
+ assert.equal((await one("select growth_showcase_photo($1) as photo",[story])).photo,'test-bytes');
+ await q("update customer_showcase set state='withdrawn',photo_png=null,story='',consent_at=null where id=$1",[story]);
+ assert.equal((await one("select growth_showcase_photo($1) as photo",[story])).photo,null);
+ assert.equal((await q("select * from growth_public_showcase")).length,0);
+ const kinds=(await q("select kind from customer_email_jobs order by kind")).map(x=>x.kind);
+ assert.deepEqual(kinds,['checkout_reminder','credit_earned','delivered','payment_confirmed','production_started','story_invite']);
+ await q("update customer_email_jobs set next_attempt=now()-interval '1 minute'");
+ const claims=await q("select * from claim_customer_email_jobs(null,12)");
+ assert.equal(claims.length,6);assert.equal((await q("select * from claim_customer_email_jobs(null,12)")).length,0);
+ const context={};for(const j of claims){const x=(await one("select customer_email_context($1,$2) as r",[j.id,j.lease])).r;context[x.kind]=x;}
+ assert.equal(context.payment_confirmed.eligible,true);assert.equal(context.checkout_reminder.eligible,false);assert.equal(context.production_started.eligible,false);assert.equal(context.delivered.eligible,true);assert.equal(context.credit_earned.order_id,null);
+ await q("update customer_email_preferences set story_invitations=false where profile_id=$1",[p]);
+ const storyJob=await one("select id,lease from customer_email_jobs where kind='story_invite'");
+ assert.equal((await one("select customer_email_context($1,$2) as r",[storyJob.id,storyJob.lease])).r.eligible,false);
+ await q("update customer_email_jobs set state='pending',lease=null,lease_until=null,first_attempt=now()-interval '24 hours' where kind='payment_confirmed'");
+ await q("select * from claim_customer_email_jobs(null,12)");
+ assert.equal((await one("select state from customer_email_jobs where kind='payment_confirmed'")).state,'review');
+ for(const role of ['anon','authenticated']){
+  for(const table of ['growth_events','growth_order_sessions','growth_scan_days','customer_showcase','customer_email_preferences','customer_email_jobs','growth_public_showcase'])assert.equal((await one("select has_table_privilege($1,$2,'SELECT') as allowed",[role,'public.'+table])).allowed,false);
+  assert.equal((await one("select has_function_privilege($1,'public.growth_impact(uuid)','EXECUTE') as allowed",[role])).allowed,false);
+ }
+ }finally{await db.close();}
+});

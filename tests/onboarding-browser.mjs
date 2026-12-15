@@ -101,6 +101,33 @@ try{
   await confirmed.getByLabel('Your name').waitFor();
   await confirmed.getByRole('button',{name:'Save profile'}).click();
   await confirmed.waitForURL(origin+gift);await confirmed.getByText('Choose your gift shirt',{exact:true}).waitFor();
+  // Checkout-intent signup: private profile setup only after confirmed email.
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  await confirmed.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  profile=null;
+  await page.goto(origin+'/index.html');
+  await page.locator('#l1').fill('A design ready to order');
+  await page.locator('#review-shirt').click();
+  await page.locator('#continue-shirt').click();
+  await page.getByRole('link',{name:'Create an account'}).click();
+  await page.getByLabel('Your name').fill('Quick Human');
+  await page.locator('#email-input').fill(user.email);
+  await page.getByLabel('Password',{exact:true}).fill('a secure password');
+  await page.getByLabel('Confirm password').fill('a secure password');
+  const quick=page.locator('input[name="quick-profile"]');
+  await quick.waitFor();assert.equal(await quick.isChecked(),true);
+  await page.getByRole('button',{name:'Create my account'}).click();
+  await page.getByRole('status').filter({hasText:'Check your inbox'}).waitFor();
+  assert.equal(user.user_metadata.notai_quick_profile,true);
+  assert.equal(staged.draft.review,true);
+  user.email_confirmed_at=new Date().toISOString();
+  await confirmed.goto(origin+'/account.html#'+new URLSearchParams({access_token:jwt,refresh_token:'test',token_type:'bearer',expires_in:'3600',type:'signup'}));
+  await confirmed.waitForURL('**/index.html?design='+designId+'*');
+  assert.equal(profile.network_visibility,'private');
+  assert.equal(profile.handle,null);
+  assert.equal(profile.full_name,'Quick Human');
+  await confirmed.locator('#l1').waitFor();
+  await confirmed.waitForFunction(()=>document.getElementById('l1').value==='A design ready to order');
   assert.deepEqual(errors,[]);
   console.log('PASS: phone scan and signup, email confirmation in a separate browser, profile completion, original design and size restored.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

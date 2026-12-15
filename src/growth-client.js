@@ -56,7 +56,7 @@ export async function mountMeasurement(){
  const yes=document.createElement('button'),no=document.createElement('button');for(const b of [yes,no]){b.type='button';b.className='secondary';}
  yes.textContent='Allow measurement';no.textContent='No thanks';actions.append(yes,no);foot.append(message,actions);
  function draw(){
-  const value=choice();message.textContent=blocked()?'Your browser privacy preference disables optional measurement.':value==='yes'?'Optional site measurement is on. No personal designs, photos or contact details are collected.':value==='no'?'Optional site measurement is off.':'Help us improve the shop with anonymous session-level usage measurement. Optional; never required to order.';
+  const value=choice();message.textContent=blocked()?'Your browser privacy preference disables optional measurement.':value==='yes'?'Optional site measurement is on. No personal designs, photos or contact details are collected.':value==='no'?'Optional site measurement is off.':'Help us improve the shop with privacy-conscious session-level usage measurement. Optional; never required to order.';
   yes.hidden=blocked()||value==='yes';no.hidden=blocked()||value==='no';no.textContent=value==='yes'?'Turn off measurement':'No thanks';
  }
  function choose(value){

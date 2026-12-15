@@ -23,6 +23,7 @@ export function validatePrintText(design){
 }
 // Text becomes vector outlines; no system fonts, network fonts, or XML text layout.
 export function lettering(text,{key='modern',weight=400,size=65,x=500,y,width,maxWidth,fill='#FFFFFF',anchor='middle'}={}) {
+  if(typeof fill!=='string'||!/^#[\da-f]{6}$/i.test(fill))throw Error('Choose a valid ink color.');
   const value=String(text).normalize('NFC');
   if(!value.trim())return '';
   const face=font(key,weight),advance=face.getAdvanceWidth(value,size);

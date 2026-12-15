@@ -1,6 +1,6 @@
 import {templates,campaignDesign} from './collections.js';
 import {icons} from './design-model.js';
-import {iconSvg} from './icons-svg.js';
+import {iconNode} from './icons-svg.js';
 import {inRange} from './occasion-ordering.js';
 import {publicOccasions,occasionSnapshot,ideaDesign,element,orderingNote} from './occasion-public.js';
 
@@ -128,7 +128,7 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
         b.dataset.choice='symbol-'+s.key;
         b.setAttribute('aria-pressed',String(s.image?d.occasion?.symbol?.key===s.key:!d.occasion?.symbol?.image&&d.icon_key===s.key));
         if(s.image){const img=new Image();img.alt='';img.src=s.image;b.append(img);}
-        else{b.innerHTML=iconSvg(s.key,d.accent_color);}
+        else{b.replaceChildren(iconNode(s.key,d.accent_color));}
         b.append(element('span',s.label));symbols.append(b);
       }
       if(symbols.childElementCount)style.append(element('p',o.name+' symbols','occasion-label'),symbols);
@@ -160,7 +160,7 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
         const symbolKey=featured.starters[0]?.icon_key;
         if(Object.hasOwn(icons,symbolKey)){
           const mark=element('span',undefined,'occasion-feature-symbol');mark.setAttribute('aria-hidden','true');
-          mark.innerHTML=iconSvg(symbolKey);
+          mark.replaceChildren(iconNode(symbolKey));
           seasonal.append(mark);
         }
         const copy=element('span',undefined,'occasion-feature-copy');copy.append(element('strong',featured.name));seasonal.append(copy);features.append(seasonal);

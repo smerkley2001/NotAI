@@ -110,3 +110,5 @@ dialog.fit-dialog{box-sizing:border-box;width:min(36rem,calc(100% - 2rem));max-h
 .customer-facing .checkout-secure{margin:10px 0 4px}
 .customer-facing .purchase-layout form .purchase-costs .meta{margin-bottom:0}
 .customer-facing .purchase-artwork .garment-pair{margin:0 0 8px}
+
+#optional-network{margin:18px 0 0;padding:12px;border:1px solid var(--border);border-radius:10px}#optional-network summary{font-weight:650;min-height:44px;align-content:center}#purchase-account-note[hidden],#quick-profile-note[hidden]{display:none!important}

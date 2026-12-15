@@ -6,6 +6,8 @@ import {giftPath} from './profile.js';
 import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,illustratedBlank} from './garments.js';
 import {setGarmentMockup} from './garment-mockup.js';
 import {mountWordingHelp} from './wording-help.js';
+import {mountInspiration} from './inspiration-gallery.js';
+import {mountDesignGuidance} from './design-guidance-ui.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {occasionEditor} from './occasion-editor.js';
 import {iconSvg} from './icons-svg.js';
@@ -407,6 +409,9 @@ initialization.catch(fail);
 document.getElementById('share-design').addEventListener('click',async()=>{try{requireWrites();if(dirty||!current)throw new Error('Save your current design before sharing.');const r=await client.rpc('share_design',{p_revision:revisionSelect.options[0].value,p_revoke:null});if(r.error)throw r.error;const out=document.getElementById('share-url');out.hidden=false;out.value='https://notaijusti.com/d/'+r.data;notify('Link created. Anyone with this link can view this saved version. Manage or revoke links in My shares.');}catch(e){fail(e);}});
 document.getElementById('starter').addEventListener('change',e=>{if(!e.target.value)return;const ideas={soccer:['modest, but handsome','and a great soccer player','soccer'],family:['proud of my people','and always cheering them on','heart'],creative:['made of stories','and a little imagination','art'],quiet:['quietly curious','and still figuring it out','books']};const [line1,line2,icon_key]=ideas[e.target.value];const d=payload();apply({...d,line1,line2,icon_key});changed();notify('A starting point. Change the words until they sound like you.');});
 mountWordingHelp({read:payload,apply:design=>{apply(design);changed();}});
+const applySuggestion=design=>{apply(design);changed();};
+mountInspiration({read:payload,apply:applySuggestion,customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))});
+mountDesignGuidance({read:payload,apply:applySuggestion});
 
 window.notaiDesigner.previewDesign=()=>({...payload(),...selection()});
 window.notaiDesigner.createMockup=shirtPreview;

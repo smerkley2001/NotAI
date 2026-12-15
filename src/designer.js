@@ -33,9 +33,25 @@ const draftKey='notai-unsaved-design';
 let selectedOccasion=null;
 const originalRead=window.notaiDesigner.read;
 window.notaiDesigner.read=()=>({...originalRead(),...(selectedOccasion?{occasion:selectedOccasion}:{})});
+const starter=document.getElementById('starter');
+const starters={
+  soccer:['modest, but handsome','and a great soccer player','soccer'],
+  family:['proud of my people','and always cheering them on','heart'],
+  creative:['made of stories','and a little imagination','art'],
+  quiet:['quietly curious','and still figuring it out','books']
+};
+let chosenStarter='';
+function syncStarter(){
+  if(chosenStarter){
+    const [first,second,key]=starters[chosenStarter],d=payload();
+    if(d.occasion||d.line1!==first||d.line2!==second||d.icon_key!==key)chosenStarter='';
+  }
+  starter.value=chosenStarter;
+}
 const occasions=occasionEditor({
   read:payload,change:d=>{apply(d);changed();},
   edited:()=>Boolean(dirty||current||draftId),
+  onIdea:()=>{measure('idea_used');measure('personalized');},
   customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))
 });
 // Choosing a standard icon explicitly replaces the uploaded occasion symbol.
@@ -203,6 +219,7 @@ function rememberDraft(){
 window.notaiDesigner.rememberDraft=rememberDraft;
 function changed(){
   if(loading)return;
+  syncStarter();
   editVersion++;
   dirty=true;
   const kept=demoActive()||rememberDraft();
@@ -408,10 +425,19 @@ initialization.then(()=>occasions.init()).catch(()=>{});
 initialization.catch(fail);
 
 document.getElementById('share-design').addEventListener('click',async()=>{try{requireWrites();if(dirty||!current)throw new Error('Save your current design before sharing.');const r=await client.rpc('share_design',{p_revision:revisionSelect.options[0].value,p_revoke:null});if(r.error)throw r.error;const out=document.getElementById('share-url');out.hidden=false;out.value='https://notaijusti.com/d/'+r.data;notify('Link created. Anyone with this link can view this saved version. Manage or revoke links in My shares.');}catch(e){fail(e);}});
-document.getElementById('starter').addEventListener('change',e=>{if(!e.target.value)return;const ideas={soccer:['modest, but handsome','and a great soccer player','soccer'],family:['proud of my people','and always cheering them on','heart'],creative:['made of stories','and a little imagination','art'],quiet:['quietly curious','and still figuring it out','books']};const [line1,line2,icon_key]=ideas[e.target.value];const d=payload();apply({...d,line1,line2,icon_key});changed();notify('A starting point. Change the words until they sound like you.');});
-mountWordingHelp({read:payload,apply:design=>{apply(design);changed();measure('ai_used');measure('design_started');measure('personalized');}});
+starter.addEventListener('change',()=>{
+  const selected=starter.value;
+  if(!selected){chosenStarter='';return;}
+  const [line1,line2,icon_key]=starters[selected];
+  if(occasions.useIdea(null,{line1,line2,icon_key})){
+    chosenStarter=selected;
+    notify('A starting point. Change the words until they sound like you.');
+  }
+  syncStarter();
+});
+mountWordingHelp({read:payload,apply:design=>{apply(design);changed();measure('ai_used');measure('personalized');}});
 const applySuggestion=design=>{apply(design);changed();};
-mountInspiration({read:()=>({...payload(),...selection()}),apply:applySuggestion,chooseCollection:(slug,index)=>occasions.choosePublishedIdea(slug,index),customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))});
+mountInspiration({read:()=>({...payload(),...selection()}),useIdea:occasions.useIdea});
 mountDesignGuidance({read:payload,apply:applySuggestion});
 
 window.notaiDesigner.previewDesign=()=>({...payload(),...selection()});
@@ -503,6 +529,6 @@ window.notaiDesigner.artworkPng=async()=>{const image=new Image();image.src='dat
 const giftReturn=giftPath('/gift/'+(new URLSearchParams(location.search).get('gift')||tabRead('notai-gift-return')));
 if(giftReturn){const a=document.createElement('a');a.href=giftReturn;a.textContent='Return to my gift invitation →';document.getElementById('save-design').after(a);}
 
-for(const id of ['l1','l2','font','shirt-size','starter'])document.getElementById(id)?.addEventListener('input',()=>{measure('design_started');if(document.getElementById('l1').value.trim()&&document.getElementById('l2').value.trim()&&['l1','l2'].some(k=>document.getElementById(k).value!==document.getElementById(k).defaultValue))measure('personalized');});
+for(const id of ['l1','l2','font','shirt-size'])document.getElementById(id)?.addEventListener('input',()=>{measure('design_started');if(document.getElementById('l1').value.trim()&&document.getElementById('l2').value.trim()&&['l1','l2'].some(k=>document.getElementById(k).value!==document.getElementById(k).defaultValue))measure('personalized');});
 
-for(const id of ['colors','icons','shirts','font-cards','garment-cards','occasion-ideas'])document.getElementById(id)?.addEventListener('click',e=>{if(e.target.closest('button,label,input'))measure('design_started');});
+for(const id of ['colors','icons','shirts','font-cards','garment-cards'])document.getElementById(id)?.addEventListener('click',e=>{if(e.target.closest('button,label,input'))measure('design_started');});

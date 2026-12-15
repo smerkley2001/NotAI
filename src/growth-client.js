@@ -39,9 +39,10 @@ async function sendEvent(s,event,d){
  memo.set(k,p);if(!await p&&memo.get(k)===p)memo.delete(k);return p;
 }
 export async function measure(event,d){
- if(!await growthStatus())return;
+ if(blocked()||demo()||choice()!=='yes'||!await growthStatus())return;
  const s=session();if(!s)return;
  await sendEvent(s,'visit');
+ if(event==='personalized'&&session()?.id===s.id)await sendEvent(s,'design_started');
  if(event!=='visit'&&session()?.id===s.id)await sendEvent(s,event,d);
 }
 export function measureScan(token){
@@ -56,15 +57,14 @@ export async function mountMeasurement(){
  const yes=document.createElement('button'),no=document.createElement('button');for(const b of [yes,no]){b.type='button';b.className='secondary';}
  yes.textContent='Allow measurement';no.textContent='No thanks';actions.append(yes,no);foot.append(message,actions);
  function draw(){
-  const value=choice();message.textContent=blocked()?'Your browser privacy preference disables optional measurement.':value==='yes'?'Optional site measurement is on. No personal designs, photos or contact details are collected.':value==='no'?'Optional site measurement is off.':'Help us improve the shop with privacy-conscious session-level usage measurement. Optional; never required to order.';
+  const value=choice();message.textContent=blocked()?'Your browser privacy preference disables optional measurement.':value==='yes'?'Optional site measurement is on. No personal designs, photos or contact details are collected.':value==='no'?'Optional site measurement is off.':'Allow optional usage measurement to help improve the shop? We exclude your words, photos and contact details.';
   yes.hidden=blocked()||value==='yes';no.hidden=blocked()||value==='no';no.textContent=value==='yes'?'Turn off measurement':'No thanks';
  }
  function choose(value){
   try{localStorage.setItem(key,value);if(value!=='yes')sessionStorage.removeItem(sessionKey);}catch{}
-  draw();(document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);window.dispatchEvent(new Event('notai:measurement-choice'));if(value==='yes')measure('visit');
+  draw();window.dispatchEvent(new Event('notai:measurement-choice'));if(value==='yes')measure('visit');
  }
  yes.onclick=()=>choose('yes');no.onclick=()=>choose('no');
- const hero=document.querySelector('.hero');
- if(!blocked()&&!choice()&&hero)hero.after(foot);else (document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);
+ (document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);
  draw();measure('visit');
 }

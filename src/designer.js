@@ -8,7 +8,7 @@ import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,illustr
 import {setGarmentMockup} from './garment-mockup.js';
 import {mountWordingHelp} from './wording-help.js';
 import {mountInspiration} from './inspiration-gallery.js';
-import {mountDesignGuidance} from './design-guidance-ui.js';
+import {mountDesignGuidance,showReviewGuidance} from './design-guidance-ui.js';
 import {measure} from './growth-client.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {occasionEditor} from './occasion-editor.js';
@@ -17,7 +17,7 @@ import {artwork,shirtPreview,shirtPreviewPair,updateShirtPreview} from './proof.
 import {unsupportedCharacters,lettering} from './print-lettering.js';
 import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {icons,fonts,validateDesign,validateName,uuidPattern,shirtSizes,money} from './design-model.js';
+import {icons,fonts,validateDesign,validateName,validateWording,lineProblem,uuidPattern,shirtSizes,money} from './design-model.js';
 
 const isGift=()=>document.getElementById('gift-for-them').checked;
 function giftMode(enabled){
@@ -330,6 +330,8 @@ function persist(asCopy=false,draft=null){
 }
 async function saveCurrent(asCopy,draft){
   await initialization;
+  validateWording(draft||payload());
+  validateName(name.value);
   if(demoActive()){
     const saved=saveDraft(asCopy?null:draftId,name.value,draft||{...payload(),...selection()});
     draftId=saved.id;
@@ -363,7 +365,7 @@ async function saveCurrent(asCopy,draft){
   notify('Saving your design…');
   const result=await client.rpc('save_design',{
     p_design_id:asCopy?null:current,p_expected_revision:asCopy?0:revision,
-    p_name:asCopy?validateName(n.slice(0,113)+' (copy)'):n,p_design:d
+    p_name:asCopy?validateName(Array.from(n).slice(0,113).join('')+' (copy)'):n,p_design:d
   });
   if(result.error)throw result.error;
   await load(result.data.design_id,atVersion);
@@ -549,9 +551,10 @@ function checkLettering(){
   let first=null;
   for(const [id,line] of [['l1',d.line1],['l2',d.line2]]){
     const input=document.getElementById(id), bad=unsupportedCharacters(line,d.font_key);
-    input.setAttribute('aria-invalid',String(bad.length>0));
-    document.getElementById(id+'-error').textContent=bad.length?'This typeface cannot print '+bad.map(c=>/\s|\p{C}/u.test(c)?'U+'+c.codePointAt(0).toString(16).toUpperCase():'“'+c+'”').join(', ')+'. Change the text to review your shirt.':'';
-    if(bad.length&&!first)first=input;
+    const problem=lineProblem(line,id==='l1');
+    input.setAttribute('aria-invalid',String(Boolean(problem||bad.length)));
+    document.getElementById(id+'-error').textContent=problem?problem:bad.length?'This typeface cannot print '+bad.map(c=>/\s|\p{C}/u.test(c)?'U+'+c.codePointAt(0).toString(16).toUpperCase():'“'+c+'”').join(', ')+'. Change the text to review your shirt.':'';
+    if((problem||bad.length)&&!first)first=input;
   }
   return first;
 }
@@ -573,6 +576,7 @@ document.getElementById('review-shirt').onclick=()=>{
   }
   document.getElementById('review-status').textContent='';
   document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Save & review order':'Sign in & continue';
+  showReviewGuidance(document.getElementById('review-choice'),d);
   reviewDialog.showModal();
   measure('reviewed',{...d,...selection()});
 };

@@ -1,3 +1,4 @@
+import {showReviewGuidance} from './design-guidance-ui.js';
 import {shareCard} from './share-card.js';
 import {measure,measuredSession,measureScan} from './growth-client.js';
 import {attachSizeGuide} from './size-guide.js';
@@ -59,6 +60,7 @@ function reviewCard(d,choice,{proofOpen=false}={}){
   const exact=el('details',undefined,'exact-proof');exact.open=proofOpen;
   exact.append(el('summary','Exact front and back print artwork'),el('p','These are the print proofs. The unique QR is assigned when you order.','meta'),exactProofPair(d));
   card.append(el('h2','Your one-of-a-kind shirt'),selection,pair,el('p','Representative garment mockups; fit and color may vary.','meta'),exact);
+  showReviewGuidance(card,d);
   return {card,selection,pair,exact};
 }
 function costRows(entries){

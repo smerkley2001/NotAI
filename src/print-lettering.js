@@ -1,3 +1,4 @@
+import {validateWording} from './design-model.js';
 import opentype from 'opentype.js';
 import data from './print-font-data.js';
 const cache=new Map();
@@ -18,6 +19,7 @@ export function validatePrintText(design){
   for(const line of [design.line1,design.line2]){
     if(unsupportedCharacters(line,design.font_key).length)throw Object.assign(new Error('Some characters cannot be printed in this typeface. Change the highlighted text and review your shirt again.'),{status:400});
   }
+  validateWording(design);
 }
 // Text becomes vector outlines; no system fonts, network fonts, or XML text layout.
 export function lettering(text,{key='modern',weight=400,size=65,x=500,y,width,maxWidth,fill='#FFFFFF',anchor='middle'}={}) {

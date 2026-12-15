@@ -195,3 +195,102 @@ left join public.orders o on o.id=j.order_id left join public.credit_ledger c on
 left join public.customer_email_preferences p on p.profile_id=j.profile_id
 where j.id=p_job and j.lease=p_lease and j.state='sending' and j.lease_until>now()
 $function$;
+
+-- Only the authenticated provider adapter or a verified store owner can confirm
+-- a package. Serialize against shipment sync, returns and payment changes.
+create function public.confirm_package_delivery(
+  p_order uuid,p_shipment uuid,p_provider_key text,p_delivered_at timestamptz,p_owner uuid,p_tracking text
+) returns text language plpgsql security definer set search_path='' as $$
+declare o public.orders; s public.shipments; actor uuid; observed timestamptz;
+begin
+  select * into strict o from public.orders where id=p_order for update;
+  if p_owner is not null then
+    if p_provider_key is not null or p_shipment is null or p_delivered_at is not null or
+       not exists(select from public.shop_owners where auth_user_id=p_owner) then raise exception 'Owner required' using errcode='42501'; end if;
+    select id into actor from public.profiles where auth_user_id=p_owner and archived_at is null;
+    observed:=now();
+  else
+    if p_shipment is not null or p_provider_key is null or p_provider_key !~ '^printful:[0-9]+:[0-9]+$'
+       or p_delivered_at is null or p_delivered_at>now() then raise exception 'Invalid tracking confirmation';end if;
+    observed:=p_delivered_at;
+  end if;
+  select * into strict s from public.shipments where order_id=o.id and user_id=o.user_id
+    and ((p_owner is not null and id=p_shipment) or (p_owner is null and provider_shipment_id=p_provider_key)) for update;
+  if s.returned_at is not null or s.shipped_at is null or s.shipped_at>observed
+    or nullif(s.tracking_number,'') is distinct from nullif(p_tracking,'')
+    or o.payment_status not in ('paid','partially_refunded') or o.fulfillment_status not in ('partially_shipped','shipped','delivered')
+    or notai_private.dispute_hold(o.id) or exists(select from public.order_cancellations where order_id=o.id)
+    or not exists(select from public.shipment_shirts where shipment_id=s.id)
+    then return 'blocked';end if;
+  if s.delivered_at is null then
+    update public.shipments set delivered_at=observed where id=s.id;
+    insert into public.order_events(order_id,actor_id,event_type,details)
+      values(o.id,actor,'package_delivered',jsonb_build_object('shipment_id',s.id,'observed_at',observed,
+        'source',case when p_owner is null then 'printful' else 'owner' end,'owner',p_owner));
+  end if;
+  if o.fulfillment_status='delivered' then return 'delivered';end if;
+  if o.fulfillment_status='shipped'
+    and not exists(select from public.shipments where order_id=o.id and (returned_at is not null or delivered_at is null))
+    and (select count(*) from public.shirts sh join public.order_items i on i.id=sh.order_item_id where i.order_id=o.id)
+      =(select sum(quantity) from public.order_items where order_id=o.id)
+    and not exists(
+      select from public.order_items i join public.shirts sh on sh.order_item_id=i.id
+      where i.order_id=o.id and not exists(
+        select from public.shipment_shirts ss join public.shipments pkg on pkg.id=ss.shipment_id
+        where ss.shirt_id=sh.id and pkg.order_id=o.id and pkg.delivered_at is not null and pkg.returned_at is null
+      )
+    ) then
+    update public.orders set fulfillment_status='delivered',updated_at=now() where id=o.id;
+    return 'delivered';
+  end if;
+  return 'package_confirmed';
+end $$;
+revoke all on function public.confirm_package_delivery(uuid,uuid,text,timestamptz,uuid,text) from public,anon,authenticated;
+grant execute on function public.confirm_package_delivery(uuid,uuid,text,timestamptz,uuid,text) to service_role;
+
+-- Keep the original timestamps for the audit trail. A return takes priority
+-- over a delivery scan, even when the notifications arrive out of order.
+CREATE OR REPLACE FUNCTION public.mark_printful_return(p_order uuid, p_package text, p_at timestamp with time zone, p_reason text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+ perform 1 from public.orders where id=p_order for update;
+ update public.shipments set returned_at=p_at,return_reason=left(p_reason,500)
+ where order_id=p_order and provider_shipment_id=p_package and p_package like 'printful:%' and returned_at is null;
+ if found then
+   update public.orders set fulfillment_status='shipped',updated_at=now() where id=p_order and fulfillment_status='delivered';
+   return true;
+ end if;
+ return exists(select from public.shipments where order_id=p_order and provider_shipment_id=p_package and returned_at is not null);
+end $function$;
+
+-- A delayed carrier update can fill in history without announcing a stale delivery.
+CREATE OR REPLACE FUNCTION notai_private.queue_customer_order_email()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+ if new.payment_status='paid' and old.payment_status in ('pending','failed') then
+   insert into public.customer_email_jobs(event_key,kind,profile_id,order_id) values(new.id::text||':paid','payment_confirmed',new.user_id,new.id) on conflict(event_key) do nothing;
+ end if;
+ if new.fulfillment_status='in_production' and old.fulfillment_status is distinct from new.fulfillment_status then
+   insert into public.customer_email_jobs(event_key,kind,profile_id,order_id) values(new.id::text||':production','production_started',new.user_id,new.id) on conflict(event_key) do nothing;
+ end if;
+ if new.fulfillment_status='delivered' and old.fulfillment_status is distinct from new.fulfillment_status
+    and coalesce((select max(delivered_at) from public.shipments where order_id=new.id),now())>=now()-interval '48 hours' then
+   insert into public.customer_email_jobs(event_key,kind,profile_id,order_id) values(new.id::text||':delivered','delivered',new.user_id,new.id) on conflict(event_key) do nothing;
+   if exists(select 1 from public.customer_email_preferences p where p.profile_id=new.user_id and p.story_invitations) then
+     insert into public.customer_email_jobs(event_key,kind,profile_id,order_id,next_attempt) values(new.id::text||':story','story_invite',new.user_id,new.id,now()+interval '7 days') on conflict(event_key) do nothing;
+   end if;
+ end if;
+ if new.stripe_session_id is not null and old.stripe_session_id is distinct from new.stripe_session_id and new.payment_status='pending'
+    and exists(select 1 from public.customer_email_preferences p where p.profile_id=new.user_id and p.checkout_reminders) then
+   insert into public.customer_email_jobs(event_key,kind,profile_id,order_id,next_attempt) values(new.id::text||':reminder','checkout_reminder',new.user_id,new.id,now()+interval '18 hours') on conflict(event_key) do nothing;
+ end if;
+ return new;
+end $function$;

@@ -344,6 +344,39 @@ function refreshStatus(order){
     notify(result.delivery_pending?'Shipment refreshed. Delivery tracking is temporarily unavailable.':'Printful status refreshed.');
   });
 }
+function interruptedPayment(order){
+  const panel=el('div',null,'fulfillment-review'),status=el('p');
+  status.setAttribute('role','status');
+  const review=el('div');
+  async function inspect(decision){
+    review.replaceChildren();status.textContent='Checking Stripe…';
+    try{
+      const result=await post(order,decision?'release_missing_checkout':'inspect_payment',decision);
+      if(result.state==='verify'){
+        status.textContent='No matching checkout or payment was found. Verify the Stripe logs for order '+order.id+' before releasing this reservation. Last request on '+new Date(result.requested).toLocaleString()+'.';
+        const label=el('label',null,'check'),check=el('input');check.type='checkbox';
+        label.append(check,document.createTextNode('I checked Stripe and confirmed there is no payment or active checkout for this attempt.'));
+        const release=button('Release unpaid reservation','secondary',async()=>{
+          if(check.checked)await inspect({confirmed:true,generation:result.generation,requested:result.requested});
+        });
+        release.disabled=true;check.onchange=()=>{release.disabled=!check.checked;};
+        review.append(label,el('p','Releases reserved credit and any gift invitation. The buyer can retry the same order.','meta'),release);
+        check.focus();return;
+      }
+      const message={
+        waiting:'The buyer can check this order again. Release is blocked for at least 25 hours after the last request.',
+        released:'Unpaid reservation released. The customer can retry this order.',
+        processing:'A payment may be in progress. The reservation is protected.',
+        changed:'Payment status changed or checkout is still in progress. Refresh before continuing.',
+        finished:'Payment confirmed by Stripe.',expired:'Stripe confirmed that checkout expired.',
+        unpaid:'Payment link recovered. The buyer can continue on this order.'
+      }[result.state]||'Check this payment again before continuing.';
+      await load();notify(message);
+    }catch(error){status.textContent=error.message;}
+  }
+  panel.append(el('h3','Interrupted payment'),button('Check Stripe payment','secondary',()=>inspect()),status,review);
+  return panel;
+}
 function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),
@@ -375,6 +408,7 @@ function orderCard(order){
       ()=>cancellationReview(order,cancelSection)),cancelSection);
   }
   if(order.order_cancellations)return card;
+  if(order.interrupted_checkout)card.append(interruptedPayment(order));
   for(const [index,pkg] of (order.shipments||[]).entries())card.append(packageControls(order,pkg,index));
   if(item?.provider_id&&order.fulfillment_status==='shipped')card.append(refreshStatus(order));
   if(order.payment_status!=='paid'||!openStages.includes(order.fulfillment_status)){

@@ -32,6 +32,11 @@ export function paymentPanel(id,number,onFinished,replacement=false){
       button('Accept updated price and review checkout',()=>request('replace',quote),true);
       button('Cancel unpaid order',confirmCancel);return;
     }
+    if(state==='retryable'){
+      message.textContent='The connection was interrupted before a payment link was confirmed. Retry this same order without making another reservation.';
+      button('Retry this payment link',()=>request('resume'),true);
+      button('Refresh payment status',()=>request('refresh'));return;
+    }
     if(state==='unpaid'||state==='expired'){
       message.textContent=state==='expired'?'The previous checkout has ended. You can open a new payment link for this same order or cancel it.':'This order is awaiting payment. Continue to secure checkout or cancel the unpaid order.';
       button('Complete payment',()=>request('resume'),true);

@@ -1,3 +1,4 @@
+import {inspectCheckout,reviewMissingCheckout,reconcilePayment} from '../lib/unpaid-order.js';
 import {answerRequest,checkCancellationRequests,openRequests} from '../lib/order-help.js';
 import {tryCustomerEmails} from '../lib/customer-email.js';
 import {ownerOrderPage} from '../lib/owner-order-page.js';
@@ -18,6 +19,15 @@ export default async function handler(req,res){
     if(req.method==='POST'){
       const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
       if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
+      if(b.action==='inspect_payment'||b.action==='release_missing_checkout'){
+        const row=await store.from('orders').select('*').eq('id',b.order_id).eq('payment_status','pending').eq('fulfillment_status','unfulfilled').maybeSingle();
+        if(row.error||!row.data)throw issue('This order changed. Refresh the desk.',409);
+        const payments=stripe(),order=row.data;
+        const session=await inspectCheckout(store,payments,order);
+        if(session)return res.status(200).json(await reconcilePayment(store,order,session));
+        const result=await reviewMissingCheckout(store,payments,order,user.id,b.action==='release_missing_checkout'?b:null);
+        return res.status(200).json(result);
+      }
       if(b.action==='answer_request')return res.status(200).json(await answerRequest(store,user.id,b));
       if(['approve_printful','approve_printful_retry'].includes(b.action))await checkCancellationRequests(store,b.order_id);
       if(b.action==='review_cancellation')return res.status(200).json(await reviewCancellation(store,stripe(),b.order_id));
@@ -68,17 +78,21 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,checkout_requested_at,stripe_session_id,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
-        const result=await store.from('orders').select(fields).eq('payment_status','paid')
+        const result=await store.from('orders').select(fields.replace('checkout_requested_at,stripe_session_id,','')).eq('payment_status','paid')
           .in('fulfillment_status',['unfulfilled','in_production','partially_shipped']).gt('order_number',req.query.after)
           .order('order_number').order('id',{referencedTable:'order_items'}).limit(51);
         if(result.error)throw result.error;
         return res.status(200).json({orders:result.data.slice(0,50),next:result.data.length>50?result.data[49].order_number:null,returns:[],notices:[]});
       }
       const page=await ownerOrderPage(store,req.query,fields,true);
+      for(const row of page.orders){
+        row.interrupted_checkout=!!row.checkout_requested_at&&!row.stripe_session_id&&row.payment_status==='pending'&&row.fulfillment_status==='unfulfilled';
+        delete row.stripe_session_id;delete row.checkout_requested_at;
+      }
       const cancellations=await store.from('order_cancellations').select('order_id,state,reason,refund_status,orders(order_number)')
         .neq('state','complete').order('requested_at').limit(50);
       if(cancellations.error)throw cancellations.error;

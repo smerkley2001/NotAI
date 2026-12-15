@@ -234,7 +234,13 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByRole('button',{name:'Complete payment'}).count(),0);
  abandoned='processing';await page.reload();await page.getByRole('button',{name:'Refresh payment status'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
- abandoned='unpaid';
+ abandoned='retryable';await page.reload();
+ const retryPayment=page.getByRole('button',{name:'Retry this payment link'});
+ await retryPayment.waitFor();
+ assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
+ await retryPayment.press('Enter');
+ await page.waitForURL('https://checkout.stripe.com/test-recovery');
+ abandoned='unpaid';await page.goto(detail);
  const changedPrice={old_items:2799,new_items:2999,old_shipping:599,new_shipping:699,currency:'USD'};
  await context.route('**/api/order-payment',route=>{
    const b=route.request().postDataJSON();

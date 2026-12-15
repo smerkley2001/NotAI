@@ -364,6 +364,11 @@ async function checkout(){const account=await member();if(!account){login(locati
            submit.hidden=true;form.append(button('Check availability again',()=>location.reload()));
          }
        }
+       if(result.checkout_state==='checking'&&uuidPattern.test(result.order_id||'')){
+         submit.hidden=true;
+         form.append(link('Check payment on this order','/order.html?id='+result.order_id));
+         throw Error('Your shirt is reserved. Open the existing order to check Stripe before continuing.');
+       }
        if(result.checkout_state==='finished'){
          submit.hidden=true;
          form.append(link('View existing order',uuidPattern.test(result.order_id||'')?'/order.html?id='+result.order_id:'/orders.html'));

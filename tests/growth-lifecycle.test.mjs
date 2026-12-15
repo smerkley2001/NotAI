@@ -70,10 +70,13 @@ test('additive growth SQL isolates data, deduplicates milestones, respects priva
  create function notai_private.dispute_hold(uuid) returns boolean language sql as $hold$ select exists(select from public.order_disputes where order_id=$1) $hold$;
  alter table public.order_items add column id uuid default gen_random_uuid();
  alter table public.shirts add column order_item_id uuid;
- alter table public.orders add column updated_at timestamptz;
+ alter table public.orders add column updated_at timestamptz,add column checkout_generation integer default 0,add column checkout_reopened_at timestamptz, add column gift_invitation_id uuid;
+ create table public.gift_invitations(id uuid,status text);
+ create table public.payment_events(order_id uuid,event_type text);
  create table notai_private.network_people(profile_id uuid primary key,parent_id uuid);
  `);
  for(const file of ['20261215132220_growth_measurement_and_showcase.sql','20261215132227_customer_email_lifecycle.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
+ await db.exec(await readFile('supabase/migrations/20261202020616_checkout_reservation_recovery.sql','utf8'));
  await db.exec(await readFile('supabase/migrations/20261215232000_order_continuity.sql','utf8'));
  const q=async(sql,params=[]) => (await db.query(sql,params)).rows;
  const one=async(sql,params=[]) => (await q(sql,params))[0];
@@ -171,7 +174,28 @@ test('additive growth SQL isolates data, deduplicates milestones, respects priva
  await q("update customer_email_jobs set state='pending',lease=null,lease_until=null,first_attempt=now()-interval '24 hours' where kind='payment_confirmed'");
  await q("select * from claim_customer_email_jobs(null,12)");
  assert.equal((await one("select state from customer_email_jobs where kind='payment_confirmed'")).state,'review');
+ const stuck=randomUUID(),gift=randomUUID();
+ await q("insert into orders(id,user_id,payment_status,fulfillment_status,gift_invitation_id,created_at) values($1,$2,'pending','unfulfilled',$3,now()-interval '3 days')",[stuck,p,gift]);
+ await q("insert into gift_invitations values($1,'buying')",[gift]);
+ await q('update orders set checkout_session_requested=true where id=$1',[stuck]);
+ const release=async(who=u,version=0)=>(await one("select release_missing_checkout(id,$2,checkout_requested_at,$3) ok from orders where id=$1",[stuck,version,who])).ok;
+ assert.equal(await release(),false);
+ await q("update orders set checkout_requested_at=now()-interval '26 hours' where id=$1",[stuck]);
+ await assert.rejects(release(randomUUID()),/Owner required/);
+ assert.equal(await release(u,1),false);
+ await q("update orders set checkout_lease_until=now()+interval '1 minute' where id=$1",[stuck]);
+ assert.equal(await release(),false);
+ await q("update orders set checkout_lease_until=null,stripe_payment_intent='processing' where id=$1",[stuck]);
+ assert.equal(await release(),false);
+ await q("update orders set stripe_payment_intent=null where id=$1",[stuck]);
+ await q("insert into payment_events values($1,'paid')",[stuck]);assert.equal(await release(),false);
+ await q("delete from payment_events where order_id=$1",[stuck]);
+ assert.equal(await release(),true);assert.equal(await release(),false);
+ assert.equal((await one('select status from gift_invitations where id=$1',[gift])).status,'submitted');
+ assert.equal((await one('select payment_status from orders where id=$1',[stuck])).payment_status,'failed');
+ assert.equal((await q('select * from order_events where order_id=$1',[stuck])).length,1);
  for(const role of ['anon','authenticated']){
+  assert.equal((await one("select has_function_privilege($1,'public.release_missing_checkout(uuid,integer,timestamptz,uuid)','EXECUTE') allowed",[role])).allowed,false);
   for(const table of ['growth_events','growth_order_sessions','growth_scan_days','customer_showcase','customer_email_preferences','customer_email_jobs','growth_public_showcase'])assert.equal((await one("select has_table_privilege($1,$2,'SELECT') as allowed",[role,'public.'+table])).allowed,false);
   assert.equal((await one("select has_function_privilege($1,'public.growth_impact(uuid)','EXECUTE') as allowed",[role])).allowed,false);
  }

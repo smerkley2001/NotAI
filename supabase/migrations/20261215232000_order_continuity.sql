@@ -294,3 +294,42 @@ begin
  end if;
  return new;
 end $function$;
+
+-- Timestamp the last request at the database boundary. A reservation can be
+-- older than its first provider call, and an idempotent replay can be later.
+alter table public.orders add column checkout_requested_at timestamptz;
+create function notai_private.stamp_checkout_request() returns trigger
+language plpgsql set search_path='' as $$
+begin
+  new.checkout_requested_at:=case when new.checkout_session_requested then clock_timestamp() end;
+  return new;
+end $$;
+revoke all on function notai_private.stamp_checkout_request() from public,anon,authenticated;
+create trigger checkout_request_time before update of checkout_session_requested on public.orders
+  for each row execute function notai_private.stamp_checkout_request();
+
+-- The owner has checked Stripe's log. The server also completed fresh session
+-- and intent listings. Never infer expiry just from elapsed time.
+create function public.release_missing_checkout(p_order uuid,p_generation integer,p_requested timestamptz,p_owner uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare o public.orders; attempt uuid:=gen_random_uuid();
+begin
+  if not exists(select from public.shop_owners where auth_user_id=p_owner) then
+    raise exception 'Owner required' using errcode='42501';
+  end if;
+  select * into strict o from public.orders where id=p_order for update;
+  if o.payment_status<>'pending' or o.fulfillment_status<>'unfulfilled' or o.checkout_generation is distinct from p_generation
+    or o.stripe_session_id is not null or o.stripe_payment_intent is not null or not o.checkout_session_requested
+    or o.checkout_requested_at is distinct from p_requested or p_requested is null or p_requested>now()-interval '25 hours'
+    or coalesce(o.checkout_reopened_at,o.created_at)>now()-interval '25 hours'
+    or o.checkout_lease_until>now() or exists(select from public.payment_events where order_id=o.id and event_type not in ('expired','checkout.session.expired'))
+    or exists(select from public.shipments where order_id=o.id) or exists(select from public.order_cancellations where order_id=o.id)
+    or notai_private.dispute_hold(o.id) then return false;end if;
+  update public.orders set checkout_attempt_id=attempt where id=o.id;
+  if not notai_private.finish_checkout_attempt(o.id,attempt,true,null) then raise exception 'Reservation changed';end if;
+  insert into public.order_events(order_id,event_type,details) values(o.id,'checkout_absence_verified',
+    jsonb_build_object('owner',p_owner,'generation',p_generation,'last_requested',p_requested));
+  return true;
+end $$;
+revoke all on function public.release_missing_checkout(uuid,integer,timestamptz,uuid) from public,anon,authenticated;
+grant execute on function public.release_missing_checkout(uuid,integer,timestamptz,uuid) to service_role;

@@ -380,18 +380,19 @@ function orderCard(order){
   if(!mapped)card.append(manualForm(order,card));
   return card;
 }
+const responseDrafts=new Map();
 function renderQueue(data){
   mountOwnerMenu();root.replaceChildren();
   alerts.replaceChildren();
-  if(data.requests?.length)alerts.append(deskRequests(data.requests,
-    async(item,reply)=>{
-      await post({id:item.order_id},'answer_request',{request_id:item.id,reply});
+  if(data.requests?.length)alerts.append(deskRequests(data,
+    async(item,reply,decision)=>{
+      await post({id:item.order_id},'answer_request',{request_id:item.id,reply,decision});
       notify('Response posted on order #'+item.order_number+'.');
     },
     async(item,section,control)=>{
       control.disabled=true;
       try{await cancellationReview({id:item.order_id},section);}catch(error){fail(error);}finally{control.disabled=false;}
-    }));
+    },async page=>(await call('/api/fulfillment?requests='+page)).json(),responseDrafts));
   if(data.disputes?.length){
     const panel=el('section',null,'card');panel.append(el('h2','Payment disputes needing attention'));
     for(const d of data.disputes){

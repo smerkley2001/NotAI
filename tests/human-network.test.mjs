@@ -308,6 +308,87 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   assert.equal(await giftStatus(),'buying');
   await giftChange(null,1,'cancel');assert.equal(await giftStatus(),'submitted');
   await db.exec('reset role');
+  {
+  // Exercise protections against the real functions, permissions and triggers on synthetic purchases.
+  const supporter=await customer('supporter'),initial=await order(supporter);
+  const protections=async(change=null,id=shopOwner.id)=>(await first('select public.shop_protections($1,1,$2) r',[id,change])).r;
+  await role('authenticated',supporter);
+  await assert.rejects(protections(),/permission denied/);
+  await assert.rejects(q('select * from notai_private.referral_reviews'),/permission denied/);
+  const save=(line1,line2,name)=>q('select public.save_design(null,0,$1,$2)',[name,{...design,line1,line2}]);
+  await save('Café','','東京 stories');
+  for(const unsafe of ['\u2800','\u202eHello','\nHello','\u00a0','\u200b','\u0300']){
+    await assert.rejects(save(unsafe,'Human','Idea'),/visible/);
+    await assert.rejects(save('Hello',unsafe,'Idea'),/visible/);
+    await assert.rejects(save('Hello','',unsafe),/visible/);
+  }
+  await role('service_role');
+  await assert.rejects(protections(null,supporter.id),/Owner access/);
+  const limit=(cents,expected)=>protections({action:'limit',cents,expected});
+  assert.equal((await protections()).ai_limit,500);
+  await limit(45,500);
+  await assert.rejects(limit(10,500),/Refresh/);
+  await role('authenticated',supporter);
+  await q('select public.reserve_image($1)',[randomUUID()]);
+  await q('select public.reserve_ai($1)',[randomUUID()]);
+  await assert.rejects(q('select public.reserve_ai($1)',[randomUUID()]),e=>e.code==='PT429');
+  await role('service_role');assert.equal((await protections()).ai_spend,45);await limit(500,45);
+  const reserve=async(i)=>(await first('select public.reserve_signin_code($1,$2,$3,$4) r',
+    ['b'.repeat(64),String(i).padStart(64,'0'),String(i+10).padStart(64,'0'),'d'.repeat(64)])).r;
+  for(let i=0;i<6;i++)assert.equal(await reserve(i),'allow');
+  assert.equal(await reserve(6),'password');
+  for(let i=7;i<12;i++)await reserve(i);
+  assert.equal(await reserve(12),'blocked');
+  assert.equal((await protections()).codes,6);assert.equal((await protections()).step_up,6);
+  await db.exec('reset role');
+  const ask=reason=>first("insert into public.order_events(order_id,actor_id,event_type,details) values($1,$2,'buyer_review_requested',$3) returning id",
+     [initial.id,supporter.profile,{reason,message:'Please review.'}]);
+  await ask('delivery');const cancellation=await ask('cancel');
+  await assert.rejects(ask('cancel'),e=>e.code==='23505');
+  const answer=decision=>q("update public.order_events set event_type='buyer_review_answered',details=details||$2::jsonb where id=$1",
+    [cancellation.id,{decision,reply:'Checked'}]);
+  await assert.rejects(answer(undefined),/decision/);await assert.rejects(answer('cancelled'),/decision/);
+  const claim=()=>q("select public.claim_reviewed_printful($1,$2,$3,'fixture',0)",[initial.id,shopOwner.id,randomUUID()]);
+  await assert.rejects(claim(),/cancellation request/);
+  await answer('declined');
+  await assert.rejects(claim(),e=>!e.message.includes('cancellation request'));
+  const shared={address:{line1:'10 Test Road',country:'US',postal_code:'10101'}};
+  await q('update public.orders set shipping_address=$2 where id=$1',[initial.id,shared]);
+  const ship=async(name,same=false)=>{
+    const purchase=await order(await customer(name),initial.token);
+    await db.exec('reset role');
+    if(same)await q('update public.orders set shipping_address=$2 where id=$1',[purchase.id,shared]);
+    await q("update public.orders set fulfillment_status='shipped' where id=$1",[purchase.id]);
+    await q('select notai_private.settle_referral($1)',[purchase.id]);
+    return purchase;
+  };
+  const amount=async target=>(await first('select coalesce(sum(amount_minor),0)::int n from public.credit_ledger where order_id=$1 and attribution_id is not null',[target.id])).n;
+  assert.equal(await amount(await ship('fanone')),300);
+  assert.equal(await amount(await ship('fantwo')),300);
+  const held=await ship('fanthree');
+  assert.equal(await amount(held),0);
+  const desk=await protections(),review=desk.items[0];
+  assert.equal(desk.count,1);assert.equal(review.reason,'velocity');
+  const decide=(item,decision)=>protections({action:'review',id:item.id,decision,note:'Reviewed privately.'});
+  await decide(review,'approved');assert.equal(await amount(held),300);
+  await assert.rejects(decide(review,'approved'));assert.equal(await amount(held),300);
+  await refund(held,100);await db.exec('reset role');assert.equal(await amount(held),0);
+  const match=await ship('fanfour',true);
+  const matched=(await protections()).items[0];assert.equal(matched.reason,'address');
+  await decide(matched,'declined');assert.equal(await amount(match),0);
+  const revoked=await ship('fanfive'),pending=(await protections()).items[0];
+  await refund(revoked,100);await db.exec('reset role');
+  await assert.rejects(decide(pending,'approved'));assert.equal(await amount(revoked),0);
+  assert.equal((await protections()).count,0);
+  const firstVisit=randomUUID(),ad=randomUUID();
+  await q("insert into public.growth_events(session_id,event,device,source,campaign,first_session_id) values($1,'visit','mobile','direct',null,null),($2,'visit','mobile','paid','teachers.ad2',$1)",[firstVisit,ad]);
+  await q("insert into public.growth_order_sessions(order_id,session_id) values($1,$2)",[initial.id,ad]);
+  await role('authenticated',shopOwner);
+  const report=(await first("select public.shopping_performance(current_date-1,current_date,null,null) r")).r;
+  assert.equal(report.campaigns.find(x=>x.campaign==='teachers.ad2').orders,1);
+  assert.ok(report.first_campaigns.some(x=>x.source==='direct'&&x.orders===1&&x.visits===1));
+  await db.exec('reset role');
+  }
   // Keep the original commerce regression running alongside the new flow.
   await db.exec('begin;\n'+await readFile('supabase/tests/qr_commerce.sql','utf8'));
 });

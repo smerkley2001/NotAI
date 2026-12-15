@@ -82,7 +82,12 @@ export async function resumeMeasurement(user){
   }
   if(!user?.email_confirmed_at||demo()||pending.key!==await confirmationKey(user.id))return;
   if(choice()!=='yes'||blocked())return;
-  sessionStorage.setItem(sessionKey,JSON.stringify(pending.visit));
+  const active=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
+  // Confirmation may be opened after a second campaign in this tab.
+  if(!current(active)||active.id===pending.visit.id||
+     (!active.first&&active.source!=='paid'&&active.at>=pending.visit.at)){
+    sessionStorage.setItem(sessionKey,JSON.stringify(pending.visit));
+  }
   localStorage.removeItem(pendingKey);
  }catch{}
 }
@@ -90,8 +95,13 @@ function session(){
  if(blocked()||choice()!=='yes'||demo())return null;
  try{
   let s=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
-  if(!current(s)){
-   s={id:crypto.randomUUID(),at:Date.now(),device:matchMedia('(max-width:800px)').matches?'mobile':'desktop',source:coarseSource(),campaign:campaign()};
+  const source=coarseSource(),code=campaign(),continuing=current(s);
+  // A different paid campaign starts a new attribution window without
+  // extending the original 24-hour lifetime or rewriting earlier purchases.
+  const newAd=continuing&&source==='paid'&&code&&(s.source!=='paid'||s.campaign!==code);
+  if(!continuing||newAd){
+   s={id:crypto.randomUUID(),at:continuing?s.at:Date.now(),device:matchMedia('(max-width:800px)').matches?'mobile':'desktop',
+      source,campaign:code,...(newAd?{first:s.first||s.id}:{})};
    sessionStorage.setItem(sessionKey,JSON.stringify(s));
   }
   return s;
@@ -107,6 +117,7 @@ async function sendEvent(s,event,d){
  if(memo.has(k))return memo.get(k);
  const p=send('event',{session_id:s.id,event,device:s.device,source:s.source,
   ...(event==='visit'&&s.campaign?{campaign:s.campaign}:{}),
+  ...(event==='visit'&&s.first?{first_session_id:s.first}:{}),
   ...(event==='idea_used'&&d?.idea?{idea_key:d.idea}:{}),
   ...(d?{style:d.preferred_style,color:d.shirt_color,size:d.preferred_size,occasion:!!d.occasion}:{})});
  memo.set(k,p);if(!await p&&memo.get(k)===p)memo.delete(k);return p;

@@ -25,3 +25,12 @@ export function mountDesignGuidance({read,apply}){
  window.addEventListener('notai:design-changed',()=>{clearTimeout(timer);timer=setTimeout(update,120);});
  update();
 }
+
+export function showReviewGuidance(container,design){
+  let note=container.querySelector('.accent-warning');
+  if(!designGuidance(design,textWidth).lowContrast){note?.remove();return;}
+  if(!note){
+    note=el('span','The accent may be hard to see on this shirt. Check the print proof. You can edit the color or keep your choice.','message accent-warning');
+    container.append(note);
+  }
+}

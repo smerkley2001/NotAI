@@ -47,6 +47,7 @@ export default async function handler(req,res){
       const [email]=await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);
       return res.status(200).json({shipment_id:result.data,email});
     }
+    if(req.query.requests!=null)return res.status(200).json(await openRequests(store,req.query.requests));
     if(req.query.costs){
       if(!validUuid(req.query.costs))throw issue('Invalid order.',400);
       return res.status(200).json(await readPrintfulCosts(store,printfulClient(),req.query.costs));
@@ -87,7 +88,7 @@ export default async function handler(req,res){
         returns=packages.data;notices=mail.data;disputes=disputeRows.data;
       }
       const requests=await openRequests(store);
-      return res.status(200).json({requests,returns,notices,disputes,ownerEmailReviews,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
+      return res.status(200).json({...requests,returns,notices,disputes,ownerEmailReviews,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

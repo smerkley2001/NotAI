@@ -26,6 +26,7 @@ test('wording endpoint enforces sign-in, quota and preview isolation; failures c
     url=String(url);calls.push(url);
     if(url.includes('/auth/v1/user'))return Response.json({id:'00000000-0000-4000-8000-000000000081',is_anonymous:mode==='anonymous'});
     if(url.includes('/rpc/reserve_ai')){
+      if(mode==='daily')return Response.json({code:'PT429'},{status:429});
       if(mode==='quota'||mode==='profile')return Response.json({code:mode==='quota'?'P0001':'42501',message:'denied'},{status:400});
       return Response.json(null);
     }
@@ -45,7 +46,7 @@ test('wording endpoint enforces sign-in, quota and preview isolation; failures c
     assert.equal((await invoke('POST',{})).code,401);assert.equal(calls.length,0);
     mode='anonymous';assert.equal((await invoke()).code,401);mode='okay';
     assert.equal((await invoke('POST',undefined,{idea:''})).code,400);assert.ok(!calls.some(u=>u.includes('reserve_ai')));
-    for(const [kind,status] of [['quota',429],['profile',403]]){mode=kind;calls=[];assert.equal((await invoke()).code,status);assert.equal(finishes.length,0);assert.ok(!calls.some(u=>u.includes('api.openai.com')));}
+    for(const [kind,status] of [['quota',429],['daily',429],['profile',403]]){mode=kind;calls=[];assert.equal((await invoke()).code,status);assert.equal(finishes.length,0);assert.ok(!calls.some(u=>u.includes('api.openai.com')));}
     mode='okay';calls=[];const r=await invoke();assert.equal(r.code,200);assert.deepEqual(r.body.suggestions,suggestions);assert.equal(r.headers['Cache-Control'],'no-store');assert.equal(finishes.length,1);assert.deepEqual(finishes[0].p_suggestions,suggestions);
     assert.ok(calls.findIndex(u=>u.includes('reserve_ai'))<calls.findIndex(u=>u.includes('api.openai.com')));
     for(const kind of ['provider','timeout','bad']){mode=kind;finishes=[];const r=await invoke();assert.equal(r.code,503);assert.doesNotMatch(r.body.error,/private|secret/);assert.equal(finishes.length,1);assert.equal(finishes[0].p_suggestions,null);}

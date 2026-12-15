@@ -1,7 +1,7 @@
 import {tmpdir} from 'node:os';import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{try{let file=new URL(req.url,'http://localhost').pathname;if(/^\/s\//.test(file))file='/shirt.html';if(/^\/d\//.test(file))file='/share.html';if(/^\/gift\//.test(file))file='/gift.html';if(file==='/')file='/index.html';const target=path.resolve('dist','.'+file);if(!target.startsWith(path.resolve('dist')+path.sep))throw new Error();const data=await readFile(target);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html');res.end(data);}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(4175,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/tmp/chromium',args:['--no-sandbox']});
 try{const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));const uid='00000000-0000-4000-8000-000000000041';const profile='10000000-0000-4000-8000-000000000041';const revision='20000000-0000-4000-8000-000000000041';const variant='30000000-0000-4000-8000-000000000041';const order='40000000-0000-4000-8000-000000000041';const shirt='50000000-0000-4000-8000-000000000041';const token='a'.repeat(32);const user={id:uid,email:'test@example.invalid',aud:'authenticated',is_anonymous:false,role:'authenticated',app_metadata:{},user_metadata:{}};const jwt=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.test';const session={access_token:jwt,refresh_token:'test',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user};await context.addInitScript(({session})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{session});
- const design={id:revision,line1:'A real human',line2:'who loves soccer',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff',revision_number:3,created_at:new Date().toISOString()};let lastScan=null;let settings=null;let gifted=false;let checkoutRequest=null;let handoffOffline=false;let revisionColor='black',savedCopy=null,saveUnavailable=false,catalogEmpty=false;
+ const design={id:revision,line1:'A real human',line2:'who loves soccer',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#111111',revision_number:3,created_at:new Date().toISOString()};let lastScan=null;let settings=null;let gifted=false;let checkoutRequest=null;let handoffOffline=false;let revisionColor='black',savedCopy=null,saveUnavailable=false,catalogEmpty=false;
  const alternateRevision='20000000-0000-4000-8000-000000000042';
  const largeVariant='30000000-0000-4000-8000-000000000042';
  const smallVariant='30000000-0000-4000-8000-000000000043';
@@ -48,8 +48,10 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.evaluate(()=>localStorage.setItem('notai-measurement-consent','no'));
  await page.locator('.purchase-artwork .garment-pair').waitFor();
  assert.equal(await page.locator('.purchase-artwork .garment-pair .shirt-mockup').count(),2);
+ await page.locator('.accent-warning').waitFor();
  assert.equal(await page.locator('.purchase-artwork .exact-proof-pair img').count(),2);
  await page.getByRole('link',{name:'Continue to checkout'}).click();
+ await page.locator('.accent-warning').waitFor();
  const sizePicker=page.getByLabel('Shirt size',{exact:true});await sizePicker.waitFor();
  assert.equal(await sizePicker.inputValue(),largeVariant);
  const estimate=page.locator('.purchase-costs');

@@ -23,6 +23,7 @@ export default async function handler(req,res){
     const scoped=createClient(process.env.SUPABASE_URL||SUPABASE_URL,process.env.SUPABASE_PUBLISHABLE_KEY||SUPABASE_KEY,{global:{headers:{Authorization:req.headers.authorization}},auth:{persistSession:false}});
     const key=randomUUID();const reserved=await scoped.rpc('reserve_ai',{p_key:key});
     if(reserved.error){
+      if(reserved.error.code==='PT429')throw issue('AI wording help has reached today’s shop limit. You can still write your own words or choose a starter.',429);
       if(reserved.error.code==='42501')throw issue('Complete your account profile to use AI wording help.',403);
       if(reserved.error.code==='P0001')throw issue('You have used your 10 wording requests for this hour. Please try again later.',429);
       throw issue('Wording help could not start. Please try again in a moment.',503);

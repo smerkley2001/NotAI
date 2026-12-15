@@ -53,6 +53,15 @@ try{
  await page.getByRole('button',{name:'Allow measurement'}).click();
  const ad=(await delayed).postDataJSON();
  assert.equal(ad.campaign,'dog-lovers.ad2');assert.equal(ad.source,'paid');
+ const nextVisit=()=>page.waitForRequest(r=>r.url().endsWith('action=event')&&r.postDataJSON().event==='visit');
+ const changed=nextVisit();
+ await page.goto(origin+'/teachers?utm_medium=cpc&utm_campaign=teachers.ad3');
+ const later=(await changed).postDataJSON();
+ assert.equal(later.first_session_id,ad.session_id);assert.notEqual(later.session_id,ad.session_id);
+ assert.equal(later.campaign,'teachers.ad3');
+ const onward=nextVisit();await customize.click();
+ assert.equal((await onward).postDataJSON().session_id,later.session_id);
+ assert.ok(!page.url().includes(ad.session_id));
  await page.getByRole('button',{name:'Turn off measurement'}).click();
  await page.goto(origin+'/teachers?utm_medium=paid&utm_campaign=teachers.ad1');
  await page.locator('.campaign-hero .mockup-art').waitFor();

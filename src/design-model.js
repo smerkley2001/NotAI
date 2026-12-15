@@ -36,5 +36,22 @@ function validateOccasion(value,iconKey){
   }
   return occasion;
 }
-export function validateName(name){const n=String(name||'').trim();if(!n||n.length>120)throw new Error('Give your design a name (up to 120 characters).');return n;}
+// Preserve international lettering and punctuation. A mark by itself has no base glyph.
+export function visibleText(value){
+ return typeof value==='string'&&!/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value)
+   && /[^\p{Z}\p{M}\p{C}]/u.test(value);
+}
+export function lineProblem(line,first){
+ if(line===''&&!first)return '';
+ if(!visibleText(line))return first?'Enter a visible first line without hidden formatting.':'Enter visible text without hidden formatting or clear this optional line.';
+ return '';
+}
+export function validateWording(design){
+ const message=lineProblem(design.line1,true)||lineProblem(design.line2,false);
+ if(message)throw Object.assign(Error(message),{status:400});
+}
+export function validateName(name){
+ if(!visibleText(name)||Array.from(name.trim()).length>120)throw new Error('Give your design a visible name without hidden formatting (up to 120 characters).');
+ return name.trim();
+}
 export function money(amount,currency='USD'){return new Intl.NumberFormat('en-US',{style:'currency',currency}).format(Number(amount)/100);}

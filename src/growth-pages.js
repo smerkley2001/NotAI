@@ -1,3 +1,4 @@
+import {mountProtections} from './owner-protections.js';
 import {performancePanel} from './performance.js';
 import {mountEmailOwner,mountUnsubscribe} from './customer-email-ui.js';
 import {client,login,notify,requireWrites,writesEnabled} from './member.js';
@@ -48,6 +49,7 @@ async function ownerPage(){
  const check=await client.from('shop_owners').select('auth_user_id').eq('auth_user_id',data.session.user.id).maybeSingle();
  if(check.error||!check.data){notify('Owner access required.',true);return;}
  mountOwnerMenu();$('growth-content').hidden=false;
+ mountProtections($('shop-protections'));
  if(!await growthStatus()){notify('Growth tools are staged. They require the approved database migration and feature configuration. No data has been fabricated.');$('growth-content').querySelectorAll('form,select,button').forEach(x=>x.disabled=true);return;}
  const date=centralDay(),start=new Date(date+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-29);$('report-from').value=start.toISOString().slice(0,10);$('report-to').value=date;
  async function performance(query,seq){

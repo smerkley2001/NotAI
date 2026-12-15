@@ -99,6 +99,7 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  const page=await context.newPage(),id='00000000-0000-4000-8000-000000000019';
  const user={id,email:'shopper@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',role:'authenticated',aud:'authenticated',user_metadata:{full_name:'Test Customer'}};
  const story={id,order_id:id,display_name:'Test customer',story:'My favorite shirt',version:3,state:'pending',submitted_at:user.email_confirmed_at,consent_at:user.email_confirmed_at};
+ let dailyLimit=500,held=true;
  let profile=null,preferences={checkout_reminders:false,story_invitations:true},saves=0,photos=0,published=null,batches=0;
  const load=Promise.withResolvers(),save=Promise.withResolvers();
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
@@ -111,6 +112,7 @@ async function exerciseAccountAndModeration(browser,origin,errors){
    const data={user,profiles:profile,shopping_performance:{
       shop:{orders:2,new_customers:1,incomplete:2,contribution:null,first_order_limit:null,issued:0,pending:0,qr_revenue:0,qr_orders:0,redeemed:0,revenue:6796},
       styles:[{style:'71',shirts:2,orders:2,revenue:6796,contribution:null,incomplete:2}],
+      first_campaigns:[{source:'direct',campaign:null,visits:1,orders:1,revenue:3398}],
       campaigns:[{campaign:'teachers.ad1',visits:6,orders:1,new_customers:1,revenue:3398,spend:523,contribution:null}],ideas:[],stops:{payment:3}
     },shop_owners:{auth_user_id:id},resume_my_shirt:null,
     orders:{id,order_number:1001,payment_status:'paid',fulfillment_status:'delivered',created_at:user.email_confirmed_at,subtotal_minor:2799,shipping_minor:599,total_minor:3398,credit_minor:0,discount_minor:0,tax_minor:0,refunded_minor:0,currency:'USD'}
@@ -132,6 +134,15 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  await context.route('**/api/growth?**',async route=>{
    const req=route.request(),url=new URL(req.url()),action=url.searchParams.get('action');
    if(action==='status')return route.fulfill({json:{enabled:true}});
+   if(action==='protections'){
+     if(req.method()==='POST'){
+       const body=req.postDataJSON();
+       if(body.action==='limit'){assert.equal(body.expected,500);dailyLimit=body.cents;}
+       else{assert.deepEqual(body,{action:'review',id,decision:'approved',note:'Checked'});held=false;}
+     }
+     const items=held?[{id,order_number:33,amount:300,currency:'USD',reason:'velocity'}]:[];
+     return route.fulfill({json:{page:1,count:items.length,items,ai_spend:80,ai_limit:dailyLimit,wording_cost:5,image_cost:40,codes:100,mail_alert:true,step_up:2,blocked:1}});
+   }
    if(action==='report')return route.fulfill({json:{sessions:0,steps:{}}});
    if(action==='moderation')return route.fulfill({json:{items:published?[]:[story],count:published?0:1,page:1}});
    if(action==='photo'){
@@ -164,6 +175,16 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  assert.equal(await boxes.last().isChecked(),true);
  await page.goto(origin+'/owner-growth.html');
  await page.locator('#performance-report').getByText('teachers.ad1',{exact:true}).waitFor();
+ await page.getByRole('table',{name:'Where did these visits start?'}).getByText('Untagged').waitFor();
+ const guard=page.locator('#shop-protections');
+ await guard.getByText(/1 to review/).click();
+ await guard.getByText(/2 requests required a password/).waitFor();
+ await guard.getByLabel('Daily AI limit (USD)').fill('6.50');
+ await guard.getByText('Save limit').click();await guard.getByText(/Daily limit saved/).waitFor();assert.equal(dailyLimit,650);
+ await guard.getByText(/Order #33/).click();
+ await guard.getByLabel('Review note').fill('Checked');
+ await guard.getByText('Approve credit').click();await guard.getByText(/Review saved for order/).waitFor();
+ assert.equal(held,false);
  assert.match(await page.locator('#performance-report').innerText(),/Complete first-order/);
  assert.match(await page.locator('#performance-report').innerText(),/\$5\.23/);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

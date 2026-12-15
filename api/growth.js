@@ -16,9 +16,27 @@ function result(r){if(r.error)throw r.error;return r.data;}
 export default async function handler(req,res){
  noStore(res);const action=req.query?.action;
  if(req.method==='GET'&&action==='status')return res.status(200).json({enabled:growthEnabled()});
- if(!growthEnabled())return res.status(503).json({error:'This feature is not enabled yet.'});
+ if(action!=='protections'&&!growthEnabled())return res.status(503).json({error:'This feature is not enabled yet.'});
  try{
   const store=db();
+  if(action==='protections'&&['GET','POST'].includes(req.method)){
+    executionGate();
+    const admin=await owner(req);
+    let change=null;
+    if(req.method==='POST'){
+      const b=bodyOf(req);
+      if(b.action==='limit'&&[b.cents,b.expected].every(v=>Number.isInteger(v)&&v>=0&&v<=100000)){
+        change={action:'limit',cents:b.cents,expected:b.expected};
+      }else if(b.action==='review'&&validUuid(b.id)&&['approved','declined'].includes(b.decision)&&
+          typeof b.note==='string'&&b.note.trim()&&b.note.length<=300){
+        change={action:'review',id:b.id,decision:b.decision,note:b.note.trim()};
+      }else throw problem('Check the amount or review details.');
+    }
+    const outcome=await store.rpc('shop_protections',{p_owner:admin.id,p_page:page(req),p_change:change});
+    if(outcome.error?.code==='40001')throw problem('This limit or credit changed. Refresh activity before trying again.',409);
+    if(outcome.error)throw problem('Shop safeguards are temporarily unavailable.',503);
+    return res.status(200).json(outcome.data);
+  }
   if(req.method==='POST'&&['event','scan'].includes(action)){
    const b=bodyOf(req);if(JSON.stringify(b).length>1200)throw problem('Request too large.',413);
    if(!await allowGrowthRequest(store,req))return res.status(204).end();

@@ -14,5 +14,22 @@ const shapes={
  star:'<path d="m50 7 13 27 30 5-22 22 5 31-26-15-26 15 5-31L7 39l30-5Z"/>',
  heart:'<path d="M50 86 14 51C-8 29 24-4 50 22 76-4 108 29 86 51Z" fill="currentColor"/>',
  gaming:'<path d="M27 28h46c13 0 18 13 22 38 4 22-13 27-25 8H30C18 93 1 88 5 66c4-25 9-38 22-38Z"/><path d="M19 50h23M30 39v23"/><circle cx="69" cy="45" r="4" fill="currentColor"/><circle cx="81" cy="58" r="4" fill="currentColor"/>'};
-export function iconSvg(key,color='currentColor'){if(!Object.hasOwn(shapes,key))throw new Error('Unsupported icon');if(color!=='currentColor'&&!/^#[a-f0-9]{6}$/i.test(color))throw new Error('Invalid icon color');return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" aria-hidden="true" style="color:${color}" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${shapes[key]}</svg>`;}
+function checkInk(color){
+  if(typeof color!=='string'||(color!=='currentColor'&&!/^#[a-f0-9]{6}$/i.test(color)))throw new Error('Invalid icon color');
+}
+export function iconSvg(key,color='currentColor'){if(typeof key!=='string'||!Object.hasOwn(shapes,key))throw new Error('Unsupported icon');checkInk(color);return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" aria-hidden="true" style="color:${color}" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${shapes[key]}</svg>`;}
 export function iconGroup(key,color,{legacy=false}={}){iconSvg(key,color);return `<g transform="translate(445 770) scale(1.1)" fill="none" stroke="${color}" color="${color}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${legacy&&legacyBalls[key]||shapes[key]}</g>`;}
+
+// Only parse built-in paths. Set a validated accent on a fresh SVG node.
+const templates=new Map();
+export function iconNode(key,color='currentColor'){
+  checkInk(color);
+  if(!templates.has(key)){
+    const icon=new DOMParser().parseFromString(iconSvg(key),'image/svg+xml').documentElement;
+    if(icon.localName!=='svg')throw Error('Invalid symbol.');
+    templates.set(key,document.importNode(icon,true));
+  }
+  const fresh=templates.get(key).cloneNode(true);
+  fresh.style.color=color;
+  return fresh;
+}

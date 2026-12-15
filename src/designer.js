@@ -12,7 +12,7 @@ import {mountDesignGuidance,showReviewGuidance} from './design-guidance-ui.js';
 import {measure} from './growth-client.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {occasionEditor} from './occasion-editor.js';
-import {iconSvg} from './icons-svg.js';
+import {iconNode} from './icons-svg.js';
 import {artwork,shirtPreview,shirtPreviewPair,updateShirtPreview} from './proof.js';
 import {unsupportedCharacters,lettering} from './print-lettering.js';
 import {backArtwork} from './back-artwork.js';
@@ -534,7 +534,7 @@ function refreshProof(){
     const key=Object.keys(icons)[i],selected=!d.occasion?.symbol?.image&&d.icon_key===key;
     button.setAttribute('aria-pressed',String(selected));
     if(button.dataset.accent!==d.accent_color){
-      button.dataset.accent=d.accent_color;button.innerHTML=iconSvg(key,d.accent_color);
+      button.dataset.accent=d.accent_color;button.replaceChildren(iconNode(key,d.accent_color));
       const label=document.createElement('span');label.textContent=symbolNames[key]||key;button.append(label);
     }
     button.setAttribute('aria-label',key+' icon');

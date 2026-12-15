@@ -1,3 +1,4 @@
+import {requestFields} from '../lib/request-input.js';
 import {createHmac,randomUUID} from 'node:crypto';
 import {canonicalOrigin,db,noStore} from '../lib/server.js';
 import {sendTransactionalEmail} from '../lib/transactional-email.js';
@@ -11,7 +12,8 @@ export async function requestCode(req,env=process.env,connect=db,send=sendTransa
   if(env.VERCEL_ENV!=='production'||!env.RESEND_API_KEY||!env.CRON_SECRET||!env.SUPABASE_SERVICE_ROLE_KEY)throw fail(503);
   if(![canonicalOrigin,'https://notaijusti.com'].includes(req.headers.origin)||
      !/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw fail(403);
-  const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
+  const input=requestFields(req,['email'],{ignoreExtra:true});
+  const email=typeof input.email==='string'&&!/[\p{C}\p{Zl}\p{Zp}]/u.test(input.email)?input.email.trim().toLowerCase():'';
   if(email.length>254||!/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email))throw fail(400,'Enter a valid email address.');
   const store=connect(),now=Date.now();
   const ip=String(req.headers['x-vercel-forwarded-for']||req.socket?.remoteAddress||'unknown').slice(0,200);

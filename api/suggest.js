@@ -1,3 +1,4 @@
+import {requestFields} from '../lib/request-input.js';
 import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
 import {db,authenticated,respondError,noStore} from '../lib/server.js';
@@ -17,7 +18,7 @@ export default async function handler(req,res){
   try{
     await authenticated(req);
     if(!available())throw issue('AI wording help is temporarily unavailable. You can still write your own words or choose a design starter.',503);
-    let body;try{body=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{throw issue('Enter a short description of your idea.',400);}
+    const body=requestFields(req,['idea','font_key','occasion']);
     const input=wordingInput(body);
     store=db();
     const scoped=createClient(process.env.SUPABASE_URL||SUPABASE_URL,process.env.SUPABASE_PUBLISHABLE_KEY||SUPABASE_KEY,{global:{headers:{Authorization:req.headers.authorization}},auth:{persistSession:false}});

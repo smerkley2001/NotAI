@@ -1,3 +1,4 @@
+import {customerText,messageParagraph} from './customer-text.js';
 import {ownerPager} from './owner-list.js';
 import {pageInfo} from './owner-list-state.js';
 import {client,requireWrites,writesEnabled} from './member.js';
@@ -11,9 +12,9 @@ function el(tag,text,cls){
 }
 function summary(item){
   const block=el('div',null,'review-note');
-  block.append(el('strong',reasons[item.reason]),el('p',new Date(item.created_at).toLocaleString(),'meta'),el('p',item.message));
+  block.append(el('strong',reasons[item.reason]),el('p',new Date(item.created_at).toLocaleString(),'meta'),messageParagraph(item.message));
   if(item.decision)block.append(el('strong',item.decision==='cancelled'?'Cancellation confirmed':'Cancellation declined'));
-  if(item.reply)block.append(el('strong','Shop response'),el('p',item.reply));
+  if(item.reply)block.append(el('strong','Shop response'),messageParagraph(item.reply));
   return block;
 }
 function messageBox(label){
@@ -72,7 +73,7 @@ export function orderHelp(id,order){
         e.preventDefault();button.disabled=true;status.textContent='Sending…';
         try{
           requireWrites();
-          render(await request(id,{previous:latest?.id||null,reason:reason.value,message:input.value.trim()}));heading.focus();
+          render(await request(id,{previous:latest?.id||null,reason:reason.value,message:customerText('help',input.value)}));heading.focus();
         }catch(error){status.textContent=error.message;button.disabled=false;}
       };
       content.append(form);
@@ -133,7 +134,7 @@ export function deskRequests(data,answer,reviewCancellation,fetchPage,drafts){
     form.onsubmit=async e=>{
       e.preventDefault();send.disabled=true;
       try{
-        await answer(item,input.value.trim(),cancel?(item.cancelled?'cancelled':'declined'):undefined);
+        await answer(item,customerText('help',input.value),cancel?(item.cancelled?'cancelled':'declined'):undefined);
         drafts.delete(item.id);row.remove();
         if(info.total===1)panel.remove();
         else await load(info.page);

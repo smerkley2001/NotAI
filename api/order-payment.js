@@ -1,5 +1,6 @@
+import {paymentInput} from '../lib/request-input.js';
 import {tryOwnerOrderEmails} from '../lib/owner-order-email.js';
-import {authenticated,checkoutOrigin,db,executionGate,gate,noStore,respondError,stripe,validUuid} from '../lib/server.js';
+import {authenticated,checkoutOrigin,db,executionGate,gate,noStore,respondError,stripe} from '../lib/server.js';
 import {settings,readiness,orderAccess} from '../lib/shop.js';
 import {availableSelection} from '../lib/checkout-selection.js';
 import {checkoutSession} from '../lib/checkout-session.js';
@@ -42,8 +43,7 @@ export default async function handler(req,res){
   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).end();}
   try{
     executionGate();
-    const user=await authenticated(req),input=typeof req.body==='string'?JSON.parse(req.body):req.body;
-    if(!validUuid(input?.order_id)||!['status','refresh','resume','cancel','replace'].includes(input.action))throw unavailable('Choose an order and a payment action.',400);
+    const user=await authenticated(req),input=paymentInput(req);
     const store=db();
     const profile=await store.from('profiles').select('id').eq('auth_user_id',user.id).is('archived_at',null).maybeSingle();
     if(profile.error)throw unavailable('Unable to check your account.');

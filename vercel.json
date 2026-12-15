@@ -10,6 +10,18 @@
           "value": "frame-ancestors 'none'"
         },
         {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://dompwdardnqvmoncawrk.supabase.co wss://dompwdardnqvmoncawrk.supabase.co; form-action 'self' https://checkout.stripe.com; report-uri /api/csp-report; report-to notai-csp"
+        },
+        {
+          "key": "Reporting-Endpoints",
+          "value": "notai-csp=\"/api/csp-report\""
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
           "key": "X-Frame-Options",
           "value": "DENY"
         }

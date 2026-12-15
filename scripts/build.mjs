@@ -6,7 +6,23 @@ if(process.env.SUPABASE_PUBLISHABLE_KEY&&!process.env.SUPABASE_PUBLISHABLE_KEY.s
 await mkdir('dist/assets', { recursive:true });
 await prepareGarmentImages();
 await build({entryPoints:['src/help.js','src/collection-page.js','src/account.js','src/designer.js','src/dashboard.js','src/customer.js','src/sizes.js','src/fulfillment.js','src/wearer.js','src/try.js','src/navigation.js','src/editor-ui.js','src/owner.js','src/owner-access.js','src/owner-occasions.js','src/occasions.js','src/finances.js','src/growth-pages.js'],bundle:true,minify:true,format:'esm',outdir:'dist/assets',target:['es2022'],define:{__NOTAI_ACCOUNT_WRITES__:JSON.stringify(process.env.VERCEL_ENV!=='preview'||(process.env.NOTAI_PREVIEW_WRITES==='true'&&Boolean(process.env.SUPABASE_URL)&&process.env.SUPABASE_URL!=='https://dompwdardnqvmoncawrk.supabase.co'&&Boolean(process.env.SUPABASE_PUBLISHABLE_KEY))),__PUBLIC_SUPABASE_URL__:JSON.stringify(process.env.SUPABASE_URL||'https://dompwdardnqvmoncawrk.supabase.co'),__PUBLIC_SUPABASE_KEY__:JSON.stringify(process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_1pNxNX-UvYcKA86KOVvZyA_r9BpoyJ3')}});
-for(const file of await readdir('.')) { if(['Index.html','index-3.html'].includes(file))continue; if(file.endsWith('.html')) {let html=await readFile(file,'utf8');html=html.replace('</head>',"<link rel='stylesheet' href='/assets/mockup.css'><link rel='stylesheet' href='/assets/navigation.css'><link rel='stylesheet' href='/assets/theme.css'><script type='module' src='/assets/navigation.js'></script></head>");await writeFile(`dist/${file}`,html);}else if(file.endsWith('.png'))await copyFile(file,`dist/${file}`);}
+// Keep the original parser order and stylesheet precedence without allowing inline scripts.
+for(const file of await readdir('.')){
+  if(['Index.html','index-3.html'].includes(file))continue;
+  if(file.endsWith('.html')){
+    let html=await readFile(file,'utf8');
+    const page=file.slice(0,-5);
+    let count=0;
+    for(const block of html.matchAll(/<(script|style)>([\s\S]*?)<\/\1>/gi)){
+      const script=block[1].toLowerCase()==='script';
+      const path='/assets/'+page+'-page-'+(++count)+(script?'.js':'.css');
+      await writeFile('dist'+path,block[2]);
+      html=html.replace(block[0],script?'<script src="'+path+'"></script>':'<link rel="stylesheet" href="'+path+'">');
+    }
+    html=html.replace('</head>',"<link rel='stylesheet' href='/assets/mockup.css'><link rel='stylesheet' href='/assets/navigation.css'><link rel='stylesheet' href='/assets/theme.css'><script type='module' src='/assets/navigation.js'></script></head>");
+    await writeFile('dist/'+file,html);
+  }else if(file.endsWith('.png'))await copyFile(file,'dist/'+file);
+}
 await copyFile('assets/occasions.css','dist/assets/occasions.css');
 await copyFile('assets/account.css','dist/assets/account.css');
 

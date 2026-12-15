@@ -10,7 +10,8 @@ export async function growthRequest(action,{query={},body,auth=false,photo=false
  const response=await fetch('/api/growth?'+q,{method:body===undefined?'GET':'POST',headers,...(body!==undefined?{body:JSON.stringify(body)}:{}),cache:'no-store'});
  if(auth){const {data}=await client.auth.getSession();if(data.session?.user.id!==userId)throw Error('Your account changed. Refresh this page.');}
  if(!response.ok){let detail;try{detail=(await response.json()).error;}catch{}throw Error(detail||'This feature is temporarily unavailable.');}
- return photo?response.blob():response.json();
+ if(photo)return {image:await response.blob(),receipt:response.headers.get('X-Photo-Review')};
+ return response.json();
 }
 function stat(label,value){const node=el('div',undefined,'impact-stat');node.append(el('span',label),el('strong',String(value)));return node;}
 export async function mountImpact(host){
@@ -49,13 +50,14 @@ export async function mountShowcase(host,orderId){
   const status=el('p',undefined,'meta');status.setAttribute('role','status');panel.append(status);
   if(current&&!['withdrawn','rejected'].includes(current.state)){
    panel.append(el('p',current.state==='published'?'Your story is published.':'Your story is awaiting review.'),el('p',current.story));
+   if(current.state==='published'&&current.review_note)panel.append(el('p','A note from the shop','meta'),el('p',current.review_note));
    const withdraw=el('button','Withdraw my story','secondary');withdraw.type='button';withdraw.onclick=async()=>{
     if(!confirm('Remove this story and photo from the showcase?'))return;withdraw.disabled=true;
     try{current=(await growthRequest('withdraw-story',{auth:true,body:{id:current.id,version:current.version}})).item;render();}catch(e){status.textContent=e.message;withdraw.disabled=false;}
    };panel.append(withdraw);return;
   }
   if(current?.state==='rejected'){
-   panel.append(el('p','Your previous submission was not published.'+(current.review_note?' '+current.review_note:'')));
+   panel.append(el('p','Your previous submission is not public.'+(current.review_note?' '+current.review_note:'')));
    const erase=el('button','Delete my declined photo and story','secondary');erase.type='button';erase.onclick=async()=>{if(!confirm('Permanently remove your declined photo and story?'))return;erase.disabled=true;try{current=(await growthRequest('withdraw-story',{auth:true,body:{id:current.id,version:current.version}})).item;render();}catch(e){status.textContent=e.message;erase.disabled=false;}};panel.append(erase);
   }
   if(!eligible){panel.append(el('p','A delivered, paid order is needed before sharing a customer story.','meta'));return;}

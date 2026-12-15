@@ -33,7 +33,19 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(await page.getByRole('rowheader').allTextContents(),['XS','M','2XL']);
  assert.equal(await page.getByText('Test fit',{exact:true}).count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await context.route('**/api/growth?**',async route=>{
+   const action=new URL(route.request().url()).searchParams.get('action');
+   if(action==='status')return route.fulfill({json:{enabled:true}});
+   if(action==='event')return route.fulfill({status:204});
+   return route.fulfill({status:404});
+ });
+ await page.evaluate(()=>localStorage.setItem('notai-measurement-consent','yes'));
+ const reviewEvent=page.waitForRequest(req=>req.url().endsWith('/api/growth?action=event')&&req.postDataJSON().event==='reviewed');
  await page.goto('http://127.0.0.1:4175/proof.html?revision='+revision+'&size=2XL');
+ const reviewed=(await reviewEvent).postDataJSON();
+ assert.equal(reviewed.size,'2XL');assert.equal(reviewed.color,'black');
+ assert.equal(reviewed.line1,undefined);
+ await page.evaluate(()=>localStorage.setItem('notai-measurement-consent','no'));
  await page.locator('.purchase-artwork .garment-pair').waitFor();
  assert.equal(await page.locator('.purchase-artwork .garment-pair .shirt-mockup').count(),2);
  assert.equal(await page.locator('.purchase-artwork .exact-proof-pair img').count(),2);
@@ -101,6 +113,36 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByRole('button',{name:'Charcoal shirt',exact:true}).isDisabled(),true);
  assert.equal(await page.locator('#shirts .selected').innerText(),'Black');
  await page.locator('#starter').selectOption('family');assert.equal(await page.locator('#l1').inputValue(),'proud of my people');await page.screenshot({path:path.join(tmpdir(),'notai-customizer-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+ // Preserve the submitted choice across an asynchronous stock rejection.
+ let releaseCheckout;
+ const held=new Promise(resolve=>{releaseCheckout=resolve;});
+ const submissions=[];
+ const delayedStock=async route=>{
+   submissions.push(route.request().postDataJSON());
+   await held;
+   await route.fulfill({status:409,json:{stock_state:'unavailable',error:'That size just sold out.'}});
+ };
+ await context.route('**/api/checkout',delayedStock);
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&size=M');
+ await page.locator('#confirm-proof').check();
+ const submitted=page.waitForRequest(r=>r.url().endsWith('/api/checkout')&&r.method()==='POST');
+ await page.getByRole('button',{name:'Continue to secure checkout'}).click();
+ await submitted;
+ try{
+   for(const selector of ['#variant','#garment-style','#quantity','#use-credit','#confirm-proof','.purchase-form [type=submit]'])
+     assert.equal(await page.locator(selector).isDisabled(),true,selector);
+   await page.locator('.purchase-form').evaluate(form=>form.requestSubmit());
+   // A restored form value must never change the target of the stock response.
+   await page.locator('#variant').evaluate((el,id)=>{el.value=id;},largeVariant);
+ }finally{releaseCheckout();}
+ await page.getByText('That size just sold out.').waitFor();
+ assert.equal(submissions.length,1);assert.equal(submissions[0].variant_id,variant);
+ assert.equal(await page.locator('#variant option[value="'+variant+'"]').isDisabled(),true);
+ assert.equal(await page.locator('#variant option[value="'+largeVariant+'"]').isDisabled(),false);
+ assert.equal(await page.locator('#quantity').isEnabled(),true);
+ assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+ await context.unroute('**/api/checkout',delayedStock);
 
  // A changed size must be reviewed again, and a finished checkout keeps its request identity.
  let terminalKey;

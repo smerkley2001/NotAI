@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {PNG} from 'pngjs';
 import {eventValues,scanDigest,growthEnabled} from '../lib/growth-measurement.js';
-import {cleanShowcase} from '../lib/growth-showcase.js';
+import {cleanShowcase,photoReceipt,reviewedPhoto} from '../lib/growth-showcase.js';
 import {customerMessage,customerEmailEnabled,dispatchCustomerEmails} from '../lib/customer-email.js';
 
 test('measurements are allowlisted and scan digests cannot be reused across days or shirts',()=>{
@@ -111,4 +111,43 @@ test('additive growth SQL isolates data, deduplicates milestones, respects priva
   assert.equal((await one("select has_function_privilege($1,'public.growth_impact(uuid)','EXECUTE') as allowed",[role])).allowed,false);
  }
  }finally{await db.close();}
+});
+
+test('reviewing a photo is specific to its owner, story and submitted version',()=>{
+ const owner=randomUUID(),story={id:randomUUID(),version:3},key=randomUUID();
+ const receipt=photoReceipt(owner,story,key);
+ assert.equal(reviewedPhoto(owner,story,receipt,key),true);
+ for(const other of [null,undefined,'',receipt.slice(1),'0'.repeat(64)]){
+  assert.equal(reviewedPhoto(owner,story,other,key),false);
+ }
+ assert.equal(reviewedPhoto(randomUUID(),story,receipt,key),false);
+ assert.equal(reviewedPhoto(owner,{...story,id:randomUUID()},receipt,key),false);
+ assert.equal(reviewedPhoto(owner,{...story,version:4},receipt,key),false);
+});
+
+test('email batch totals distinguish delivery, cancellations, retries and jobs needing review',async()=>{
+ const recipient='test@example.invalid';
+ const env={VERCEL_ENV:'production',NOTAI_CUSTOMER_EMAIL_ENABLED:'true',RESEND_API_KEY:'test',NOTAI_SUPPORT_EMAIL:recipient};
+ const ids=['sent','failed','withdrawn','review','expired'];
+ const jobs=ids.map(id=>({id,lease:randomUUID(),first_attempt:id==='withdrawn'?null:'prior',message:{to:[recipient]}}));
+ const finished={};
+ const store={
+   rpc(name,args){
+     const data=name==='claim_customer_email_jobs'?jobs:{eligible:!['withdrawn','review'].includes(args.p_job),email:recipient,kind:'payment_confirmed'};
+     return {abortSignal:async()=>({data})};
+   },
+   from(){
+     return {update(changes){
+       let id;
+       return {
+         eq(k,v){if(k==='id')id=v;return this;},select(){return this;},maybeSingle(){return this;},
+         abortSignal:async()=>{if(id==='expired')return {data:null};finished[id]=changes.state;return {data:{id}};}
+       };
+     }};
+   }
+ };
+ const send=async(message,key)=>{if(key.endsWith('/failed'))throw Error('Delivery failed');return 'test-receipt';};
+ const result=await dispatchCustomerEmails(store,null,{env,send});
+ assert.deepEqual(finished,{sent:'sent',failed:'pending',withdrawn:'cancelled',review:'review'});
+ assert.deepEqual(result,{state:'processed',sent:1,cancelled:1,failed:3});
 });

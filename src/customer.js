@@ -83,6 +83,7 @@ async function proof(){
   const order=link('Continue to checkout',revisionUrl('/checkout.html',id,choice));order.className='primary';
   actions.classList.add('purchase-actions');actions.append(order);root.append(actions,button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')),shoppingHelp());
   notify('Review both sides. You can confirm your shirt and size at checkout.');
+  measure('reviewed',{...d,...choice});
 }
 async function checkout(){const account=await member();if(!account){login(location.pathname+location.search);return;}if(!account.profile)throw new Error('Complete your account profile before ordering.');const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design to order.');const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('Design unavailable.');const d=validateDesign(r.data),choice=garmentChoice(r.data,params);validatePrintText(d);const {data:auth}=await client.auth.getSession();const response=await fetch('/api/shop-status',{headers:{Authorization:'Bearer '+auth.session.access_token}});const shop=await response.json();if(!response.ok)throw new Error(shop.error||'Ordering is temporarily unavailable.');const catalog=await client.from('product_variants').select('id,product_name,size_key,color_key,price_minor,currency,provider_product_id').eq('active',true);if(catalog.error)throw catalog.error;if(d.occasion){
    const collection=await fetch('/api/occasions?slug='+encodeURIComponent(d.occasion.slug));
@@ -221,17 +222,91 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
  quantity.addEventListener('input',()=>{check.checked=false;refreshOrderEstimate();});
- requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();requestKey();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
- const analyticsSession=measuredSession();
- const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({...(analyticsSession?{analytics_session:analyticsSession}:{}),revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,displayed_price_minor:variants.data.find(v=>v.id===size.value)?.price_minor,displayed_shipping_minor:shop.shipping_minor,use_credit:credit.checked,request_key:key,gift:params.get('gift'),...(uuidPattern.test(replacement||'')?{replaces:replacement}:{})})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
-   stock[size.value]=result.stock_state;
-   const option=size.selectedOptions[0];
-   if(option){option.disabled=true;option.textContent=option.textContent.replace(/ · (In stock|Stock checked at checkout)$/, ' · '+stockLabel(result.stock_state));}
-   if(!params.get('gift')){size.value='';check.checked=false;requestKey();}
-   if(params.get('gift')||![...size.options].some(o=>!o.disabled)){
-     submit.hidden=true;form.append(button('Check availability again',()=>location.reload()));
+ requestKey();
+ style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};
+ credit.onchange=requestKey;
+ size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};
+ // Capture the order before the first await. A stock response belongs to the
+ // submitted variant, even if the browser restores a different selection.
+ let unlock=null;
+ function lockCheckout(){
+   const controls=[style,size,quantity,credit,check,submit].filter(input=>!input.disabled);
+   const label=submit.textContent;
+   for(const input of controls)input.disabled=true;
+   submit.textContent='Opening secure checkout…';
+   form.setAttribute('aria-busy','true');
+   unlock=()=>{
+     for(const input of controls)input.disabled=false;
+     submit.textContent=label;
+     form.removeAttribute('aria-busy');
+     unlock=null;
+   };
+ }
+ window.addEventListener('pageshow',event=>{if(event.persisted)unlock?.();});
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   if(unlock||submit.hidden)return;
+   requestKey();
+   const submitted={
+     revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,
+     displayed_price_minor:variants.data.find(v=>v.id===size.value)?.price_minor,
+     displayed_shipping_minor:shop.shipping_minor,use_credit:credit.checked,request_key:key,gift:params.get('gift'),
+     ...(uuidPattern.test(replacement||'')?{replaces:replacement}:{})
+   };
+   lockCheckout();
+   feedback.hidden=true;
+   try{
+     requireWrites();
+     const {data:{session}}=await client.auth.getSession();
+     if(!session||session.user.id!==account.user.id)throw Error('Sign in to the same account and review your order again.');
+     await bindShirt(client,session.user);
+     const analyticsSession=measuredSession();
+     const response=await fetch('/api/checkout',{
+       method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+       body:JSON.stringify({...submitted,...(analyticsSession?{analytics_session:analyticsSession}:{})})
+     });
+     const result=await response.json();
+     if(!response.ok){
+       if(blocked(result.stock_state)){
+         const variant=submitted.variant_id;
+         stock[variant]=result.stock_state;
+         const option=[...size.options].find(o=>o.value===variant);
+         if(option){
+           option.disabled=true;
+           option.textContent=option.textContent.replace(/ · (In stock|Stock checked at checkout)$/, ' · '+stockLabel(result.stock_state));
+         }
+         if(!submitted.gift){
+           if(size.value===variant){
+             if(![...size.options].some(o=>o.value==='')){
+               const prompt=new Option('Choose an available size','');prompt.disabled=true;size.prepend(prompt);
+             }
+             size.value='';
+           }
+           check.checked=false;
+           requestKey();
+         }
+         if(submitted.gift||!variants.data.some(v=>!blocked(stock[v.id]))){
+           submit.hidden=true;form.append(button('Check availability again',()=>location.reload()));
+         }
+       }
+       if(result.checkout_state==='finished'){
+         submit.hidden=true;
+         form.append(link('View existing order',uuidPattern.test(result.order_id||'')?'/order.html?id='+result.order_id:'/orders.html'));
+       }
+       if(response.status===409&&result.checkout_state==='restart')requestKey({restart:true});
+       throw Error(result.error||'Checkout could not open. Please try again.');
+     }
+     const destination=new URL(result.url);
+     if(destination.hostname!=='checkout.stripe.com'||destination.protocol!=='https:')throw Error('Invalid checkout destination');
+     location.assign(destination.href);
+   }catch(e){
+     unlock?.();
+     refreshOrderEstimate();
+     feedback.textContent=e instanceof TypeError?'The connection was interrupted. Check your connection and try again with the same selection.':e.message;
+     feedback.className='message error';feedback.hidden=false;feedback.focus();
    }
- }if(result.checkout_state==='finished'){submit.hidden=true;form.append(link('View existing order',uuidPattern.test(result.order_id||'')?'/order.html?id='+result.order_id:'/orders.html'));throw new Error(result.error);}if(response.status===409&&result.checkout_state==='restart'){requestKey({restart:true});}throw new Error(result.error||'Checkout could not open. Please try again.');}const destination=new URL(result.url);if(destination.hostname!=='checkout.stripe.com'||destination.protocol!=='https:')throw new Error('Invalid checkout destination');location.assign(destination.href);}catch(e){feedback.textContent=e instanceof TypeError?'The connection was interrupted. Check your connection and try again with the same selection.':e.message;feedback.className='message error';feedback.hidden=false;feedback.focus();}finally{submit.disabled=false;}};}
+ };
+}
 async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:message.value,p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');root.append(out);notify('Invitation created. Copy the link and share it with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
  const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),el('p',g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
 async function gift(){const t=token();tabWrite('notai-gift-return',t);const r=await client.rpc('read_gift',{p_token:t});if(r.error)throw r.error;if(!r.data)throw new Error('This invitation is unavailable.');root.append(el('p',r.data.message),el('p','Choose a shirt design that feels like you. Your chosen design will be shared with the gift giver. The giver can pay after you choose. Your choice is shared only with the giver.'),link('Create my design','/index.html?gift='+t));if(r.data.status!=='invited'){notify('This invitation has already received a design.');return;}const account=await member();if(!account){const sign=link('Sign in to choose a design','/signin.html?next='+encodeURIComponent('/gift/'+t));root.append(sign);notify('Sign in to keep your design and gift choice in your own account.');return;}

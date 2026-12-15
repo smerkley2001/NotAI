@@ -30,16 +30,28 @@ try{
   await page.route('**/api/occasions*',r=>r.fulfill({json:r.request().url().includes('?slug=')?{occasion:christmas}:{occasions:[{...summary,starters:starters.slice(0,1)}]}}));
   const base='http://127.0.0.1:'+server.address().port;
   let consent=true;page.on('dialog',dialog=>dialog.type()!=='confirm'||consent?dialog.accept():dialog.dismiss());
+  const events=[];
+  await page.route('**/api/growth?**',route=>{
+    const action=new URL(route.request().url()).searchParams.get('action');
+    if(action==='status')return route.fulfill({json:{enabled:true}});
+    if(action==='event'){events.push(route.request().postDataJSON().event);return route.fulfill({status:204});}
+    return route.fulfill({status:404});
+  });
   await page.goto(base+'/?ref=keep');
   const select=page.locator('#occasion-select'),feature=page.getByRole('button',{name:'Design for Christmas',exact:true});
   await feature.waitFor();
   assert.equal(await select.inputValue(),'');
+  await page.getByRole('button',{name:'Allow measurement'}).click();
   const words=await page.locator('#l1').inputValue();
   await feature.click();
   await page.locator('.occasion-idea').first().waitFor();
   assert.equal(await select.inputValue(),christmas.id);
   assert.equal(await page.locator('#l1').inputValue(),words);
+  const personalized=page.waitForRequest(r=>r.url().endsWith('action=event')&&r.postDataJSON().event==='personalized');
   await page.locator('.occasion-idea').first().click();
+  await personalized;
+  assert.ok(events.includes('design_started'));
+  assert.ok(events.includes('idea_used'));
   assert.equal(await page.locator('#l1').inputValue(),christmas.starters[0].line1);
   assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.slug),'christmas');
   assert.equal(await page.locator('#shirts .shirt[aria-label^="White" i]').isDisabled(),true);
@@ -77,6 +89,28 @@ try{
   await page.locator('#icons .icon').first().click();
   assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.symbol),undefined);
   assert.equal(await page.getByRole('button',{name:'Ribbon',exact:true}).getAttribute('aria-pressed'),'false');
+  // A collection card reflects the customer's current font and allowed color.
+  await page.locator('#font-cards label').filter({has:page.locator('input[value="Georgia"]')}).click();
+  await page.locator('#browse-inspiration').click();
+  const category=page.locator('#inspiration-category');
+  await category.selectOption('collection:christmas');
+  const card=page.locator('.inspiration-card').first();
+  const sample=await card.locator('.mockup-art').getAttribute('src');
+  assert.match(await card.locator('.shirt-photo').getAttribute('alt'),/Black/i);
+  await card.getByRole('button').click();
+  await page.waitForFunction(src=>document.querySelector('#canonical-art').getAttribute('src')===src,sample);
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().font),'Georgia');
+  assert.equal(await select.inputValue(),christmas.id);
+  await page.locator('#browse-inspiration').click();await category.selectOption('Pets');
+  const everyday=page.getByRole('button',{name:'Use idea: Dog person'});
+  const before=await page.evaluate(()=>window.notaiDesigner.read());
+  consent=false;await everyday.click();
+  assert.deepEqual(await page.evaluate(()=>window.notaiDesigner.read()),before);
+  assert.equal(await page.locator('#inspiration-dialog').isVisible(),true);
+  consent=true;await everyday.click();
+  assert.equal(await select.inputValue(),'');
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion),undefined);
+  assert.equal(await page.locator('#everyday-starters').isVisible(),true);
   assert.deepEqual(errors,[]);
   console.log('PASS: everyday and occasion editing, preserved referral query and drafts, collection proof and starter links');
 }finally{

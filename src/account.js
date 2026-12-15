@@ -112,6 +112,7 @@ bind('profile-form',async f=>{
    const destination=await resumeShirt(client);
    if(destination){location.assign(destination);return;}
  }
+ if(firstProfile&&profile)mountEmailPreferences($('account-content'),client,writesEnabled).catch(()=>{});
  message('Your profile is saved.');
 });
 bind('password-form',async f=>{
@@ -136,7 +137,10 @@ $('signout')?.addEventListener('click',async()=>{
 });
 client.auth.onAuthStateChange((event,session)=>{
  if(event==='PASSWORD_RECOVERY') {recovery=true;if(page==='reset'){$('password-form').hidden=false;status.textContent='Choose a new password.';}}
- if(event==='SIGNED_OUT'&&page==='account'){$('account-content').hidden=true;}
+ if(page==='account'&&(event==='SIGNED_OUT'||user&&session?.user&&session.user.id!==user.id)){
+   $('account-content').hidden=true;
+   $('email-preferences')?.remove();
+ }
  // No awaited Supabase calls inside this callback (avoids auth lock deadlocks).
 });
 async function initialize(){

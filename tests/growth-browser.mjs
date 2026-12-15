@@ -15,9 +15,46 @@ try{
  await context.route('**/api/growth?**',async r=>{const action=new URL(r.request().url()).searchParams.get('action');if(action==='status')return r.fulfill({json:{enabled:true}});if(action==='event'){events.push(r.request().postDataJSON());return r.fulfill({status:204});}if(action==='public-stories')return r.fulfill({json:{items:[],count:0,page:1}});return r.fulfill({status:404});});
  let unsubscribed=0;
  await context.route('**/api/customer-mail?**',r=>{const a=new URL(r.request().url()).searchParams.get('action');if(a==='unsubscribe'){unsubscribed++;return r.fulfill({json:{ok:true}});}return r.fulfill({json:{enabled:false}});});
+ await context.route('**/api/occasions*',route=>route.fulfill({json:{occasions:[]}}));
  await page.goto(origin);await page.waitForFunction(()=>typeof window.notaiDesigner?.artworkPng==='function');
  await page.getByRole('button',{name:'Allow measurement'}).waitFor();
+ // Both the first word and the actual shirt design belong in the first viewport.
+ for(const [width,height] of [[1280,720],[320,640],[390,844]]){
+   await page.setViewportSize({width,height});
+   await page.locator(width>800?'#shirtPhoto':'#mobile-preview-image .shirt-photo').waitFor();
+   assert.ok(await page.evaluate(()=>{
+     const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+     const shirt=rect(innerWidth>800?'#shirtPhoto':'#mobile-preview-image .shirt-photo');
+     return rect('#l1').bottom<=innerHeight&&shirt.top+shirt.height*.7<=innerHeight&&document.documentElement.scrollWidth<=innerWidth;
+   }),String(width));
+   await page.locator('#browse-inspiration').click();
+   await page.locator('.inspiration-card').first().waitFor();
+   assert.ok(await page.evaluate(()=>{
+     const dialog=document.querySelector('#inspiration-dialog'),button=dialog.querySelector('.inspiration-card button');
+     return dialog.scrollWidth<=dialog.clientWidth&&button.getBoundingClientRect().bottom<=innerHeight;
+   }));
+   if(width<700)assert.equal(await page.evaluate(()=>document.activeElement.id),'close-inspiration');
+   await page.keyboard.press('Escape');
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'browse-inspiration');
+   await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+ }
+ for(const [width,height] of [[844,390],[568,320]]){
+   await page.setViewportSize({width,height});
+   await page.locator('#browse-inspiration').click();
+   const first=page.locator('.inspiration-card button').first();
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'close-inspiration');
+   assert.ok(await first.evaluate(b=>{
+     const box=b.getBoundingClientRect();
+     return box.bottom<=b.closest('.inspiration-list').getBoundingClientRect().bottom&&
+       document.elementFromPoint(box.x+box.width/2,box.bottom-2)===b;
+   }),String(width));
+   await page.keyboard.press('Escape');
+ }
+ await page.setViewportSize({width:390,height:844});
  await page.locator('#browse-inspiration').click();
+ await page.locator('#inspiration-more').click();
+ assert.equal(await page.locator('.inspiration-card').count(),16);
+ assert.equal(await page.evaluate(()=>document.activeElement===document.querySelectorAll('.inspiration-card button')[8]),true);
  await page.locator('#inspiration-category').selectOption('Pets');
  assert.equal(await page.locator('.inspiration-card').count(),3);
  await page.getByRole('button',{name:'Use idea: Dog person'}).click();
@@ -25,7 +62,18 @@ try{
  assert.equal(await page.locator('#l2').inputValue(),'Everyone else is learning.');
  assert.equal(await page.locator('#inspiration-dialog').isVisible(),false);
  assert.equal(events.length,0,'no tracking before affirmative choice');
+ const prior=await page.evaluate(()=>window.notaiDesigner.read());
+ page.once('dialog',d=>d.dismiss());
+ await page.locator('#starter').selectOption('family');
+ assert.deepEqual(await page.evaluate(()=>window.notaiDesigner.read()),prior);
+ assert.equal(await page.locator('#starter').inputValue(),'');
  await page.getByRole('button',{name:'Allow measurement'}).click();
+ const applied=page.waitForRequest(r=>r.url().endsWith('action=event')&&r.postDataJSON().event==='personalized');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#starter').selectOption('family');
+ await applied;
+ assert.equal(await page.locator('#l1').inputValue(),'proud of my people');
+ assert.ok(events.some(e=>e.event==='idea_used'));
  await page.locator('#l1').fill('A personal test design');
  await page.waitForFunction(()=>window.notaiGrowthSent?.size>=3);
  await page.waitForTimeout(250);
@@ -41,5 +89,93 @@ try{
  await page.goto(origin+'/stories.html');await page.getByText('No approved stories yet.',{exact:false}).waitFor();assert.equal(await page.locator('.story-card').count(),0);
  await page.goto(origin+'/email-preferences.html#unsubscribe=00000000-0000-4000-8000-000000000123');
  assert.equal(unsubscribed,0);await page.locator('#unsubscribe').click();await page.getByText('You have been unsubscribed',{exact:false}).waitFor();assert.equal(unsubscribed,1);
- assert.deepEqual(errors,[]);console.log('PASS: editable inspiration, consent-gated measurement, privacy-safe payload, contrast advice, empty showcase and explicit unsubscribe.');
+ await exerciseAccountAndModeration(browser,origin,errors);
+ assert.deepEqual(errors,[]);console.log('PASS: responsive ideas, consent, design guidance, unsubscribe, email preferences, processing results and photo moderation.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
+
+async function exerciseAccountAndModeration(browser,origin,errors){
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const page=await context.newPage(),id='00000000-0000-4000-8000-000000000019';
+ const user={id,email:'shopper@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',role:'authenticated',aud:'authenticated',user_metadata:{full_name:'Test Customer'}};
+ const story={id,order_id:id,display_name:'Test customer',story:'My favorite shirt',version:3,state:'pending',submitted_at:user.email_confirmed_at,consent_at:user.email_confirmed_at};
+ let profile=null,preferences={checkout_reminders:false,story_invitations:true},saves=0,photos=0,published=null,batches=0;
+ const load=Promise.withResolvers(),save=Promise.withResolvers();
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await context.addInitScript(session=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{
+   user,access_token:'offline-test',refresh_token:'offline-test',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,expires_in:3600
+ });
+ await context.route('https://*.supabase.co/**',route=>{
+   const req=route.request(),table=new URL(req.url()).pathname.split('/').pop();
+   if(table==='profiles'&&req.method()==='POST')profile={id,auth_user_id:id,full_name:user.user_metadata.full_name,network_visibility:'private',archived_at:null};
+   const data={user,profiles:profile,shop_owners:{auth_user_id:id},resume_my_shirt:null,
+    orders:{id,order_number:1001,payment_status:'paid',fulfillment_status:'delivered',created_at:user.email_confirmed_at,subtotal_minor:2799,shipping_minor:599,total_minor:3398,credit_minor:0,discount_minor:0,tax_minor:0,refunded_minor:0,currency:'USD'}
+   };
+   return route.fulfill({contentType:'application/json',body:JSON.stringify(Object.hasOwn(data,table)?data[table]:[])});
+ });
+ await context.route('**/api/customer-mail?**',async route=>{
+   const req=route.request(),action=new URL(req.url()).searchParams.get('action');
+   if(action==='status')return route.fulfill({json:{enabled:true,optional:false}});
+   if(action==='preferences'){
+     if(req.method()==='POST'){saves++;await save.promise;preferences=req.postDataJSON();}
+     else await load.promise;
+     return route.fulfill({json:preferences});
+   }
+   if(action==='owner-status')return route.fulfill({json:{sending:true,optional:false,items:[{kind:'payment_confirmed',state:'pending',count:1}]}});
+   if(action==='process-due')return route.fulfill({json:++batches===1?{state:'retry_pending',failed:1}:{state:'processed',sent:2,failed:1,cancelled:1}});
+   return route.fulfill({status:404});
+ });
+ await context.route('**/api/growth?**',async route=>{
+   const req=route.request(),url=new URL(req.url()),action=url.searchParams.get('action');
+   if(action==='status')return route.fulfill({json:{enabled:true}});
+   if(action==='report')return route.fulfill({json:{sessions:0,steps:{}}});
+   if(action==='moderation')return route.fulfill({json:{items:published?[]:[story],count:published?0:1,page:1}});
+   if(action==='photo'){
+     assert.equal(url.searchParams.get('version'),'3');
+     if(++photos===1)return route.fulfill({status:404,json:{error:'Unavailable'}});
+     return route.fulfill({contentType:'image/png',headers:{'X-Photo-Review':'review-test'},body:photos===2?'broken':await readFile('dist/shirt-black-front.png')});
+   }
+   if(action==='moderate'){published=req.postDataJSON();return route.fulfill({json:{ok:true}});}
+   if(action==='my-story')return route.fulfill({json:{eligible:true,item:{...story,state:'published',review_note:published.note}}});
+   return route.fulfill({status:404});
+ });
+ await page.goto(origin+'/account.html');
+ await page.locator('#profile-form [type=submit]').click();
+ const panel=page.locator('#email-preferences'),boxes=panel.locator('input'),button=panel.locator('button[type=submit]');
+ await panel.getByText('Loading preferences…').waitFor();
+ assert.equal(await button.isDisabled(),true);
+ assert.equal(await boxes.first().isDisabled(),true);
+ load.resolve();
+ await panel.getByText('Optional emails are paused.',{exact:false}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('#email-preferences input')?.disabled===false);
+ assert.equal(await boxes.last().isChecked(),true);
+ await boxes.first().check();await button.click();
+ await panel.getByText('Saving preferences…').waitFor();
+ assert.equal(await button.isDisabled(),true);assert.equal(await boxes.last().isDisabled(),true);
+ await panel.locator('form').evaluate(f=>f.requestSubmit());
+ save.resolve();
+ await panel.getByText('Your preferences are saved.').waitFor();
+ assert.equal(saves,1);assert.deepEqual(preferences,{checkout_reminders:true,story_invitations:true});
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#email-preferences input')?.checked);
+ assert.equal(await boxes.last().isChecked(),true);
+ await page.goto(origin+'/owner-growth.html');
+ const approve=page.getByRole('button',{name:'Approve & publish'}),inspect=page.getByRole('button',{name:'Inspect submitted photo'});
+ const ack=page.getByRole('checkbox',{name:/I reviewed this photo/});
+ await approve.waitFor();assert.ok(await approve.isDisabled());assert.ok(await ack.isDisabled());
+ assert.ok(await page.getByRole('button',{name:'Decline',exact:true}).isEnabled());
+ for(let i=0;i<2;i++){
+   await inspect.click();await page.getByText('Could not load the current photo.',{exact:false}).waitFor();
+   assert.ok(await approve.isDisabled());assert.ok(await ack.isDisabled());
+ }
+ await inspect.click();await page.locator('.moderation-card .story-photo').waitFor();
+ assert.ok(await approve.isDisabled());await ack.check();assert.ok(await approve.isEnabled());
+ const note='Thank you for sharing this photo.';
+ await page.locator('.moderation-card textarea').fill(note);
+ await approve.click();await page.getByText('Moderation saved.').waitFor();
+ assert.deepEqual(published,{id,version:3,state:'published',photo_review:'review-test',note});
+ const processButton=page.getByRole('button',{name:'Process due notifications'});
+ await processButton.click();await page.getByText('Processing failed.',{exact:false}).waitFor();
+ await processButton.click();await page.getByText('2 sent, 1 failed, 1 cancelled.',{exact:false}).waitFor();
+ await page.goto(origin+'/order.html?id='+id+'#share-your-story');
+ await page.locator('#share-your-story').getByText(note,{exact:true}).waitFor();
+ await context.close();
+}

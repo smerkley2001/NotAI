@@ -55,11 +55,11 @@ await page.goto('http://127.0.0.1:4173/designs.html');await page.getByRole('link
 await page.locator('#archive-toggle').check();await page.getByRole('button',{name:'Restore',exact:true}).click();await page.getByRole('status').filter({hasText:'Design restored'}).waitFor();assert.equal(archived,false);await page.locator('#archive-toggle').uncheck();await page.getByRole('link',{name:'Edit design'}).waitFor();
 await page.screenshot({path:'/tmp/notai-designs-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.goto('http://127.0.0.1:4173/orders.html');await page.getByText('Your order history will appear here after your first purchase.').waitFor();
-await page.goto('http://127.0.0.1:4173/credits.html');await page.getByText('No referral credits yet.',{exact:false}).waitFor();
+await page.goto('http://127.0.0.1:4173/credits.html');await page.getByText('No spendable referral credit yet. New rewards become available when the referred order ships in full.',{exact:true}).waitFor();
 await page.goto('http://127.0.0.1:4173/network.html');await page.getByText('Your purchased shirts will appear here.',{exact:false}).waitFor();
 await page.goto('http://127.0.0.1:4173/account.html');await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
 await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL('**/signin.html');
-await page.goto('http://127.0.0.1:4173/account.html');await page.waitForURL('**/signin.html?next=/account.html');
+await page.goto('http://127.0.0.1:4173/account.html');await page.waitForURL(url=>url.origin==='http://127.0.0.1:4173'&&url.pathname==='/signin.html'&&url.searchParams.get('next')==='/account.html');
 await page.goto('http://127.0.0.1:4173/forgot-password.html');await page.getByLabel('Email address').fill(user.email);await page.getByRole('button',{name:'Send reset link'}).click();await page.getByRole('status').filter({hasText:'If an account exists'}).waitFor();
 await page.goto('http://127.0.0.1:4173/reset-password.html');await page.getByRole('status').filter({hasText:'Open the password reset link'}).waitFor();assert.equal(await page.locator('#password-form').isVisible(),false);
 assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:true,requests:requests.length,checks:['save new design','save next revision','archive and restore','orders/credits/network empty states','signup confirmation','sign in','profile load/save','private default','mobile width','sign out','protected page redirect','recovery request','expired/missing recovery link'],screenshots:['/tmp/notai-signup-desktop.png','/tmp/notai-account-desktop.png','/tmp/notai-account-mobile.png']}));await browser.close();server.kill();

@@ -60,7 +60,7 @@ test('additive growth SQL isolates data, deduplicates milestones, respects priva
  create table public.credit_ledger(id uuid primary key,user_id uuid,currency text,amount_minor bigint,kind text,order_id uuid,reverses_entry_id uuid,attribution_id uuid);
  create table public.referral_attributions(id uuid primary key,order_id uuid,status text,referrer_id uuid,currency text,reward_minor integer,attributed_at timestamptz default now());
  create table notai_private.referral_reviews(attribution_id uuid,state text);
- create function notai_private.current_profile() returns uuid language sql as $ select id from profiles where auth_user_id is not null limit 1 $;
+ create function notai_private.current_profile() returns uuid language sql as $profile$ select id from profiles where auth_user_id is not null limit 1 $profile$;
  create table notai_private.network_people(profile_id uuid primary key,parent_id uuid);
  `);
  for(const file of ['20261215132220_growth_measurement_and_showcase.sql','20261215132227_customer_email_lifecycle.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'));

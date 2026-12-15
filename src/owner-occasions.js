@@ -200,7 +200,7 @@ byId('upload').onchange=async e=>{
   catch(error){showError(error);}finally{uploading=false;fields['editor-fields'].disabled=false;byId('save-occasion').disabled=false;}
 };
 byId('upload').addEventListener('cancel',()=>{replaceSymbol=null;});
-fields.occasionName.oninput=()=>{if(!entry.id&&(!fields.slug.value||fields.slug.value===slugify(entry.name)))fields.slug.value=slugify(fields.occasionName.value);entry.name=fields.occasionName.value;};
+fields.occasionName.oninput=()=>{if(!entry.id&&!entry.headline&&(!fields.slug.value||fields.slug.value===slugify(entry.name)))fields.slug.value=slugify(fields.occasionName.value);entry.name=fields.occasionName.value;};
 form.addEventListener('input',mark);
 byId('new-occasion').onclick=()=>{if(allowedToLeave())editCollection(draft());};
 byId('cancel-occasion').onclick=()=>{if(allowedToLeave()){dirty=false;form.hidden=true;byId('new-occasion').focus();}};

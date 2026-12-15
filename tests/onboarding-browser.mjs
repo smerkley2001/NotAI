@@ -80,7 +80,7 @@ try{
   assert.equal(await confirmed.evaluate(()=>localStorage.getItem('notai-referral')),null);
   await confirmed.getByRole('button',{name:'Save profile'}).click();
   await confirmed.waitForURL('**/index.html?design='+designId+'*');
-  await confirmed.getByRole('link',{name:'Review print proof and order'}).waitFor();
+  await confirmed.getByRole('link',{name:'Review and order'}).waitFor();
   assert.equal(await confirmed.locator('#l1').inputValue(),'Carried across devices');
   assert.equal(await confirmed.locator('#shirt-size').inputValue(),'5XL');
   assert.equal(await confirmed.locator('#shirt-style').inputValue(),'12');

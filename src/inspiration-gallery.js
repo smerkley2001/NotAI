@@ -54,7 +54,7 @@ export function mountInspiration({read,useIdea}){
    }
   }catch{loaded=false;}
  }
- open.onclick=()=>{page=1;draw();dialog.showModal();(matchMedia('(max-width:700px), (pointer:coarse)').matches?close:query).focus();loadCollections();};
+ open.onclick=()=>{page=1;draw();dialog.showModal();(matchMedia('(max-width:700px), (max-height:520px), (pointer:coarse)').matches?close:query).focus();loadCollections();};
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{clearTimeout(timer);});
 }

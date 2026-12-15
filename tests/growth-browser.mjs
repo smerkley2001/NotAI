@@ -38,6 +38,19 @@ try{
    assert.equal(await page.evaluate(()=>document.activeElement.id),'browse-inspiration');
    await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
  }
+ for(const [width,height] of [[844,390],[568,320]]){
+   await page.setViewportSize({width,height});
+   await page.locator('#browse-inspiration').click();
+   const first=page.locator('.inspiration-card button').first();
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'close-inspiration');
+   assert.ok(await first.evaluate(b=>{
+     const box=b.getBoundingClientRect();
+     return box.bottom<=b.closest('.inspiration-list').getBoundingClientRect().bottom&&
+       document.elementFromPoint(box.x+box.width/2,box.bottom-2)===b;
+   }),String(width));
+   await page.keyboard.press('Escape');
+ }
+ await page.setViewportSize({width:390,height:844});
  await page.locator('#browse-inspiration').click();
  await page.locator('#inspiration-more').click();
  assert.equal(await page.locator('.inspiration-card').count(),16);
@@ -77,7 +90,7 @@ try{
  await page.goto(origin+'/email-preferences.html#unsubscribe=00000000-0000-4000-8000-000000000123');
  assert.equal(unsubscribed,0);await page.locator('#unsubscribe').click();await page.getByText('You have been unsubscribed',{exact:false}).waitFor();assert.equal(unsubscribed,1);
  await exerciseAccountAndModeration(browser,origin,errors);
- assert.deepEqual(errors,[]);console.log('PASS: editable inspiration, consent-gated measurement, privacy-safe payload, contrast advice, empty showcase and explicit unsubscribe.');
+ assert.deepEqual(errors,[]);console.log('PASS: responsive ideas, consent, design guidance, unsubscribe, email preferences, processing results and photo moderation.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
 
 async function exerciseAccountAndModeration(browser,origin,errors){

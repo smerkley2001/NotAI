@@ -25,7 +25,7 @@ try{
  }
  await context.route('**/api/occasions*',r=>r.fulfill({json:{occasions:[]}}));
  await context.route('**/product_variants?**',r=>r.fulfill({json:rows}));
- await context.route('**/api/shop-status*',r=>r.fulfill({json:{ordering_open:true,shipping_minor:599}}));
+ await context.route('**/api/shop-status*',r=>r.fulfill({json:{ordering_open:true,shipping_minor:0}}));
  await context.route('https://fonts.googleapis.com/**',r=>r.abort());
  page.setDefaultTimeout(11000);
  for(const width of [320,390,1280]){
@@ -44,6 +44,7 @@ try{
  const used=page.waitForRequest(r=>r.url().endsWith('action=event')&&r.postDataJSON().event==='idea_used');
  await page.getByRole('link',{name:'Make this shirt yours'}).click();
  assert.equal((await used).postDataJSON().idea_key,'dog-lovers-1');
+ await page.locator('.preview-facts').getByText('U.S. shipping included').waitFor();
  assert.equal(await page.locator('#l1').inputValue(),'My dog sheds.');
  await page.locator('#l1').fill('Walking for biscuits');
  await page.locator('#scan-demo').click();
@@ -55,6 +56,8 @@ try{
  await page.locator('#demo-next').click();
  assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).some(k=>k.includes('referral'))),false);
  await page.setViewportSize({width:320,height:690});
+ await page.locator('#mobile-preview').getByText('Shipping included').waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('button',{name:/Switch to The Soft Everyday.*Royal/}).click();
  assert.equal(await page.locator('#shirt-style').inputValue(),'12');
  assert.equal(await page.locator('#shirt-size').inputValue(),'M');
@@ -79,7 +82,9 @@ try{
  await page.getByText('As a gift',{exact:true}).click();await page.locator('#gift-announcement').click();
  await page.getByLabel('Recipient name (optional)').fill('For family only');
  await page.locator('.share-card canvas').waitFor();await page.locator('.card-close').click();
- await page.locator('#review-shirt').click();await page.locator('#continue-shirt').click();await page.waitForURL('**/signin.html?**');
+ await page.locator('#review-shirt').click();
+ await page.locator('#shirt-review').getByText('U.S. shipping included').waitFor();
+ await page.locator('#continue-shirt').click();await page.waitForURL('**/signin.html?**');
  const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('notai-unsaved-design')));
  assert.equal(saved.surprise,true);assert.equal(saved.preferred_size,'L');
  assert.equal(saved.design.line1,'Walking for biscuits');

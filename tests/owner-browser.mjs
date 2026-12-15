@@ -43,6 +43,13 @@ await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('b
 await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);
 await page.goto('http://127.0.0.1:4179/owner-shipping.html');await page.locator('#owner-content').waitFor();
 assert.equal(await page.getByLabel('Flat shipping per order').inputValue(),'5.99');
+await page.getByLabel('Flat shipping per order').fill('0.00');
+await page.getByRole('button',{name:'Save shop settings'}).click();
+await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();
+assert.equal(requests.at(-1).shipping_minor,0);
+await page.reload();
+await page.locator('#owner-content').waitFor();
+assert.equal(await page.getByLabel('Flat shipping per order').inputValue(),'0.00');
 await page.getByLabel('Flat shipping per order').fill('6.99');await page.getByRole('button',{name:'Save shop settings'}).click();
 await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests.at(-1).shipping_minor,699);
 await page.goto('http://127.0.0.1:4179/owner-payments.html');await page.locator('#readiness li').first().waitFor();

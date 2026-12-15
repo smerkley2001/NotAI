@@ -10,7 +10,7 @@ import {demoActive,demoEntry} from './guest.js';
 import {backArtwork} from './back-artwork.js';
 import {validatePrintText} from './print-lettering.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork,shirtPreviewPair,updateShirtPreview} from './proof.js';import {shoppingHelp} from './shopping-help.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
+import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork,shirtPreviewPair,updateShirtPreview} from './proof.js';import {shoppingHelp,shippingAmount} from './shopping-help.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
 const mode=document.body.dataset.page;const params=new URLSearchParams(location.search);const root=document.getElementById('items');
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function link(text,href){const a=el('a',text,'secondary');a.href=href;return a;}
@@ -267,7 +267,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    summary.replaceChildren(el('h3','Order estimate'));
    if(chosen&&validCount){
      const shirts=chosen.price_minor*count,shipping=shop.shipping_minor,hasShipping=Number.isInteger(shipping)&&shipping>=0;
-     const entries=[['Shirts ('+count+' × '+money(chosen.price_minor,chosen.currency)+')',money(shirts,chosen.currency)],['Shipping',hasShipping?money(shipping,chosen.currency):'Confirmed at checkout']];
+     const entries=[['Shirts ('+count+' × '+money(chosen.price_minor,chosen.currency)+')',money(shirts,chosen.currency)],['U.S. shipping',shippingAmount(shipping,chosen.currency)]];
      if(hasShipping)entries.push(['Subtotal before tax & credit',money(shirts+shipping,chosen.currency),true]);
      summary.append(costRows(entries),el('p','Prices are held for 24 hours after checkout is created.','meta'));
    }else summary.append(el('p','Choose an available shirt size and a quantity of 1–10.','meta'));

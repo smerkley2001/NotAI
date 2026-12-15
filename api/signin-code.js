@@ -16,12 +16,16 @@ export async function requestCode(req,env=process.env,connect=db,send=sendTransa
   const store=connect(),now=Date.now();
   const ip=String(req.headers['x-vercel-forwarded-for']||req.socket?.remoteAddress||'unknown').slice(0,200);
   // Reuse the private, expiring counters. Never write addresses or codes to the rate table.
-  for(const [scope,seconds,limit] of [['ip:'+ip,900,12],['email:'+email,60,1],['email:'+email,900,4],['all',900,180]]){
-    const bucket=createHmac('sha256',env.CRON_SECRET).update('sign-in:'+seconds+':'+Math.floor(now/(seconds*1000))+':'+scope).digest('hex');
-    const budget=await store.rpc('consume_growth_budget',{p_bucket:bucket,p_limit:limit});
-    if(budget.error)throw fail(503);
-    if(budget.data!==true)throw fail(429,'Please wait a minute before requesting another code, or use your password.');
-  }
+  const bucket=(scope,seconds)=>createHmac('sha256',env.CRON_SECRET)
+    .update('sign-in:'+seconds+':'+Math.floor(now/(seconds*1000))+':'+scope).digest('hex');
+  const budget=await store.rpc('reserve_signin_code',{
+    p_ip:bucket('ip:'+ip,900),p_minute:bucket('email:'+email,60),
+    p_recipient:bucket('email:'+email,900),p_global:bucket('all',900)
+  });
+  if(budget.error)throw fail(503);
+  if(budget.data==='password')throw fail(428);
+  if(budget.data==='blocked')throw fail(429);
+  if(budget.data!=='allow')throw fail(503);
   const {data,error}=await store.auth.admin.generateLink({type:'magiclink',email});
   const code=data?.properties?.email_otp;
   if(error||data?.user?.email?.toLowerCase()!==email||typeof code!=='string'||!/^\d{6,10}$/.test(code))throw fail(503);
@@ -38,8 +42,8 @@ export default async function handler(req,res){
   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).end();}
   try{await requestCode(req);return res.status(204).end();}
   catch(e){
-    const status=[400,403,429].includes(e.status)?e.status:503;
-    const error=status===429?'Please wait before requesting another code.':status===400?'Check your email address.':later;
+    const status=[400,403,428,429].includes(e.status)?e.status:503;
+    const error=status===428?'Please sign in with your password or wait 15 minutes.':status===429?'Please wait before requesting another code.':status===400?'Check your email address.':later;
     return res.status(status).json({error});
   }
 }

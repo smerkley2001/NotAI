@@ -8,7 +8,13 @@ export function setupSignin({client,bind,message,purchase,currentUser,continueSi
   const submit=form.querySelector('[type=submit]'),toggle=el('switch-access'),again=el('send-again');
   const title=el('access-title'),email=el('email-input'),token=el('login-code');
   const change=el('change-email'),password=el('password');
-  let byCode=purchase,recipient='',timer,verifiedId;
+  let byCode=purchase,recipient='',timer,verifiedId,resendAt=0,verifying=false,sending=false;
+  function updateResend(){
+    const left=Math.max(0,Math.ceil((resendAt-Date.now())/1000));
+    again.disabled=sending||verifying||left>0;
+    again.textContent=left?'Send another code in '+left+'s':'Send another code';
+    if(!left)clearInterval(timer);
+  }
   function mode(){
     el('with-password').hidden=el('confirmation-help').hidden=byCode;
     password.disabled=byCode;
@@ -22,10 +28,20 @@ export function setupSignin({client,bind,message,purchase,currentUser,continueSi
   toggle.onclick=()=>{byCode=!byCode;mode();(email.value&&!byCode?password:email).focus();};
   async function send(){
     const address=email.value.trim();
+    sending=true;
     email.readOnly=toggle.disabled=change.disabled=again.disabled=true;
     try{
       const response=await fetch('/api/signin-code',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({email:address}),signal:AbortSignal.timeout(16000)});
+      if(response.status===428){
+        const help='There have been several code requests on this network. Sign in with your password or try a new code in 15 minutes.';
+        if(!verify.hidden){
+          message(help+' You can still enter the latest code here.',true);
+        }else{
+          byCode=false;mode();password.focus();message(help,true);
+        }
+        return;
+      }
       if(!response.ok)throw new Error(response.status===429?'Please wait before requesting another code. You can also use your password.':unavailable);
       recipient=address;
       start.hidden=true;verify.hidden=false;
@@ -34,18 +50,11 @@ export function setupSignin({client,bind,message,purchase,currentUser,continueSi
       el('code-recipient').textContent='Enter the latest code sent to '+recipient+'. Check your spam folder if you don’t see it.';
       token.value='';token.focus();
       clearInterval(timer);
-      const ends=Date.now()+60000;
-      function tick(){
-        const left=Math.ceil((ends-Date.now())/1000);
-        again.disabled=left>0;
-        again.textContent=left>0?'Send another code in '+left+'s':'Send another code';
-        if(left<=0)clearInterval(timer);
-      }
-      tick();timer=setInterval(tick,1000);
+      resendAt=Date.now()+60000;
+      timer=setInterval(updateResend,1000);
     }catch(e){
-      again.disabled=false;
       throw new Error(e.message?.startsWith('Please wait')?e.message:unavailable);
-    }finally{email.readOnly=toggle.disabled=change.disabled=false;}
+    }finally{sending=false;email.readOnly=toggle.disabled=change.disabled=false;updateResend();}
   }
   again.onclick=async()=>{
     const button=verify.querySelector('[type=submit]');
@@ -66,7 +75,8 @@ export function setupSignin({client,bind,message,purchase,currentUser,continueSi
     }finally{toggle.disabled=false;}
   });
   bind('code-form',async f=>{
-    const cooling=again.disabled;
+    if(verifying||sending)return;
+    verifying=true;
     change.disabled=again.disabled=true;
     try{
       const {data,error}=await client.auth.verifyOtp({type:'email',email:recipient,token:String(f.get('token')).trim()});
@@ -84,7 +94,7 @@ export function setupSignin({client,bind,message,purchase,currentUser,continueSi
         title.textContent='One last detail';
         profile.hidden=false;el('first-name').focus();
       }catch{location.assign('/account.html');}
-    }finally{change.disabled=false;again.disabled=cooling;}
+    }finally{verifying=false;change.disabled=false;updateResend();}
   });
   bind('first-profile',async f=>{
     const user=await currentUser();

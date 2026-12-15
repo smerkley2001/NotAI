@@ -182,3 +182,17 @@ test('email batch totals distinguish delivery, cancellations, retries and jobs n
  assert.deepEqual(finished,{sent:'sent',failed:'pending',withdrawn:'cancelled',review:'review'});
  assert.deepEqual(result,{state:'processed',sent:1,cancelled:1,failed:3});
 });
+
+test('the scheduled mail worker requires its bearer secret and cannot deliver from previews',async t=>{
+ const {default:handler}=await import('../api/customer-mail.js');
+ const before={...process.env};
+ t.after(()=>{process.env=before;});
+ process.env.VERCEL_ENV='preview';process.env.CRON_SECRET=randomUUID();
+ const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.body=data;},end(){}};
+ const request=authorization=>handler({method:'GET',headers:{authorization},query:{}},res);
+ await request();assert.equal(res.code,401);
+ await request('Bearer '+randomUUID());assert.equal(res.code,401);
+ await request('Bearer '+process.env.CRON_SECRET);assert.equal(res.code,200);assert.equal(res.body.state,'disabled');
+ const config=JSON.parse(await readFile('vercel.json','utf8'));
+ assert.ok(config.crons.some(c=>c.path==='/api/customer-mail'&&c.schedule==='*/15 * * * *'));
+});

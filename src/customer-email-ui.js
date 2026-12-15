@@ -1,3 +1,5 @@
+import {ownerPager} from './owner-list.js';
+import {pageInfo} from './owner-list-state.js';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 async function request(action,{body,auth=true,client,writes=false,accountId}={}){
  const headers={};let userId;
@@ -71,10 +73,43 @@ export async function mountEmailOwner(host,client,writes){
  const status=el('p');status.setAttribute('role','status');
  const summary=el('div'),action=el('button','Process due notifications','secondary');action.type='button';action.hidden=true;
  host.replaceChildren(el('h2','Customer email delivery'),summary,action,status,
-   el('p','Check messages marked for review against the delivery log before retrying.','meta'));
- async function refresh(){
+   el('p','Check messages marked for review against the delivery log. An uncertain delivery can be closed without resending.','meta'));
+ const container=el('section'),rows=el('div');
+ container.hidden=true;container.append(el('h3','Needs review'),rows);host.append(container);
+ const pager=ownerPager({root:rows,noun:'notifications',label:'Notification review pages',onPage:p=>refresh(p,true)});
+ let currentPage=1;
+ function itemRow(item,d){
+   const row=el('article',undefined,'card');
+   row.append(el('strong',item.kind.replaceAll('_',' ')+(item.order_number?' · Order #'+item.order_number:'')),
+     el('p',(item.first_attempt?'First attempted ':'Queued ')+new Date(item.first_attempt||item.created_at).toLocaleString(),'meta'),
+     el('p','Delivery reference · notai-customer/'+item.id,'meta'));
+   const optional=['checkout_reminder','story_invite'].includes(item.kind);
+   const controls=el('div',undefined,'card-actions');
+   function option(label,decision,prompt){
+     const button=el('button',label,'secondary');button.type='button';
+     button.onclick=async()=>{
+       if(!confirm(prompt))return;
+       pager.pending();action.disabled=true;
+       try{
+         await request('resolve-review',{client,writes,body:{job:item.id,decision,confirmed:true}});
+         status.textContent=decision==='close'?'Review closed. No message was sent.':'Notification queued for a new eligibility check.';
+       }catch(error){status.textContent=error.message;}
+       finally{action.disabled=false;await refresh(currentPage,true);}
+     };
+     controls.append(button);
+   }
+   if(item.first_attempt)row.append(el('p','Delivery could not be confirmed. Automatic resending is blocked to avoid duplicates.'));
+   if(writes){
+     if(!item.first_attempt&&d.sending&&(!optional||d.optional))
+       option('Requeue unsent message','requeue','Recheck this unsent message for delivery? Current consent and order status will be checked.');
+     option('Close without sending','close','Close this notification after checking the delivery log? It will not be sent again.');
+   }
+   row.append(controls);return row;
+ }
+ async function refresh(page=currentPage,focus=false){
+   pager.pending();
    try{
-     const d=await request('owner-status',{client});
+     const d=await request('owner-status&page='+page,{client});
      summary.replaceChildren(el('p',!d.sending?'Delivery is disabled.':d.optional?
        'Delivery is enabled. Optional emails require customer consent.':
        'Transactional delivery is enabled. Optional emails are paused until a business mailing address is configured.','meta'));
@@ -83,9 +118,14 @@ export async function mountEmailOwner(host,client,writes){
        const row=el('div');row.append(el('dt',item.kind.replaceAll('_',' ')+' · '+item.state),el('dd',String(item.count)));dl.append(row);
      }
      summary.append(dl.childElementCount?dl:el('p','No customer email jobs yet.','meta'));
+     const info=d.reviewPage||pageInfo(0);
+     currentPage=info.page;
+     container.hidden=!info.total;
+     rows.replaceChildren(...(d.reviews||[]).map(item=>itemRow(item,d)));
+     pager.update(info,{focus:focus&&info.total>0});
      action.hidden=!d.sending||!writes;
    }catch(error){
-     action.hidden=true;
+     action.hidden=true;container.hidden=true;rows.replaceChildren();
      const retry=el('button','Refresh queue','secondary');retry.type='button';retry.onclick=()=>{retry.disabled=true;refresh();};
      summary.replaceChildren(el('p',error.message,'message error'),retry);
    }

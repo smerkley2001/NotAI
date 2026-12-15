@@ -100,7 +100,7 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  const user={id,email:'shopper@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',role:'authenticated',aud:'authenticated',user_metadata:{full_name:'Test Customer'}};
  const story={id,order_id:id,display_name:'Test customer',story:'My favorite shirt\n<em>Jo & Alex</em>',version:3,state:'pending',submitted_at:user.email_confirmed_at,consent_at:user.email_confirmed_at};
  let dailyLimit=500,held=true;
- let profile=null,preferences={checkout_reminders:false,story_invitations:true},saves=0,photos=0,published=null,batches=0;
+ let profile=null,preferences={checkout_reminders:false,story_invitations:true},saves=0,photos=0,published=null,batches=0,reviewed=false;
  const load=Promise.withResolvers(),save=Promise.withResolvers();
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await context.addInitScript(session=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{
@@ -127,7 +127,12 @@ async function exerciseAccountAndModeration(browser,origin,errors){
      else await load.promise;
      return route.fulfill({json:preferences});
    }
-   if(action==='owner-status')return route.fulfill({json:{sending:true,optional:false,items:[{kind:'payment_confirmed',state:'pending',count:1}]}});
+   if(action==='resolve-review'){
+     assert.deepEqual(req.postDataJSON(),{job:id,decision:'close',confirmed:true});reviewed=true;
+     return route.fulfill({json:{ok:true}});
+   }
+   if(action==='owner-status')return route.fulfill({json:{sending:true,optional:false,
+     ...(reviewed?{}:{reviews:[{id,kind:'delivered',first_attempt:new Date().toISOString(),order_number:42}],reviewPage:{total:1,page:1,pages:1,page_size:25}}),items:[{kind:'payment_confirmed',state:'pending',count:1}]}});
    if(action==='process-due')return route.fulfill({json:++batches===1?{state:'retry_pending',failed:1}:{state:'processed',sent:2,failed:1,cancelled:1}});
    return route.fulfill({status:404});
  });
@@ -205,6 +210,10 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  await page.locator('.moderation-card textarea').fill(note);
  await approve.click();await page.getByText('Moderation saved.').waitFor();
  assert.deepEqual(published,{id,version:3,state:'published',photo_review:'review-test',note});
+ assert.equal(await page.getByRole('button',{name:'Requeue unsent message'}).count(),0);
+ await page.getByRole('button',{name:'Close without sending'}).click();
+ await page.getByText('Review closed. No message was sent.').waitFor();
+ assert.equal(reviewed,true);
  const processButton=page.getByRole('button',{name:'Process due notifications'});
  await processButton.click();await page.getByText('Processing failed.',{exact:false}).waitFor();
  await processButton.click();await page.getByText('2 sent, 1 failed, 1 cancelled.',{exact:false}).waitFor();

@@ -2,6 +2,17 @@ import test from 'node:test';import assert from 'node:assert/strict';import QRCo
 const token='abcd1234abcd1234abcd1234abcd1234';
 test('generated QR PNG decodes to permanent shirt URL',async()=>{const png=PNG.sync.read(await QRCode.toBuffer(shirtUrl(token),{width:1024,errorCorrectionLevel:'Q',margin:4}));const result=jsQR(new Uint8ClampedArray(png.data),png.width,png.height);assert.equal(result.data,'https://notaijusti.com/s/'+token);assert.throws(()=>shirtUrl('../bad'));});
 test('artwork escapes personalization and uses saved color',()=>{const svg=artwork({line1:'<script>&"',line2:'Hello',icon_key:'soccer',font_key:'modern',shirt_color:'black',accent_color:'#22b8ff'});assert.ok(svg.includes('&lt;script&gt;&amp;&quot;'));assert.ok(svg.includes('#22b8ff'));assert.ok(!svg.includes('<script>'));});
+test('included shipping accepts zero and rejects a fee or a missing shipping amount',()=>{
+  const order={subtotal_minor:2799,shipping_minor:0,credit_minor:300};
+  const paid=amount_shipping=>paymentArguments({type:'checkout.session.completed',data:{object:{
+    id:'cs_test',payment_status:'paid',amount_subtotal:2799,amount_total:2699,
+    total_details:{amount_shipping,amount_discount:300,amount_tax:200},
+    collected_information:{shipping_details:{address:{country:'US'}}}
+  }}},order);
+  assert.equal(paid(0).p_amount,2699);
+  assert.throws(()=>paid(599),/Price mismatch/);
+  assert.throws(()=>paid(undefined),/Price mismatch/);
+});
 test('paid event validates price/discount/shipping and ignores unpaid completion',()=>{const order={subtotal_minor:2799,shipping_minor:500,credit_minor:300};const object={id:'cs_1',payment_status:'paid',payment_intent:'pi_1',amount_subtotal:2799,amount_total:3239,total_details:{amount_shipping:500,amount_discount:300,amount_tax:240},collected_information:{shipping_details:{address:{line1:'Test'}}}};const event={type:'checkout.session.completed',data:{object}};assert.equal(paymentArguments(event,order).p_tax,240);assert.equal(paymentArguments({...event,data:{object:{...object,payment_status:'unpaid'}}},order),null);assert.throws(()=>paymentArguments({...event,data:{object:{...object,amount_subtotal:1}}},order));assert.throws(()=>paymentArguments({...event,data:{object:{...object,collected_information:null}}},order));});
 function response(){return {headers:{},statusCode:200,setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;},end(){return this;}};}
 test('ordering is closed by default and QR validates tokens before accessing data',async()=>{const prior=process.env.NOTAI_CHECKOUT_ENABLED;delete process.env.NOTAI_CHECKOUT_ENABLED;try{const r=response();await checkout({method:'POST',headers:{},body:{}},r);assert.equal(r.statusCode,503);const q=response();await qr({method:'GET',headers:{},query:{token:'bad'}},q);assert.equal(q.statusCode,400);const w=response();await webhook({method:'POST',headers:{}},w);assert.notEqual(w.statusCode,200);}finally{if(prior!==undefined)process.env.NOTAI_CHECKOUT_ENABLED=prior;}});

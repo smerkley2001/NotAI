@@ -5,7 +5,7 @@ import {checkoutSession} from '../lib/checkout-session.js';
 function fixture(options={}){
   const calls=[],requests=[];
   const order={id:'order-fixture',stripe_session_id:null,credit_minor:300,currency:'USD',
-    subtotal_minor:2799,shipping_minor:500,contact_email:'buyer@example.invalid'};
+    subtotal_minor:2799,shipping_minor:options.shipping??500,contact_email:'buyer@example.invalid'};
   let requested=false,sessionId=options.sessionId||null;
   const store={
     async rpc(name,args){
@@ -48,6 +48,23 @@ function fixture(options={}){
     user:{id:'user-fixture',email:'changed@example.invalid'},returnOrigin:'https://example.invalid'})};
 }
 const lastFinish=f=>f.calls.filter(([k])=>k==='finish_checkout_attempt').at(-1)?.[1];
+
+test('checkout uses the saved shipping rate and collects a U.S. address even when shipping is included',async()=>{
+  for(const shipping of [0,599]){
+    const f=fixture({shipping});
+    await f.run();
+    const [[session]]=f.requests;
+    assert.deepEqual(session.shipping_address_collection.allowed_countries,['US']);
+    assert.equal(session.shipping_options.length,1);
+    const rate=session.shipping_options[0].shipping_rate_data;
+    assert.deepEqual(rate.fixed_amount,{amount:shipping,currency:'usd'});
+    assert.equal(rate.display_name,shipping===0?'U.S. shipping included':'Shipping');
+    assert.equal(session.line_items.length,1);
+    assert.equal(session.line_items[0].price_data.unit_amount,2799);
+    assert.equal(session.automatic_tax.enabled,true);
+    assert.deepEqual(session.discounts,[{coupon:'coupon-fixture'}]);
+  }
+});
 
 test('confirmed first session rejection releases credit and gift reservation',async()=>{
   const f=fixture({error:{type:'StripeInvalidRequestError',statusCode:400}});

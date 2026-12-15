@@ -24,7 +24,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    body=[{order_item_id:shirt,unit_number:1,state:'accepted'},{order_item_id:shirt,unit_number:2,state:'pending'}];
  }else if(name==='order_items')body=[{id:shirt,revision_id:revision,quantity:2,unit_price_minor:2799,product_snapshot:{product_name:'Test shirt',color:'black',size:'M'},personalization_snapshot:design}];else if(name==='shipments')body=[{carrier:'Test carrier',tracking_number:'TRACK123',shipped_at:design.created_at}];else if(name==='design_shares')body=[{token,created_at:design.created_at,revoked_at:null}];await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});});
  await context.route('**/api/shirt-stock',r=>r.fulfill({json:{stock:Object.fromEntries(catalog.map(v=>[v.id,'available']))}}));
- await context.route('**/api/shop-status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ordering_open:true,shipping_minor:599,fulfillment_note:'Made after payment.'})}));
+ await context.route('**/api/shop-status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ordering_open:true,shipping_minor:0,fulfillment_note:'Made after payment.'})}));
  await context.route('**/api/checkout',async r=>{checkoutRequest=r.request().postDataJSON();await r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Ordering is not open yet.'})});});
  await page.goto('http://127.0.0.1:4175/d/'+token);await page.getByRole('button',{name:'Make my own version'}).waitFor();assert.equal(await page.locator('img.proof-art').count(),1);await page.screenshot({path:path.join(tmpdir(),'notai-shared-design-mobile.png'),fullPage:true});
  await page.goto('http://127.0.0.1:4175/s/'+token);await page.getByText('Soccer makes my day.').waitFor();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('notai-referral')).token),token);
@@ -52,6 +52,17 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('link',{name:'Continue to checkout'}).click();
  const sizePicker=page.getByLabel('Shirt size',{exact:true});await sizePicker.waitFor();
  assert.equal(await sizePicker.inputValue(),largeVariant);
+ const estimate=page.locator('.purchase-costs');
+ await estimate.getByText('Included',{exact:true}).waitFor();
+ assert.equal(await estimate.locator('.cost-total dd').innerText(),'$27.99');
+ await page.locator('#quantity').fill('2');
+ assert.equal(await estimate.locator('.cost-total dd').innerText(),'$55.98');
+ assert.doesNotMatch(await estimate.innerText(),/\$0\.00|\$5\.99/);
+ await page.getByText('Shipping, sizing & order questions',{exact:true}).click();
+ await page.getByText(/We cover U.S. shipping/).waitFor();
+ await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&gift='+token+'&variant='+variant);
+ await estimate.getByText('Included',{exact:true}).waitFor();
+ assert.equal(await estimate.locator('.cost-total dd').innerText(),'$27.99');
  assert.deepEqual(await sizePicker.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),[smallVariant,variant,largeVariant]);
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&variant='+smallVariant+'&size=2XL');
  await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),smallVariant);
@@ -59,6 +70,8 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),'');
  assert.equal(await sizePicker.evaluate(e=>e.checkValidity()),false);
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision);await page.getByLabel('Shirt size',{exact:true}).waitFor();await page.getByLabel('I have reviewed').check();await page.getByLabel('Apply available store credit').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByRole('alert').filter({hasText:'Ordering is not open yet.'}).waitFor();assert.equal(lastScan.token,token);assert.equal(checkoutRequest.referral,undefined);assert.equal(checkoutRequest.use_credit,true);assert.equal(checkoutRequest.variant_id,variant);
+ assert.equal(checkoutRequest.displayed_shipping_minor,0);
+ assert.equal(checkoutRequest.displayed_price_minor,2799);
  // An old saved color gets an explicit alternative, with no replacement of the original revision.
  revisionColor='charcoal';
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&size=2XL');
@@ -262,5 +275,15 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await trackingSection.getByText(/Tracking is temporarily unavailable/).waitFor();
  await page.getByRole('heading',{name:'Order summary'}).waitFor();
  const totalRow=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Total',{exact:true})});await totalRow.locator('dd').getByText('$32.99',{exact:true}).waitFor();
+ // A new shipping setting must never rewrite a historical receipt.
+ const delivery=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Shipping',{exact:true})}).locator('dd');
+ assert.equal(await delivery.innerText(),'$5.00');
+ await context.route('**/rest/v1/orders?*',route=>route.fulfill({json:{
+   order_number:8,payment_status:'paid',fulfillment_status:'shipped',subtotal_minor:2799,
+   shipping_minor:0,tax_minor:0,discount_minor:0,credit_minor:0,total_minor:2799,refunded_minor:0,currency:'USD'
+ }}));
+ await page.goto('http://127.0.0.1:4175/order.html?id=40000000-0000-4000-8000-000000000043');
+ await delivery.getByText('Included',{exact:true}).waitFor();
+ assert.equal(await totalRow.locator('dd').innerText(),'$27.99');
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

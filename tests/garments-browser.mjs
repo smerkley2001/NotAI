@@ -38,6 +38,8 @@ try{
  for(const width of [320,390,1440]){
    await page.setViewportSize({width,height:950});await page.goto('http://127.0.0.1:4188/');
    await page.waitForFunction(()=>document.querySelector('#shirt-style option').textContent.includes('from'));
+   await page.locator('#shopping-help').getByText(/U.S. shipping is \$5\.99 per order/).waitFor({state:'attached'});
+   assert.equal(await page.locator('.shipping-included:visible').count(),0);
    await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();await page.locator('#shirts [data-color="sport-grey"]').click();
    await page.locator('#shirt-size').selectOption('5XL');await page.locator('#l1').fill('My own words');
    assert.match(await page.locator('#preview-price').innerText(),/33\.99/);

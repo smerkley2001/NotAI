@@ -75,7 +75,13 @@ const steps=[...document.querySelectorAll('.editor-steps a')];
 function activateStep(index){for(const a of steps){if(Number(a.dataset.step)===index)a.setAttribute('aria-current','step');else a.removeAttribute('aria-current');}}
 for(const a of steps)a.addEventListener('click',()=>activateStep(Number(a.dataset.step)));
 $('edit-controls').addEventListener('focusin',e=>{if(e.target.closest('#review-controls'))activateStep(3);else if(e.target.closest('#style-controls'))activateStep(2);else if(e.target.closest('#personalize-controls'))activateStep(1);});
-$('shopping-help').append(shoppingHelp(null,{sizeGuideAction:()=>document.querySelector('#style-controls a[href^="/sizes.html"]')?.click()}));
+$('shopping-help').append(shoppingHelp(null,{
+  sizeGuideAction:()=>document.querySelector('#style-controls a[href^="/sizes.html"]')?.click(),
+  onStatus:shop=>{
+    const included=shop?.ordering_open===true&&shop.shipping_minor===0;
+    for(const note of document.querySelectorAll('.shipping-included'))note.hidden=!included;
+  }
+}));
 $('review-shirt').addEventListener('click',()=>{if($('shirt-review').open)activateStep(3);});
 
 let progressFrame=0;

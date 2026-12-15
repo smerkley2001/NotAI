@@ -5,7 +5,7 @@ import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {handoffControls} from './wearer.js';
 import {demoActive,demoEntry} from './guest.js';
 import {shirtPreview} from './proof.js';
-import {shoppingHelp} from './shopping-help.js';
+import {shoppingHelp,shippingAmount} from './shopping-help.js';
 import {qrSvg,qrPng,shirtUrl,printedShirtAddress,download} from './qr.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
 import {money,uuidPattern,validateDesign} from './design-model.js';
@@ -115,7 +115,14 @@ async function order(){
  if(['paid','partially_refunded','refunded'].includes(o.data.payment_status)||s.data?.length||trackingRequested){
    details.append(shipmentSection(o.data,s));
  }
- const amounts=el('dl',undefined,'cost-rows');for(const [key,label] of [['subtotal_minor','Items'],['shipping_minor','Shipping'],['tax_minor','Tax'],['discount_minor','Discount'],['credit_minor','Store credit used'],['total_minor',o.data.refunded_minor>0?'Original total':'Total']]){const row=el('div',undefined,key==='total_minor'?'cost-total':'');row.append(el('dt',label),el('dd',money(o.data[key],o.data.currency)));amounts.append(row);}details.append(amounts);if(o.data.refunded_minor>0){
+ const amounts=el('dl',undefined,'cost-rows');
+ for(const [key,label] of [['subtotal_minor','Items'],['shipping_minor','Shipping'],['tax_minor','Tax'],['discount_minor','Discount'],['credit_minor','Store credit used'],['total_minor',o.data.refunded_minor>0?'Original total':'Total']]){
+   const row=el('div',undefined,key==='total_minor'?'cost-total':'');
+   const value=key==='shipping_minor'?shippingAmount(o.data[key],o.data.currency):money(o.data[key],o.data.currency);
+   row.append(el('dt',label),el('dd',value));amounts.append(row);
+ }
+ details.append(amounts);
+ if(o.data.refunded_minor>0){
    details.append(el('p','Refunded: '+money(o.data.refunded_minor,o.data.currency)),
      el('p','Net paid: '+money(o.data.total_minor-o.data.refunded_minor,o.data.currency)));
  }

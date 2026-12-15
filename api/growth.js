@@ -1,9 +1,9 @@
 import {db,authenticated,executionGate,noStore,respondError,validUuid} from '../lib/server.js';
 import {owner} from '../lib/shop.js';
 import {growthEnabled,eventValues,allowGrowthRequest,scanDigest,sources} from '../lib/growth-measurement.js';
-import {cleanShowcase} from '../lib/growth-showcase.js';
+import {cleanShowcase,photoReceipt,reviewedPhoto} from '../lib/growth-showcase.js';
 const problem=(message,status=400)=>Object.assign(Error(message),{status});
-const safeFields='id,order_id,display_name,story,state,submitted_at,reviewed_at,review_note,version';
+const safeFields='id,order_id,display_name,story,state,submitted_at,reviewed_at,review_note,version,consent_at';
 async function profile(store,req){
  const user=await authenticated(req);
  const {data,error}=await store.from('profiles').select('id').eq('auth_user_id',user.id).is('archived_at',null).maybeSingle();
@@ -38,16 +38,19 @@ export default async function handler(req,res){
   }
   if(req.method==='GET'&&action==='photo'){
    if(!validUuid(req.query.id))throw problem('Photo unavailable.',404);
-   let permitted=false;
-   if(req.headers.authorization){
-    try{await owner(req);permitted=true;}catch{
-     const who=await profile(store,req);
-     permitted=!!result(await store.from('customer_showcase').select('id').eq('id',req.query.id).eq('profile_id',who).maybeSingle());
-    }
-   }
    let photo;
-   if(req.headers.authorization){if(!permitted)throw problem('Photo unavailable.',404);photo=result(await store.from('customer_showcase').select('photo_png').eq('id',req.query.id).maybeSingle())?.photo_png;}
-   else photo=result(await store.rpc('growth_showcase_photo',{p_id:req.query.id}));
+   if(req.headers.authorization){
+    let admin,customer;
+    try{admin=await owner(req);}catch{customer=await profile(store,req);}
+    let q=store.from('customer_showcase').select('id,version,photo_png').eq('id',req.query.id);
+    if(!admin)q=q.eq('profile_id',customer);
+    const row=result(await q.maybeSingle());
+    photo=row?.photo_png;
+    if(admin&&photo&&req.query.version!==undefined){
+     if(String(row.version)!==req.query.version)throw problem('This submission changed. Refresh before inspecting it.',409);
+     res.setHeader('X-Photo-Review',photoReceipt(admin.id,row));
+    }
+   }else photo=result(await store.rpc('growth_showcase_photo',{p_id:req.query.id}));
    if(!photo)throw problem('Photo unavailable.',404);
    res.setHeader('Content-Type','image/png');res.setHeader('X-Content-Type-Options','nosniff');return res.status(200).send(Buffer.from(photo,'base64'));
   }
@@ -101,9 +104,10 @@ export default async function handler(req,res){
   if(req.method==='POST'&&action==='moderate'){
    executionGate();const admin=await owner(req),b=bodyOf(req);
    if(!validUuid(b.id)||!Number.isInteger(b.version)||!['published','rejected'].includes(b.state)||typeof b.note!=='string'||b.note.length>300)throw problem('Invalid moderation action.');
-   const prior=result(await store.from('customer_showcase').select('id,order_id,profile_id,state').eq('id',b.id).eq('version',b.version).maybeSingle());
+   const prior=result(await store.from('customer_showcase').select('id,order_id,profile_id,state,version,consent_at').eq('id',b.id).eq('version',b.version).maybeSingle());
    if(!prior||!['pending','published'].includes(prior.state)||prior.state==='published'&&b.state==='published')throw problem('The submission changed. Refresh to continue.',409);
    if(b.state==='published'){
+    if(!prior.consent_at||!reviewedPhoto(admin.id,prior,b.photo_review))throw problem('Inspect the current photo and confirm consent before publishing.',409);
     const eligible=result(await store.from('orders').select('id').eq('id',prior.order_id).eq('user_id',prior.profile_id).eq('fulfillment_status','delivered').in('payment_status',['paid','partially_refunded']).maybeSingle());
     const active=result(await store.from('profiles').select('id').eq('id',prior.profile_id).is('archived_at',null).maybeSingle());
     if(!eligible||!active)throw problem('This customer or order is no longer eligible.',409);

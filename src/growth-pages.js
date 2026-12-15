@@ -39,7 +39,7 @@ function reportPanel(data){
  const card=el('section',undefined,'card');card.append(el('h2','Measured shopping journey'),el('p','Opt-in browser sessions that began during the selected period (not unique people). Milestones can be skipped or reached later; this is not an all-visitor conversion rate.','meta'));
  const stages=[['Measured sessions',denominator],['Started designing',data.steps?.design_started||0],['Personalized',data.steps?.personalized||0],['Reviewed a shirt',data.steps?.reviewed||0],['Viewed checkout',data.steps?.checkout_view||0],['Opened secure payment',data.opened||0],['Payment confirmed',data.purchased||0]];
  for(const [label,count] of stages){const row=el('div',undefined,'funnel-row'),head=el('div');head.append(el('span',label),el('strong',count.toLocaleString()+(denominator?' · '+(100*count/denominator).toFixed(1)+'%':'')));const track=el('div',undefined,'funnel-track'),bar=el('div');bar.style.width=(denominator?Math.min(100,100*count/denominator):0)+'%';track.append(bar);row.append(head,track);card.append(row);}
- card.append(el('p','Confirmed orders linked to these sessions: '+(data.confirmed_orders||0)+'. Payment confirmation is derived from order records (including later refunds), not a success-page visit.','meta'),el('p','Inspiration used: '+(data.steps?.idea_used||0)+' sessions · AI used: '+(data.steps?.ai_used||0)+' · Occasion designs reviewed: '+(data.occasion_reviews||0),'meta'));host.append(card);
+ card.append(el('p','Confirmed orders linked to these sessions: '+(data.confirmed_orders||0)+'. Payment confirmation is derived from order records (including later refunds), not a success-page visit.','meta'),el('p','Starting points used: '+(data.steps?.idea_used||0)+' sessions · AI wording applied: '+(data.steps?.ai_used||0)+' · Occasion designs reviewed: '+(data.occasion_reviews||0),'meta'));host.append(card);
  const grid=el('div',undefined,'dashboard-grid');grid.append(table('Devices',data.devices),table('Acquisition sources',data.sources),table('Reviewed garment styles',data.styles,k=>garmentFor(k)?.name||k),table('Reviewed shirt colors',data.colors,colorLabel),table('Reviewed sizes',data.sizes));host.append(grid);
 }
 async function ownerPage(){
@@ -67,18 +67,60 @@ async function ownerPage(){
    for(const item of data.items){
     const c=el('article',undefined,'card moderation-card');c.append(el('h3',item.display_name||'Anonymous customer'),el('p',item.state+' · '+new Date(item.submitted_at).toLocaleDateString(),'meta'),el('p',item.story||'Content withdrawn.'));
     const detail=el('a','View order','secondary');detail.href='/fulfillment.html?payment=all&production=all#'+encodeURIComponent(item.order_id);c.append(detail);
-    if(item.state!=='withdrawn'){const photo=btn('Inspect submitted photo',async()=>{photo.disabled=true;try{const blob=await growthRequest('photo',{auth:true,query:{id:item.id},photo:true});if(request!==seq||!c.isConnected)return;const url=URL.createObjectURL(blob);photoUrls.push(url);const img=new Image();img.src=url;img.alt='Private customer submission for moderation';img.className='story-photo';photo.replaceWith(img);}catch(e){notify(e.message,true);photo.disabled=false;}});c.append(photo);}
-    if(['pending','published'].includes(item.state)){
-     const note=el('textarea');note.maxLength=300;note.placeholder='Optional moderation note (shown to customer)';
-     const label=el('label','Moderation note');label.append(note);c.append(label);
+    const pending=item.state==='pending',status=el('p',undefined,'meta');
+    status.setAttribute('role','status');
+    let receipt=null,approve,ack;
+    if(item.state!=='withdrawn'){
+     const photo=btn('Inspect submitted photo',async()=>{
+      photo.disabled=true;status.textContent='Loading the submitted photo…';
+      let url;
+      try{
+       const result=await growthRequest('photo',{auth:true,query:{id:item.id,version:item.version},photo:true});
+       if(request!==seq||!c.isConnected)return;
+       const img=new Image();img.alt='Private customer submission for moderation';img.className='story-photo';
+       url=URL.createObjectURL(result.image);img.src=url;
+       await img.decode();
+       if(request!==seq||!c.isConnected)return;
+       if(pending&&(!result.receipt||!item.consent_at))throw Error('Review unavailable');
+       photoUrls.push(url);url=null;photo.replaceWith(img);status.textContent='';
+       img.tabIndex=-1;img.focus({preventScroll:true});img.scrollIntoView({block:'nearest'});
+       if(pending){receipt=result.receipt;ack.disabled=false;}
+      }catch{
+       status.textContent='Could not load the current photo. Retry or refresh the list if the story changed.';
+       photo.disabled=false;
+      }finally{if(url)URL.revokeObjectURL(url);}
+     });
+     c.append(photo,status);
+    }
+    if(pending||item.state==='published'){
+     if(pending){
+      const consent=el('label',undefined,'check');
+      ack=el('input');ack.type='checkbox';ack.disabled=true;
+      consent.append(ack,el('span','I reviewed this photo and story and verified consent for public display.'));
+      c.append(el('p',item.consent_at?'Consent recorded '+new Date(item.consent_at).toLocaleDateString()+'.':'Consent unavailable.','meta'),consent);
+      ack.onchange=()=>{approve.disabled=!receipt||!ack.checked;};
+     }
+     const note=el('textarea');note.maxLength=300;note.placeholder='Optional note for this customer';
+     const label=el('label','Moderation note (visible to the customer)');label.append(note);c.append(label);
      const actions=el('div',undefined,'card-actions');
-     for(const state of item.state==='pending'?['published','rejected']:['rejected']){
-      const b=btn(state==='published'?'Approve & publish':item.state==='published'?'Unpublish':'Decline',async()=>{
-       if(!confirm(state==='published'?'Publish the approved photo and story to the public gallery?':'Remove or decline this submission?'))return;
-       b.disabled=true;try{requireWrites();await growthRequest('moderate',{auth:true,body:{id:item.id,version:item.version,state,note:note.value}});notify('Moderation saved.');loadModeration();}catch(e){notify(e.message,true);b.disabled=false;}
-      });actions.append(b);
+     for(const state of pending?['published','rejected']:['rejected']){
+      const publish=state==='published';
+      const b=btn(publish?'Approve & publish':pending?'Decline':'Unpublish',async()=>{
+       if(request!==seq||publish&&(!receipt||!ack.checked))return;
+       if(!confirm(publish?'Publish this photo and story in the public gallery?':'Remove or decline this submission?'))return;
+       const controls=[...c.querySelectorAll('button:enabled,textarea:enabled,input:enabled')];
+       for(const control of controls)control.disabled=true;
+       try{
+        requireWrites();
+        await growthRequest('moderate',{auth:true,body:{id:item.id,version:item.version,state,note:note.value,...(publish?{photo_review:receipt}:{})}});
+        notify('Moderation saved.');loadModeration();
+       }catch(e){status.textContent=e.message;for(const control of controls)control.disabled=false;}
+      });
+      if(publish){approve=b;approve.disabled=true;}
+      actions.append(b);
      }c.append(actions);
-    }results.append(c);
+    }
+    results.append(c);
    }pager.update(info,{focus});
   }catch(e){if(request===seq){notify(e.message,true);pager.error(()=>loadModeration());}}
  }

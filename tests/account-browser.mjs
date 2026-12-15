@@ -55,7 +55,7 @@ await page.goto('http://127.0.0.1:4173/designs.html');await page.getByRole('link
 await page.locator('#archive-toggle').check();await page.getByRole('button',{name:'Restore',exact:true}).click();await page.getByRole('status').filter({hasText:'Design restored'}).waitFor();assert.equal(archived,false);await page.locator('#archive-toggle').uncheck();await page.getByRole('link',{name:'Edit design'}).waitFor();
 await page.screenshot({path:'/tmp/notai-designs-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.goto('http://127.0.0.1:4173/orders.html');await page.getByText('Your order history will appear here after your first purchase.').waitFor();
-await page.goto('http://127.0.0.1:4173/credits.html');await page.getByText('No referral credits yet.',{exact:false}).waitFor();
+await page.goto('http://127.0.0.1:4173/credits.html');await page.getByText('No spendable referral credit yet. New rewards become available when the referred order ships in full.',{exact:true}).waitFor();
 await page.goto('http://127.0.0.1:4173/network.html');await page.getByText('Your purchased shirts will appear here.',{exact:false}).waitFor();
 await page.goto('http://127.0.0.1:4173/account.html');await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
 await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL('**/signin.html');

@@ -71,7 +71,13 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   const alexOrder=await order(alex),beaOrder=await order(bea,alexOrder.token);
   await refund(beaOrder,100);
   await db.exec('reset role');
+  // Preserve existing text on a privacy-only update, even if the name would now be rejected.
+  await q('update public.profiles set full_name=$1 where id=$2',['Alex\u200b',alex.profile]);
   for(const path of paths.filter(name=>name>=migration))await migrate(path);
+  await publish(alex,false);
+  assert.equal((await first('select full_name from public.profiles where id=$1',[alex.profile])).full_name,'Alex\u200b');
+  await q('update public.profiles set full_name=$1 where id=$2',[alex.name,alex.profile]);
+  await db.exec('reset role');
   // A shirt made before the change keeps its QR and frozen print job. Both addresses use the same privacy rules.
   const addressFor=async token=>(await first('select a.code from public.shirt_addresses a join public.shirts s on s.id=a.shirt_id where s.qr_token=$1',[token])).code;
   const readShirt=async address=>(await first('select public.read_shirt($1) as r',[address])).r;
@@ -311,6 +317,42 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   {
   // Exercise protections against the real functions, permissions and triggers on synthetic purchases.
   const supporter=await customer('supporter'),initial=await order(supporter);
+  await t.test('direct profile edits, gift and shirt RPCs, public stories and help use the text rules',async()=>{
+    await db.exec('reset role');
+    const shirt=(await first('select id from public.shirts where qr_token=$1',[initial.token])).id;
+    const invalid=promise=>assert.rejects(promise,e=>e.code==='22023');
+    const check=value=>first("select notai_private.customer_text($1,'name',200,false,false) as name",[value]);
+    for(const sample of ['علی\u200cرضا','❤️','👩‍💻','अन्‍न','李小龍','文'.repeat(200)]){
+      assert.equal((await check(sample)).name,sample);
+    }
+    for(const sample of ['\u200b','\u00a0','\u0301','\u2800','\u2066text','a\u202eb','\tname','A\nB','\ufefftitle','ab\u200dc','x\ufe0f','文'.repeat(201)]){
+      await invalid(check(sample));
+    }
+    await role('authenticated',supporter);
+    await assert.rejects(check('name'),/permission denied/);
+    const rename=value=>first('update public.profiles set full_name=$1 where id=$2 returning full_name',[value,supporter.profile]);
+    await invalid(rename('A\u200b'));
+    assert.equal((await rename("  Jose\u0301 O'Neil  ")).full_name,"José O'Neil");
+    const gift=value=>first('select public.gift_invite($1,null) as token',[value]);
+    const story=value=>q('select public.shirt_settings($1,$2,true,false)',[shirt,value]);
+    await invalid(gift('X\u202eY'));await invalid(story('\u2800'));
+    const {token}=await gift("  O'Neil & 王\r\n❤️ ");
+    await q("select public.gift_invite('',$1)",[token]);
+    await story('  First\r\n\r\nSecond  ');
+    await db.exec('reset role');
+    assert.deepEqual(await first('select status,message from public.gift_invitations where token=$1',[token]),
+      {status:'closed',message:"O'Neil & 王\n❤️"});
+    assert.equal((await first('select story from public.shirts where id=$1',[shirt])).story,'First\n\nSecond');
+    const showcase=name=>q("insert into public.customer_showcase(order_id,profile_id,display_name,story,photo_png,consent_at) values($1,$2,$3,'My story','fixture',now())",
+      [initial.id,supporter.profile,name]);
+    await invalid(showcase('A\nB'));await showcase('Zoë');
+    await invalid(q('update public.customer_showcase set review_note=$1 where order_id=$2',['\u200b',initial.id]));
+    await q("update public.customer_showcase set story='',display_name='',photo_png=null,consent_at=null,state='withdrawn' where order_id=$1",[initial.id]);
+    for(const message of ['\u200b','a'.repeat(601),false,{}]){
+      await invalid(q("insert into public.order_events(order_id,actor_id,event_type,details) values($1,$2,'buyer_review_requested',$3)",
+        [initial.id,supporter.profile,{reason:'delivery',message}]));
+    }
+  });
   const protections=async(change=null,id=shopOwner.id)=>(await first('select public.shop_protections($1,1,$2) r',[id,change])).r;
   await role('authenticated',supporter);
   await assert.rejects(protections(),/permission denied/);

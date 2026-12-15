@@ -1,3 +1,4 @@
+import {customerText,messageParagraph} from './customer-text.js';
 import {client,requireWrites} from './member.js';
 import {money} from './design-model.js';
 import {growthStatus} from './growth-client.js';
@@ -49,8 +50,8 @@ export async function mountShowcase(host,orderId){
   panel.replaceChildren(el('h2','Real Humans. Real Stories.'),el('p','Share what your personalized shirt means to you. Public display is optional and every submission is reviewed.'));
   const status=el('p',undefined,'meta');status.setAttribute('role','status');panel.append(status);
   if(current&&!['withdrawn','rejected'].includes(current.state)){
-   panel.append(el('p',current.state==='published'?'Your story is published.':'Your story is awaiting review.'),el('p',current.story));
-   if(current.state==='published'&&current.review_note)panel.append(el('p','A note from the shop','meta'),el('p',current.review_note));
+   panel.append(el('p',current.state==='published'?'Your story is published.':'Your story is awaiting review.'),messageParagraph(current.story));
+   if(current.state==='published'&&current.review_note)panel.append(el('p','A note from the shop','meta'),messageParagraph(current.review_note));
    const withdraw=el('button','Withdraw my story','secondary');withdraw.type='button';withdraw.onclick=async()=>{
     if(!confirm('Remove this story and photo from the showcase?'))return;withdraw.disabled=true;
     try{current=(await growthRequest('withdraw-story',{auth:true,body:{id:current.id,version:current.version}})).item;render();}catch(e){status.textContent=e.message;withdraw.disabled=false;}
@@ -67,7 +68,7 @@ export async function mountShowcase(host,orderId){
   const consent=el('label',undefined,'check');consent.append(check,el('span','I am 18 or older, have permission from every identifiable person in the photo, and agree to public display of this photo, alias and story if approved. I can withdraw it anytime.'));
   form.append(labeled('Public name (optional)',name),labeled('Your story',story),labeled('Photo',photo),preview,consent,el('p','Avoid private addresses, names of other people and visible QR codes you do not want shared. Photo metadata is removed.','meta'),submit);panel.append(form);
   photo.onchange=async()=>{const id=++seq;localPhoto=null;preview.hidden=true;submit.disabled=true;try{const data=await photoData(photo.files[0]);if(id!==seq)return;localPhoto=data;preview.src=data;preview.hidden=false;status.textContent='Photo ready for review.';}catch(e){if(id===seq)status.textContent=e.message;}finally{if(id===seq)submit.disabled=false;}};
-  form.onsubmit=async e=>{e.preventDefault();if(!localPhoto){status.textContent='Choose a valid photo first.';return;}submit.disabled=true;status.textContent='Submitting for review…';try{current=(await growthRequest('submit-story',{auth:true,body:{order_id:orderId,display_name:name.value,story:story.value,photo:localPhoto,consent:check.checked}})).item;localPhoto=null;render();}catch(error){status.textContent=error.message;submit.disabled=false;}};
+  form.onsubmit=async e=>{e.preventDefault();if(!localPhoto){status.textContent='Choose a valid photo first.';return;}submit.disabled=true;status.textContent='Submitting for review…';try{current=(await growthRequest('submit-story',{auth:true,body:{order_id:orderId,display_name:customerText('alias',name.value),story:customerText('story',story.value),photo:localPhoto,consent:check.checked}})).item;localPhoto=null;render();}catch(error){status.textContent=error.message;submit.disabled=false;}};
  }
  try{const r=await growthRequest('my-story',{auth:true,query:{order:orderId}});current=r.item;eligible=r.eligible;if(!eligible&&!current){panel.remove();return;}render();}catch{panel.replaceChildren(el('h2','Real Humans. Real Stories.'),el('p','Story submissions are temporarily unavailable.','meta'));}
  if(location.hash==='#share-your-story'&&panel.isConnected)panel.scrollIntoView({block:'start'});

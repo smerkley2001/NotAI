@@ -1,3 +1,4 @@
+import {customerText} from './customer-text.js';
 import {el,growthRequest} from './growth-ui.js';
 import {money} from './design-model.js';
 import {ownerPager} from './owner-list.js';
@@ -10,7 +11,7 @@ function reviewCard(item,commit){
  const content=el('div',undefined,'shopping-help-copy');
  content.append(el('p',item.reason==='address'?'The shipping address matches a previous order by the referrer.':'Several orders earned a reward for the same referrer within 24 hours.'),
    el('p','Check the order before releasing credit. Your note and decision are private. The buyer’s order stays unchanged.','meta'));
- const label=el('label','Review note'),note=el('textarea');note.maxLength=300;note.required=true;note.rows=2;label.append(note);
+ const label=el('label','Review note'),note=el('textarea');note.maxLength=300;note.required=true;note.rows=2;note.oninput=()=>note.setCustomValidity('');label.append(note);
  const form=el('form'),buttons=el('div',undefined,'card-actions');
  const approve=el('button','Approve credit','primary'),decline=el('button','Decline credit','secondary');
  for(const button of [approve,decline])button.disabled=!writesEnabled;
@@ -18,10 +19,13 @@ function reviewCard(item,commit){
  form.append(label,buttons);
  form.onsubmit=event=>{
    event.preventDefault();
-   if(!note.value.trim()||!event.submitter){note.focus();return;}
+   if(!event.submitter)return;
+   let value;
+   try{value=customerText('decision',note.value);}
+   catch(error){note.setCustomValidity(error.message);note.reportValidity();return;}
    const accepted=event.submitter===approve;
    if(!confirm((accepted?'Release '+money(item.amount,item.currency)+' in store credit':'Decline the referral credit')+' for order #'+item.order_number+'?'))return;
-   commit({action:'review',id:item.id,decision:accepted?'approved':'declined',note:note.value.trim()},'Review saved for order #'+item.order_number+'.');
+   commit({action:'review',id:item.id,decision:accepted?'approved':'declined',note:value},'Review saved for order #'+item.order_number+'.');
  };
  content.append(form);row.append(content);return row;
 }

@@ -1,3 +1,4 @@
+import {customerText,messageParagraph} from './customer-text.js';
 import {mountProtections} from './owner-protections.js';
 import {performancePanel} from './performance.js';
 import {mountEmailOwner,mountUnsubscribe} from './customer-email-ui.js';
@@ -19,7 +20,7 @@ async function gallery(){
    if(!await growthStatus()){host.replaceChildren(el('p','The customer showcase is coming soon.','empty'));$('story-page').textContent='';return;}
    const data=await growthRequest('public-stories',{query:{page}});if(request!==seq)return;
    current=page;host.replaceChildren();
-   for(const item of data.items){const card=el('article',undefined,'card story-card'),img=new Image();img.src='/api/growth?action=photo&id='+encodeURIComponent(item.id);img.alt='Customer-submitted shirt photo';img.loading='lazy';img.className='story-photo';card.append(img,el('h2',item.display_name||'A NotAI human'),el('p',item.story));host.append(card);}
+   for(const item of data.items){const card=el('article',undefined,'card story-card'),img=new Image();img.src='/api/growth?action=photo&id='+encodeURIComponent(item.id);img.alt='Customer-submitted shirt photo';img.loading='lazy';img.className='story-photo';card.append(img,el('h2',item.display_name||'A NotAI human'),messageParagraph(item.story));host.append(card);}
    if(!data.items.length)host.append(el('p','No approved stories yet. After receiving your shirt, you can submit your own photo and story from your order page.','empty'));
    $('story-page').textContent=data.count?'Showing '+((page-1)*12+1)+'–'+Math.min(page*12,data.count)+' of '+data.count+' stories':'';
    $('story-prev').hidden=page<=1;$('story-next').hidden=page*12>=data.count;
@@ -80,7 +81,7 @@ async function ownerPage(){
    const info=pageInfo(data.count,page);if(info.page!==page){page=info.page;return loadModeration(focus);}
    results.replaceChildren();
    for(const item of data.items){
-    const c=el('article',undefined,'card moderation-card');c.append(el('h3',item.display_name||'Anonymous customer'),el('p',item.state+' · '+new Date(item.submitted_at).toLocaleDateString(),'meta'),el('p',item.story||'Content withdrawn.'));
+    const c=el('article',undefined,'card moderation-card');c.append(el('h3',item.display_name||'Anonymous customer'),el('p',item.state+' · '+new Date(item.submitted_at).toLocaleDateString(),'meta'),messageParagraph(item.story||'Content withdrawn.'));
     const detail=el('a','View order','secondary');detail.href='/fulfillment.html?payment=all&production=all#'+encodeURIComponent(item.order_id);c.append(detail);
     const pending=item.state==='pending',status=el('p',undefined,'meta');
     status.setAttribute('role','status');
@@ -127,7 +128,7 @@ async function ownerPage(){
        for(const control of controls)control.disabled=true;
        try{
         requireWrites();
-        await growthRequest('moderate',{auth:true,body:{id:item.id,version:item.version,state,note:note.value,...(publish?{photo_review:receipt}:{})}});
+        await growthRequest('moderate',{auth:true,body:{id:item.id,version:item.version,state,note:customerText('review',note.value),...(publish?{photo_review:receipt}:{})}});
         notify('Moderation saved.');loadModeration();
        }catch(e){status.textContent=e.message;for(const control of controls)control.disabled=false;}
       });

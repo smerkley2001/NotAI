@@ -1,3 +1,4 @@
+import {customerText} from './customer-text.js';
 import {client,requireWrites} from './member.js';
 import {unsupportedCharacters} from './print-lettering.js';
 
@@ -19,10 +20,11 @@ export function mountWordingHelp({read,apply}){
   section.addEventListener('toggle',checkAvailability);
   checkAvailability();
   button.addEventListener('click',async()=>{
-    const value=idea.value.trim();accountLink.hidden=true;
-    if(!value){message('Tell us a little about yourself or your idea first.',true);idea.focus();return;}
+    accountLink.hidden=true;
+    if(!idea.value.trim()){message('Tell us a little about yourself or your idea first.',true);idea.focus();return;}
     const label=button.textContent;button.disabled=true;button.textContent='Thinking of ideas…';results.setAttribute('aria-busy','true');
     try{
+      const value=customerText('idea',idea.value);
       requireWrites();
       const {data}=await client.auth.getSession();
       if(!data.session||data.session.user.is_anonymous){

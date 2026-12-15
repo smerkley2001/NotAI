@@ -98,7 +98,7 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  const context=await browser.newContext({viewport:{width:390,height:844}});
  const page=await context.newPage(),id='00000000-0000-4000-8000-000000000019';
  const user={id,email:'shopper@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',role:'authenticated',aud:'authenticated',user_metadata:{full_name:'Test Customer'}};
- const story={id,order_id:id,display_name:'Test customer',story:'My favorite shirt',version:3,state:'pending',submitted_at:user.email_confirmed_at,consent_at:user.email_confirmed_at};
+ const story={id,order_id:id,display_name:'Test customer',story:'My favorite shirt\n<em>Jo & Alex</em>',version:3,state:'pending',submitted_at:user.email_confirmed_at,consent_at:user.email_confirmed_at};
  let dailyLimit=500,held=true;
  let profile=null,preferences={checkout_reminders:false,story_invitations:true},saves=0,photos=0,published=null,batches=0;
  const load=Promise.withResolvers(),save=Promise.withResolvers();
@@ -190,6 +190,9 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const approve=page.getByRole('button',{name:'Approve & publish'}),inspect=page.getByRole('button',{name:'Inspect submitted photo'});
  const ack=page.getByRole('checkbox',{name:/I reviewed this photo/});
+ const storyText=page.locator('.moderation-card .customer-copy').first();
+ await storyText.waitFor();assert.equal(await storyText.textContent(),story.story);
+ assert.equal(await storyText.locator('em').count(),0);
  await approve.waitFor();assert.ok(await approve.isDisabled());assert.ok(await ack.isDisabled());
  assert.ok(await page.getByRole('button',{name:'Decline',exact:true}).isEnabled());
  for(let i=0;i<2;i++){

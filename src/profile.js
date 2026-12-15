@@ -1,10 +1,11 @@
+import {customerText} from './customer-text.js';
 import {shirtSizes,uuidPattern} from './design-model.js';
 import {garments} from './garments.js';
 
 export function validateProfile({full_name,handle,network_visibility}) {
- const name=String(full_name||'').trim();
- const username=String(handle||'').trim().toLowerCase();
- if(!name || name.length>200) throw new Error('Enter your name (up to 200 characters).');
+ const name=customerText('profile',full_name);
+ if(handle!=null&&typeof handle!=='string')throw new Error('Enter a valid handle.');
+ const username=(handle??'').trim().toLowerCase();
  if(username && !/^[a-z0-9_]{3,30}$/.test(username)) throw new Error('Your handle needs 3–30 letters, numbers, or underscores.');
  if(!['private','public'].includes(network_visibility)) throw new Error('Choose a privacy setting.');
  if(network_visibility==='public'&&!username) throw new Error('Choose a handle before making your network profile public.');

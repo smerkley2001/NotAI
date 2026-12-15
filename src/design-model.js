@@ -1,3 +1,5 @@
+import {visibleText} from './customer-text.js';
+export {visibleText};
 import {shirtColors} from './garments.js';
 import {validateSymbolPng} from './occasion-image.js';
 export const icons={soccer:'⚽',volleyball:'🏐',basketball:'🏀',guitar:'🎸',art:'🎨',paw:'🐾',books:'📚',star:'⭐',heart:'❤️',gaming:'🎮',tree:'\u{1f384}'};
@@ -10,15 +12,15 @@ export function compareVariantSizes(a,b){
     || a.size_key.localeCompare(b.size_key);
 }
 export function validateDesign(d){
- if(!d||typeof d!=='object')throw new Error('Invalid design.');
+ if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('Invalid design.');
  for(const k of ['line1','line2'])if(typeof d[k]!=='string'||Array.from(d[k]).length>32)throw new Error('Each line can have up to 32 characters.');
- if(!Object.hasOwn(icons,d.icon_key)||!Object.hasOwn(fonts,d.font_key)||!Object.hasOwn(shirtColors,d.shirt_color)||!/^#[0-9a-f]{6}$/i.test(d.accent_color))throw new Error('Choose a supported font, symbol, and shirt color.');
+ if(['icon_key','font_key','shirt_color','accent_color'].some(k=>typeof d[k]!=='string')||!Object.hasOwn(icons,d.icon_key)||!Object.hasOwn(fonts,d.font_key)||!Object.hasOwn(shirtColors,d.shirt_color)||!/^#[0-9a-f]{6}$/i.test(d.accent_color))throw new Error('Choose a supported font, symbol, and shirt color.');
  const design=Object.fromEntries(['line1','line2','icon_key','font_key','shirt_color','accent_color'].map(k=>[k,d[k]]));
  if(d.occasion!=null)design.occasion=validateOccasion(d.occasion,d.icon_key);
  return design;
 }
 function validateOccasion(value,iconKey){
-  if(!uuidPattern.test(value?.id)||!Number.isSafeInteger(value.version)||value.version<1||
+  if(typeof value?.id!=='string'||!uuidPattern.test(value.id)||!Number.isSafeInteger(value.version)||value.version<1||
      typeof value.name!=='string'||!value.name.trim()||value.name.length>120||
      typeof value.slug!=='string'||value.slug.length>100||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug)){
     throw new Error('Choose a saved occasion.');
@@ -35,11 +37,6 @@ function validateOccasion(value,iconKey){
     occasion.symbol={key,label,image:image==null?null:validateSymbolPng(image)};
   }
   return occasion;
-}
-// Preserve international lettering and punctuation. A mark by itself has no base glyph.
-export function visibleText(value){
- return typeof value==='string'&&!/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value)
-   && /[^\p{Z}\p{M}\p{C}]/u.test(value);
 }
 export function lineProblem(line,first){
  if(line===''&&!first)return '';

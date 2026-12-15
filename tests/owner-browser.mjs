@@ -39,6 +39,11 @@ assert.ok((await menu.boundingBox()).x+(await menu.boundingBox()).width<=(await 
 await page.setViewportSize({width:390,height:844});
 await toggle.click();await page.keyboard.press('Escape');assert.equal(await toggle.evaluate(b=>b===document.activeElement),true);
 await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');
+await page.locator('#active').check();
+await page.getByRole('button',{name:'Save product',exact:true}).click();
+await page.getByText(/Active products need Printful/).waitFor();
+assert.equal(requests.length,0);
+await page.locator('#active').uncheck();
 await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();
 await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);
 await page.goto('http://127.0.0.1:4179/owner-shipping.html');await page.locator('#owner-content').waitFor();

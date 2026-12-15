@@ -20,3 +20,12 @@ test('live owner pilot is private even if the public shop switch is on',async()=
     assert.equal(await orderAccess({headers:{}},{ordering_open:true},{...r,owner_pilot:false}),'public');
   }finally{global.fetch=prior;}
 });
+
+test('only mapped Printful products may be activated, while retired records stay editable',()=>{
+  const row={sku:'TEE_M',product_name:'Cotton shirt',color_key:'black',size_key:'M',price_minor:2799,active:true,fulfillment_provider:'Printful',provider_variant_id:'123'};
+  assert.equal(validateVariant(row).active,true);
+  for(const change of [{fulfillment_provider:'Manual'},{fulfillment_provider:'printful'},{provider_variant_id:''},{provider_variant_id:'10e2'},{provider_variant_id:'0'}]){
+    assert.throws(()=>validateVariant({...row,...change}),{status:422});
+    assert.equal(validateVariant({...row,...change,active:false}).active,false);
+  }
+});

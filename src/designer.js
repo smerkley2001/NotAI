@@ -57,7 +57,7 @@ for(const [key,value] of Object.entries(fonts)){
   fontRefs.set(value,radio);
 }
 fontInput.hidden=true;document.getElementById('font-label').hidden=true;document.getElementById('font-choices').hidden=false;
-const accentNames={'#22b8ff':'Sky blue','#ff4fa3':'Pink','#8b5cf6':'Violet','#20c997':'Mint','#ff8a00':'Orange','#e63946':'Red','#f5c542':'Gold','#f8f9fa':'White'};
+const accentNames={'#22b8ff':'Sky blue','#ff4fa3':'Pink','#8b5cf6':'Violet','#20c997':'Mint','#ff8a00':'Orange','#e63946':'Red','#f5c542':'Gold','#f8f9fa':'White','#111111':'Black'};
 const symbolNames={soccer:'Soccer',volleyball:'Volleyball',basketball:'Basketball',guitar:'Music',art:'Art',paw:'Pets',books:'Books',star:'Star',heart:'Heart',gaming:'Gaming',tree:'Tree'};
 let catalogPrices=[];
 let catalogLoaded=false;
@@ -409,9 +409,9 @@ initialization.catch(fail);
 
 document.getElementById('share-design').addEventListener('click',async()=>{try{requireWrites();if(dirty||!current)throw new Error('Save your current design before sharing.');const r=await client.rpc('share_design',{p_revision:revisionSelect.options[0].value,p_revoke:null});if(r.error)throw r.error;const out=document.getElementById('share-url');out.hidden=false;out.value='https://notaijusti.com/d/'+r.data;notify('Link created. Anyone with this link can view this saved version. Manage or revoke links in My shares.');}catch(e){fail(e);}});
 document.getElementById('starter').addEventListener('change',e=>{if(!e.target.value)return;const ideas={soccer:['modest, but handsome','and a great soccer player','soccer'],family:['proud of my people','and always cheering them on','heart'],creative:['made of stories','and a little imagination','art'],quiet:['quietly curious','and still figuring it out','books']};const [line1,line2,icon_key]=ideas[e.target.value];const d=payload();apply({...d,line1,line2,icon_key});changed();notify('A starting point. Change the words until they sound like you.');});
-mountWordingHelp({read:payload,apply:design=>{apply(design);changed();}});
+mountWordingHelp({read:payload,apply:design=>{apply(design);changed();measure('ai_used');measure('design_started');measure('personalized');}});
 const applySuggestion=design=>{apply(design);changed();};
-mountInspiration({read:payload,apply:applySuggestion,customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))});
+mountInspiration({read:()=>({...payload(),...selection()}),apply:applySuggestion,chooseCollection:(slug,index)=>occasions.choosePublishedIdea(slug,index),customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))});
 mountDesignGuidance({read:payload,apply:applySuggestion});
 
 window.notaiDesigner.previewDesign=()=>({...payload(),...selection()});
@@ -503,4 +503,6 @@ window.notaiDesigner.artworkPng=async()=>{const image=new Image();image.src='dat
 const giftReturn=giftPath('/gift/'+(new URLSearchParams(location.search).get('gift')||tabRead('notai-gift-return')));
 if(giftReturn){const a=document.createElement('a');a.href=giftReturn;a.textContent='Return to my gift invitation →';document.getElementById('save-design').after(a);}
 
-for(const id of ['l1','l2','font','shirt-size'])document.getElementById(id)?.addEventListener('input',()=>{measure('design_started');if(document.getElementById('l1').value.trim()&&document.getElementById('l2').value.trim()&&['l1','l2'].some(k=>document.getElementById(k).value!==document.getElementById(k).defaultValue))measure('personalized');});
+for(const id of ['l1','l2','font','shirt-size','starter'])document.getElementById(id)?.addEventListener('input',()=>{measure('design_started');if(document.getElementById('l1').value.trim()&&document.getElementById('l2').value.trim()&&['l1','l2'].some(k=>document.getElementById(k).value!==document.getElementById(k).defaultValue))measure('personalized');});
+
+for(const id of ['colors','icons','shirts','font-cards','garment-cards','occasion-ideas'])document.getElementById(id)?.addEventListener('click',e=>{if(e.target.closest('button,label,input'))measure('design_started');});

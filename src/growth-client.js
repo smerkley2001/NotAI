@@ -5,7 +5,7 @@ const blocked=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack===
 function choice(){try{return localStorage.getItem(key);}catch{return 'no';}}
 function demo(){try{return sessionStorage.getItem('notai-demo')==='true';}catch{return true;}}
 export function growthStatus(){
- if(!global.notaiGrowthStatus)global.notaiGrowthStatus=fetch('/api/growth?action=status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>x?.enabled===true).catch(()=>false);
+ if(!global.notaiGrowthStatus)global.notaiGrowthStatus=fetch('/api/growth?action=status',{cache:'no-store',signal:AbortSignal.timeout(1800)}).then(r=>r.ok?r.json():null).then(x=>global.notaiGrowthReady=x?.enabled===true).catch(()=>global.notaiGrowthReady=false);
  return global.notaiGrowthStatus;
 }
 function coarseSource(){
@@ -27,9 +27,10 @@ function session(){
   return s;
  }catch{return null;}
 }
-export async function measuredSession(){return await growthStatus()?session()?.id||null:null;}
+// Never wait for telemetry or a status fetch while a customer submits payment.
+export function measuredSession(){return global.notaiGrowthReady===true?session()?.id||null:null;}
 const send=async(action,body)=>{
- try{return (await fetch('/api/growth?action='+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true})).ok;}catch{return false;}
+ try{return (await fetch('/api/growth?action='+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(3000)})).ok;}catch{return false;}
 };
 async function sendEvent(s,event,d){
  const memo=global.notaiGrowthSent||(global.notaiGrowthSent=new Map()),k=s.id+':'+event;
@@ -60,8 +61,10 @@ export async function mountMeasurement(){
  }
  function choose(value){
   try{localStorage.setItem(key,value);if(value!=='yes')sessionStorage.removeItem(sessionKey);}catch{}
-  draw();window.dispatchEvent(new Event('notai:measurement-choice'));if(value==='yes')measure('visit');
+  draw();(document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);window.dispatchEvent(new Event('notai:measurement-choice'));if(value==='yes')measure('visit');
  }
  yes.onclick=()=>choose('yes');no.onclick=()=>choose('no');
- (document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);draw();measure('visit');
+ const hero=document.querySelector('.hero');
+ if(!blocked()&&!choice()&&hero)hero.after(foot);else (document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);
+ draw();measure('visit');
 }

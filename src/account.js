@@ -172,7 +172,7 @@ async function initialize(){
     }
   }
   importPanel();
-  if(profile)mountEmailPreferences($('account-content')).catch(()=>{});
+  if(profile)mountEmailPreferences($('account-content'),client,writesEnabled).catch(()=>{});
  }
  if(page==='reset'){
   recovery=recovery||Boolean(recoveryLink&&data.session&&user);

@@ -125,3 +125,10 @@ create function public.prune_growth_records() returns void language sql security
 $$;
 revoke all on function public.consume_growth_budget(text,integer),public.growth_report(date,date,text,text),public.growth_impact(uuid),public.prune_growth_records() from public,anon,authenticated;
 grant execute on function public.consume_growth_budget(text,integer),public.growth_report(date,date,text,text),public.growth_impact(uuid),public.prune_growth_records() to service_role;
+
+-- Public eligibility and photo selection must be checked atomically.
+create function public.growth_showcase_photo(p_id uuid) returns text language sql stable security invoker set search_path='' as $$
+ select s.photo_png from public.customer_showcase s join public.growth_public_showcase v on v.id=s.id where s.id=p_id
+$$;
+revoke all on function public.growth_showcase_photo(uuid) from public,anon,authenticated;
+grant execute on function public.growth_showcase_photo(uuid) to service_role;

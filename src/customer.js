@@ -222,7 +222,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  }
  quantity.addEventListener('input',()=>{check.checked=false;refreshOrderEstimate();});
  requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();requestKey();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
- const analyticsSession=await measuredSession();
+ const analyticsSession=measuredSession();
  const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({...(analyticsSession?{analytics_session:analyticsSession}:{}),revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,displayed_price_minor:variants.data.find(v=>v.id===size.value)?.price_minor,displayed_shipping_minor:shop.shipping_minor,use_credit:credit.checked,request_key:key,gift:params.get('gift'),...(uuidPattern.test(replacement||'')?{replaces:replacement}:{})})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
    stock[size.value]=result.stock_state;
    const option=size.selectedOptions[0];

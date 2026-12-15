@@ -44,12 +44,11 @@ export default async function handler(req,res){
      const who=await profile(store,req);
      permitted=!!result(await store.from('customer_showcase').select('id').eq('id',req.query.id).eq('profile_id',who).maybeSingle());
     }
-   }else permitted=!!result(await store.from('growth_public_showcase').select('id').eq('id',req.query.id).maybeSingle());
-   if(!permitted)throw problem('Photo unavailable.',404);
-   // Recheck public state when reading the bytes, so withdrawn entries cannot be served.
-   let q=store.from('customer_showcase').select('photo_png').eq('id',req.query.id);
-   if(!req.headers.authorization)q=q.eq('state','published');
-   const photo=result(await q.maybeSingle())?.photo_png;if(!photo)throw problem('Photo unavailable.',404);
+   }
+   let photo;
+   if(req.headers.authorization){if(!permitted)throw problem('Photo unavailable.',404);photo=result(await store.from('customer_showcase').select('photo_png').eq('id',req.query.id).maybeSingle())?.photo_png;}
+   else photo=result(await store.rpc('growth_showcase_photo',{p_id:req.query.id}));
+   if(!photo)throw problem('Photo unavailable.',404);
    res.setHeader('Content-Type','image/png');res.setHeader('X-Content-Type-Options','nosniff');return res.status(200).send(Buffer.from(photo,'base64'));
   }
   if(req.method==='GET'&&action==='impact'){

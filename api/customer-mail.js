@@ -1,7 +1,7 @@
 import {db,authenticated,executionGate,noStore,respondError,validUuid} from '../lib/server.js';
 import {owner} from '../lib/shop.js';
 import {growthEnabled,allowGrowthRequest} from '../lib/growth-measurement.js';
-import {customerEmailEnabled} from '../lib/customer-email.js';
+import {customerEmailEnabled,tryCustomerEmails} from '../lib/customer-email.js';
 const problem=(message,status=400)=>Object.assign(Error(message),{status});
 async function profile(store,req){const user=await authenticated(req);const r=await store.from('profiles').select('id').eq('auth_user_id',user.id).is('archived_at',null).maybeSingle();if(r.error||!r.data)throw problem('Complete your profile first.',403);return r.data.id;}
 function body(req){const b=typeof req.body==='string'?JSON.parse(req.body):req.body;if(!b||typeof b!=='object'||JSON.stringify(b).length>600)throw problem('Invalid request.');return b;}
@@ -19,6 +19,7 @@ export default async function handler(req,res){
   if(!growthEnabled())throw problem('Email preferences are not enabled yet.',503);
   const store=db();
   if(req.method==='GET'&&action==='owner-status'){await owner(req);const r=await store.rpc('customer_email_summary');if(r.error)throw r.error;return res.status(200).json({sending:customerEmailEnabled(),items:r.data});}
+  if(req.method==='POST'&&action==='process-due'){executionGate();await owner(req);if(body(req).confirmed!==true)throw problem('Confirm before sending.');return res.status(200).json(await tryCustomerEmails(store));}
   if(action==='preferences'){
    const who=await profile(store,req);
    if(req.method==='GET'){const r=await store.from('customer_email_preferences').select('checkout_reminders,story_invitations').eq('profile_id',who).maybeSingle();if(r.error)throw r.error;return res.status(200).json(r.data||{checkout_reminders:false,story_invitations:false});}

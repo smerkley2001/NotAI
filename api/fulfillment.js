@@ -28,8 +28,9 @@ export default async function handler(req,res){
       if(b.action==='approve_printful'||b.action==='approve_printful_retry'){
         if(!validUuid(b.quote_id))throw issue('Review the current estimate first.',400);
         const approve=b.action==='approve_printful_retry'?approvePrintfulRetry:approvePrintful;
-        return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'approval',
-          ()=>approve(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order),Number.isSafeInteger(b.accepted_loss_minor)?b.accepted_loss_minor:null)));
+        const approved=await trackPrintfulAttempt(store,b.order_id,'approval',
+          ()=>approve(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order),Number.isSafeInteger(b.accepted_loss_minor)?b.accepted_loss_minor:null));
+        await tryCustomerEmails(store,b.order_id);return res.status(200).json(approved);
       }
       if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);return res.status(200).json(refreshed);}
       if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));

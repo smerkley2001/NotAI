@@ -14,7 +14,7 @@ export async function growthRequest(action,{query={},body,auth=false,photo=false
 }
 function stat(label,value){const node=el('div',undefined,'impact-stat');node.append(el('span',label),el('strong',String(value)));return node;}
 export async function mountImpact(host){
- if(!await growthStatus())return;
+ if(!await growthStatus())return false;
  const card=el('section',undefined,'card network-card impact-card');card.append(el('h2','Your human impact'),el('p','Loading your summary…','meta'));host.prepend(card);
  try{
   const d=await growthRequest('impact',{auth:true});card.replaceChildren(el('h2','Your human impact'));
@@ -23,6 +23,7 @@ export async function mountImpact(host){
   card.append(grid,el('p','Scan counts include opt-in measured sessions only, deduplicated by shirt and day. They do not reveal who scanned or where. Network counts follow existing visibility settings.','meta'));
   const a=el('a','View my credits','secondary');a.href='/credits.html';card.append(a);
  }catch{card.replaceChildren(el('h2','Your human impact'),el('p','The summary is temporarily unavailable. Your existing network and credits are unchanged.','meta'));}
+ return true;
 }
 async function photoData(file){
  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10000000)throw Error('Choose a JPEG, PNG or WebP under 10 MB.');
@@ -53,7 +54,10 @@ export async function mountShowcase(host,orderId){
     try{current=(await growthRequest('withdraw-story',{auth:true,body:{id:current.id,version:current.version}})).item;render();}catch(e){status.textContent=e.message;withdraw.disabled=false;}
    };panel.append(withdraw);return;
   }
-  if(current?.state==='rejected')panel.append(el('p','Your previous submission was not published.'+(current.review_note?' '+current.review_note:'')));
+  if(current?.state==='rejected'){
+   panel.append(el('p','Your previous submission was not published.'+(current.review_note?' '+current.review_note:'')));
+   const erase=el('button','Delete my declined photo and story','secondary');erase.type='button';erase.onclick=async()=>{if(!confirm('Permanently remove your declined photo and story?'))return;erase.disabled=true;try{current=(await growthRequest('withdraw-story',{auth:true,body:{id:current.id,version:current.version}})).item;render();}catch(e){status.textContent=e.message;erase.disabled=false;}};panel.append(erase);
+  }
   if(!eligible){panel.append(el('p','A delivered, paid order is needed before sharing a customer story.','meta'));return;}
   const form=el('form'),name=el('input'),story=el('textarea'),photo=el('input'),preview=el('img'),check=el('input'),submit=el('button','Submit for review','primary');
   name.maxLength=60;name.placeholder='Optional public name or alias';story.maxLength=600;story.required=true;story.rows=4;photo.type='file';photo.accept='image/jpeg,image/png,image/webp';photo.required=true;

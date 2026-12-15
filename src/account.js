@@ -22,8 +22,8 @@ const recoveryLink=initialHash.get('type')==='recovery';
 const next=safeNext(new URLSearchParams(location.search).get('next'));
 const giftDestination=giftPath(next);
 const purchaseContinuation=()=>shirtState(null,true)?.draft?.review===true;
-const signupReview=page==='signup'&&purchaseContinuation()&&!giftDestination;
-if(page==='signin'&&purchaseContinuation()&&!giftDestination){
+const signupReview=page==='signup'&&!giftDestination&&purchaseContinuation();
+if(page==='signin'&&!giftDestination&&purchaseContinuation()){
  const a=document.querySelector('a[href="/signup.html"]');if(a)a.href='/signup.html?next='+encodeURIComponent(next);
  $('purchase-account-note').hidden=false;
  document.querySelector('.form-intro').hidden=true;
@@ -74,17 +74,17 @@ bind('signup-form',async f=>{
  const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(quick?{notai_quick_profile:true}:{}),...(giftDestination?{gift_return:giftDestination}:{}),...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
  if(error)throw error;
  if(data.user?.identities?.length){
-   scopeShirt(continuation,data.user.id);
+   scopeShirt(continuation,data.user.id,giftDestination);
    if(signupReview)await rememberMeasurement(data.user.id);
  }
  if(data.session){location.assign('/account.html');return;}
  $('signup-form').reset();message('Check your inbox for a confirmation link. If you already have an account, sign in or reset your password.');
 });
-if(page==='signin')setupSignin({client,bind,message,currentUser,purchase:purchaseContinuation()&&!giftDestination,continueSignin});
+if(page==='signin')setupSignin({client,bind,message,currentUser,purchase:!giftDestination&&purchaseContinuation(),continueSignin});
 async function continueSignin(signedIn){
  await resumeMeasurement(signedIn);
  const state=shirtState(signedIn?.id,true,giftDestination);
- await bindShirt(client,signedIn,state);
+ await bindShirt(client,signedIn,state,giftDestination);
  if(giftDestination&&state?.draft){
    try{if(await resumeShirt(client))tabRemove(draftStorageKey(giftDestination));}catch(e){if(e.code!=='42501')throw e;}
  }
@@ -185,7 +185,8 @@ async function initialize(){
         if(profile){await bindShirt(client,user,shirtState(user.id,true));const dest=await resumeShirt(client);if(dest){location.assign(dest);return;}}
       }catch{message('Your email is confirmed. Continue by saving your name below.');}
     }
-    await bindShirt(client,user,shirtState(user.id,!profile,giftDestination||(!profile&&giftPath(user.user_metadata?.gift_return))));
+    const invitation=giftDestination||(!profile&&giftPath(user.user_metadata?.gift_return));
+    await bindShirt(client,user,shirtState(user.id,!profile,invitation),invitation);
     if(profile){
       const destination=await resumeShirt(client);
       if(destination){

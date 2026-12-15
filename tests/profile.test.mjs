@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {draftStorageKey,draftOwner,scopeShirt,shirtState} from '../src/shirt-continuation.js';
 import {validateProfile,validatePassword,safeNext} from '../src/profile.js';
 test('normalizes optional handle and keeps privacy explicit',()=>{
  assert.deepEqual(validateProfile({full_name:'  Steve  ',handle:'  Steve_M  ',network_visibility:'private'}),{full_name:'Steve',handle:'steve_m',network_visibility:'private'});
@@ -34,4 +35,22 @@ test('sign-in retains surprise orders, recipient edits and repriced checkouts wi
  for(const path of [replacement+'&replaces='+id,checkout+'&replaces=oops',checkout+'&surprise=true',checkout+'&surprise=1&gift='+gift,checkout+'&surprise=1&surprise=1',replacement.replace('checkout','proof'),'/index.html?gift='+gift+'&surprise=1',checkout+'&next=https://example.com']){
    assert.equal(safeNext(path),'/account.html');
  }
+});
+
+test('switching between a personal draft and two invitations keeps each sign-in receipt scoped to its account',t=>{
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const saved=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+ Object.defineProperty(globalThis,'sessionStorage',{value:storage,configurable:true});
+ t.after(()=>{if(saved)Object.defineProperty(globalThis,'sessionStorage',saved);else delete globalThis.sessionStorage;});
+ const a='/gift/'+'a'.repeat(32),b='/gift/'+'b'.repeat(32);
+ const design={line1:'A real human',line2:'Made for me',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff'};
+ for(const gift of [null,a,b])storage.setItem(draftStorageKey(gift),JSON.stringify({name:'My shirt',design,preferred_style:12,preferred_size:'XL',review:!gift}));
+ const state=shirtState(null,true,a);
+ assert.equal(state.draft.size,'XL');assert.equal(state.draft.style,12);assert.equal(state.draft.review,undefined);
+ scopeShirt(state,'first',a);
+ assert.equal(shirtState(null,true).draft.review,true);
+ assert.notEqual(shirtState(null,true,b).draft.key,state.draft.key);
+ assert.equal(draftOwner(a),'first');
+ assert.equal(shirtState('other',true,a),null);
+ assert.equal(shirtState('first',true,a).draft.key,state.draft.key);
 });

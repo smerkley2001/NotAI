@@ -3,7 +3,7 @@ import {attachSizeGuide} from './size-guide.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {tabRead,tabRemove} from './tab-storage.js';
 import {shirtCodePattern,shirtTokenPattern} from './qr.js';
-import {draftStorageKey} from './shirt-continuation.js';
+import {draftOwner,draftStorageKey} from './shirt-continuation.js';
 import {giftPath} from './profile.js';
 import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,illustratedBlank} from './garments.js';
 import {setGarmentMockup} from './garment-mockup.js';
@@ -458,7 +458,8 @@ async function init(){
     }
   }catch{tabRemove(draftKey);saved=null;}
   account=await member();
-  if(saved?.account_id&&saved.account_id!==account?.user.id)saved=null;
+  const owner=saved?.account_id||(giftReturn&&draftOwner(giftReturn));
+  if(owner&&owner!==account?.user.id)saved=null;
   const params=new URLSearchParams(location.search);
   const from=params.get('from'),token=params.get('token');
   if(['share','shirt'].includes(from)&&(shirtTokenPattern.test(token||'')||from==='shirt'&&shirtCodePattern.test(token||''))){

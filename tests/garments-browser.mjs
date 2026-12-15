@@ -147,7 +147,8 @@ try{
  assert.equal(await page.locator('#use-credit').isChecked(),true);
  await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);assert.equal(await page.locator('select').inputValue(),soft.id);
  await page.getByRole('link',{name:'Create my design'}).click();
- await page.waitForFunction(()=>document.querySelector('#shirt-style option').textContent.includes('from'));
+ await page.waitForURL('**/index.html?gift=*');
+ await page.waitForFunction(()=>document.querySelector('#shirt-style option')?.textContent.includes('from'));
  await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();
  await page.locator('#shirts [data-color="sport-grey"]').click();
  await page.locator('#shirt-size').selectOption('5XL');

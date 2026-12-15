@@ -14,7 +14,7 @@ try{
  await context.addInitScript(({user,jwt})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify({access_token:jwt,refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user})),{user,jwt});
  let design={id:id(3),revision_number:1,line1:'My own words',line2:'Made for me',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff'},giftChoice,checkoutBody;
  const variants=[];
- for(const product of [71,12,438])for(const color of ['black','red','royal','forest-green','sport-grey'])for(const size of ['M','5XL'])variants.push({id:id(100+variants.length),sku:'PF-'+product+'-'+color+'-'+size,product_name:'Test garment '+product,provider_product_id:product,color_key:color,size_key:size,price_minor:(product===71?2799:2599)+(size==='5XL'?800:0),currency:'USD',active:true,measurements:{'Chest width (in)':size==='M'?20:32},fit_notes:'Test fit',fulfillment_provider:'Printful',provider_variant_id:String(1000+variants.length)});
+ for(const product of [71,12,438])for(const color of ['black','red','royal','forest-green','sport-grey'])for(const size of ['M','5XL'])variants.push({id:id(100+variants.length),sku:'PF-'+product+'-'+color+'-'+size,product_name:'Test garment '+product,provider_product_id:product,color_key:color,size_key:size,price_minor:(product===71?2799:2599)+(size==='5XL'?800:0),currency:'USD',active:true,measurements:{'Chest width (in)':size==='M'?20:32,'Length (in)':size==='M'?29:36},fit_notes:'Test fit',fulfillment_provider:'Printful',provider_variant_id:String(1000+variants.length)});
  await context.route('https://fonts.googleapis.com/**',r=>r.abort());
  await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async r=>{
    const req=r.request(),u=new URL(req.url()),name=u.pathname.split('/').pop();let body=[];
@@ -143,5 +143,34 @@ try{
  assert.equal(await page.locator('#variant').inputValue(),'');
  await page.locator('#garment-style').selectOption('438');
  assert.equal(await page.locator('#variant').inputValue(),classic.id);
+ // Applying a fit and saving another color must not overwrite the design,
+ // carry forward approval, discard the selected quantity or unlock a gift.
+ await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3)+'&surprise=1&size=M&style=438');
+ await page.locator('#garment-style').waitFor();
+ await page.locator('#quantity').fill('2');await page.locator('#use-credit').check();
+ await page.locator('#confirm-proof').check();
+ await page.getByRole('link',{name:'Size and fit guide'}).click();
+ await page.locator('.fit-measures input').first().fill('32');await page.locator('.fit-measures input').last().fill('36');
+ await page.getByRole('button',{name:'Use The Classic · 5XL'}).click();
+ assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+ assert.equal(await page.locator('#garment-style').inputValue(),'438');
+ await page.locator('.checkout-colors summary').click();
+ const req=page.waitForRequest(r=>r.url().includes('save_design'));
+ await page.getByRole('button',{name:/Save in Red/}).click();
+ const copyRequest=(await req).postDataJSON();
+ assert.equal(copyRequest.p_design_id,null);assert.equal(copyRequest.p_design.shirt_color,'red');
+ assert.equal(copyRequest.p_design.preferred_style,438);assert.equal(copyRequest.p_design.preferred_size,'5XL');
+ await page.waitForURL('**/checkout.html?**credit=true');await page.locator('.gift-instructions').waitFor();
+ assert.equal(await page.locator('#quantity').inputValue(),'2');
+ assert.equal(await page.locator('#use-credit').isChecked(),true);assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+ await page.setViewportSize({width:320,height:660});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3)+'&gift='+'a'.repeat(32)+'&variant='+variants.find(v=>v.provider_product_id===438&&v.color_key==='red'&&v.size_key==='5XL').id);
+ await page.locator('#variant').waitFor();
+ assert.equal(await page.locator('#variant').isDisabled(),true);
+ assert.equal(await page.locator('.checkout-colors').count(),0);
+ await page.getByRole('link',{name:'Size and fit guide'}).click();
+ await page.locator('.fit-measures input').first().fill('20');await page.locator('.fit-measures input').last().fill('29');
+ assert.equal(await page.locator('.fit-result button').count(),0);
  assert.deepEqual(errors,[]);console.log('PASS: desktop/mobile style selection, readable new colors, 5XL, exact style through proof/checkout, gift variant, owner catalog filters; no real payments or orders.');
 }finally{await browser.close();server.close();}

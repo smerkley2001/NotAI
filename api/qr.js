@@ -1,5 +1,6 @@
+import {fields,publicToken} from '../lib/request-input.js';
 import QRCode from 'qrcode';import {publicDb,authenticated,noStore,respondError,canonicalOrigin} from '../lib/server.js';
-export default async function handler(req,res){noStore(res);if(req.method!=='GET')return res.status(405).end();try{const token=req.query.token;const format=req.query.format||'svg';if(typeof token!=='string'||!/^[a-f0-9]{32}$/.test(token)||!['svg','png'].includes(format))return res.status(400).json({error:'Invalid QR request'});
+export default async function handler(req,res){noStore(res);if(req.method!=='GET')return res.status(405).end();try{const {token,format='svg'}=fields(req.query,['token','format']);if(!publicToken(token)||!['svg','png'].includes(format))return res.status(400).json({error:'Invalid QR request'});
  const store=publicDb();const published=await store.rpc('read_shirt',{p_token:token});if(published.error)throw published.error;
  if(!published.data){const user=await authenticated(req);// RLS requires a bearer-scoped client for private reads.
  const bearer=req.headers.authorization.slice(7);const {createClient}=await import('@supabase/supabase-js');const {SUPABASE_URL,SUPABASE_KEY}=await import('../src/config.js');const scoped=createClient(process.env.SUPABASE_URL||SUPABASE_URL,process.env.SUPABASE_PUBLISHABLE_KEY||SUPABASE_KEY,{global:{headers:{Authorization:'Bearer '+bearer}},auth:{persistSession:false}});

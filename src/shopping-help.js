@@ -1,6 +1,6 @@
 import {money} from './design-model.js';
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
-export function shoppingHelp(shop=null,{orderNumber=null}={}){
+export function shoppingHelp(shop=null,{orderNumber=null,sizeGuideAction=null}={}){
   const help=node('details',undefined,'shopping-help');
   help.append(node('summary',orderNumber!=null?'Need help with this order?':'Shipping, sizing & order questions'));
   const content=node('div',undefined,'shopping-help-copy');
@@ -8,7 +8,8 @@ export function shoppingHelp(shop=null,{orderNumber=null}={}){
   function render(info){
     content.replaceChildren();
     if(orderNumber==null){
-      const size=node('a','See garment measurements','secondary');size.href='/sizes.html';
+      const size=node(sizeGuideAction?'button':'a','See garment measurements','secondary');
+      if(sizeGuideAction){size.type='button';size.onclick=sizeGuideAction;}else size.href='/sizes.html';
       content.append(node('p','Check the garment-specific measurements before choosing your size. Model imagery is representative, and the exact print proof shows what is printed.'),size);
       if(info?.fulfillment_note)content.append(node('p',info.fulfillment_note));
       if(Number.isInteger(info?.shipping_minor)&&info.shipping_minor>=0)content.append(node('p','Current U.S. shipping charge: '+money(info.shipping_minor)+' per order. Tax and any store credit are confirmed in secure checkout.'));

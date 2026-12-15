@@ -181,7 +181,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  const wearers=el('p','Each shirt has its own QR. After payment, you can give an individual shirt to its wearer from Human Network.');
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
  const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(el('h2','Confirm your order'),styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,summary,creditLabel,cl,el('p','Tax and any applied credit are finalized by Stripe. Your order is confirmed only after payment.'+(params.get('gift')?' Enter the recipient’s delivery address in secure checkout.':''),'meta'),feedback,submit,el('p','Secure payment through Stripe.','checkout-secure'),shoppingHelp(shop));if(shop.fulfillment_note)form.insertBefore(el('p',shop.fulfillment_note,'meta'),summary);const layout=el('div',undefined,'purchase-layout');layout.append(review.card,form);root.append(layout);
- attachSizeGuide([form.querySelector('a[href="/sizes.html"]')],style,'Back to checkout');
+ attachSizeGuide(form.querySelectorAll('a[href="/sizes.html"]'),style,'Back to checkout');
  const replacement=params.get('replaces');
  const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
  // Keep the active request identity even when this browser cannot persist it.
@@ -190,7 +190,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{attempt=JSON.parse(sessionStorage.getItem(storageKey));}catch{attempt=null;}
  }
  let key;
- function requestKey({restart=false}={}){
+ function refreshOrderEstimate(){
    const chosen=variants.data.find(v=>v.id===size.value);
    const count=Number(quantity.value),validCount=Number.isInteger(count)&&count>=1&&count<=10;
    const selected={preferred_style:chosen?garmentId(chosen):Number(style.value)||null,preferred_size:chosen?.size_key||null};
@@ -206,6 +206,9 @@ async function checkout(){const account=await member();if(!account){login(locati
      if(hasShipping)entries.push(['Subtotal before tax & credit',money(shirts+shipping,chosen.currency),true]);
      summary.append(costRows(entries),el('p','Prices are held for 24 hours after checkout is created.','meta'));
    }else summary.append(el('p','Choose an available shirt size and a quantity of 1–10.','meta'));
+ }
+ function requestKey({restart=false}={}){
+   refreshOrderEstimate();
    const signature=[size.value,quantity.value,credit.checked].join(':');
    if(!restart&&attempt?.signature===signature&&uuidPattern.test(attempt.key)){
      key=attempt.key;
@@ -216,8 +219,8 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
- quantity.addEventListener('input',()=>{check.checked=false;requestKey();});
- requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
+ quantity.addEventListener('input',()=>{check.checked=false;refreshOrderEstimate();});
+ requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();requestKey();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
  const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,displayed_price_minor:variants.data.find(v=>v.id===size.value)?.price_minor,displayed_shipping_minor:shop.shipping_minor,use_credit:credit.checked,request_key:key,gift:params.get('gift'),...(uuidPattern.test(replacement||'')?{replaces:replacement}:{})})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
    stock[size.value]=result.stock_state;
    const option=size.selectedOptions[0];

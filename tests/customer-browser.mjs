@@ -34,6 +34,8 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByText('Test fit',{exact:true}).count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.goto('http://127.0.0.1:4175/proof.html?revision='+revision+'&size=2XL');
+ assert.equal(await page.locator('.purchase-artwork .garment-pair .shirt-mockup').count(),2);
+ assert.equal(await page.locator('.purchase-artwork .exact-proof-pair img').count(),2);
  await page.getByRole('link',{name:'Continue to checkout'}).click();
  const sizePicker=page.getByLabel('Shirt size',{exact:true});await sizePicker.waitFor();
  assert.equal(await sizePicker.inputValue(),largeVariant);

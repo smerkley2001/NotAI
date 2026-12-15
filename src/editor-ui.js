@@ -1,6 +1,5 @@
 import {blankImage} from './garments.js';
 import {client} from './member.js';
-import {shirtPreview,updateShirtPreview} from './proof.js';
 import {choiceLabel} from './garment-choice.js';
 import {shoppingHelp} from './shopping-help.js';
 const $=id=>document.getElementById(id);
@@ -51,14 +50,14 @@ function updateCompact(){
   compact.hidden=!narrow.matches;
   const d=window.notaiDesigner.previewDesign(),artSrc=$('canonical-art').getAttribute('src');
   const opts={side:'front',artSrc};
-  if(!mini){mini=shirtPreview(d,opts);$('mobile-preview-image').append(mini);}
-  else updateShirtPreview(mini,d,opts);
+  if(!mini){mini=window.notaiDesigner.createMockup(d,opts);$('mobile-preview-image').append(mini);}
+  else window.notaiDesigner.updateMockup(mini,d,opts);
   $('mobile-choice').textContent=choiceLabel(d,d.shirt_color);
   $('mobile-price').textContent=$('preview-price').textContent;
   if(expanded.open){
     const settings={side:largeSide,...(largeSide==='front'?{artSrc}:{})};
-    if(!large){large=shirtPreview(d,settings);$('expanded-image').append(large);}
-    else updateShirtPreview(large,d,settings);
+    if(!large){large=window.notaiDesigner.createMockup(d,settings);$('expanded-image').append(large);}
+    else window.notaiDesigner.updateMockup(large,d,settings);
   }
 }
 function queueCompact(){if(scheduled)return;scheduled=true;queueMicrotask(updateCompact);}
@@ -76,5 +75,18 @@ const steps=[...document.querySelectorAll('.editor-steps a')];
 function activateStep(index){for(const a of steps){if(Number(a.dataset.step)===index)a.setAttribute('aria-current','step');else a.removeAttribute('aria-current');}}
 for(const a of steps)a.addEventListener('click',()=>activateStep(Number(a.dataset.step)));
 $('edit-controls').addEventListener('focusin',e=>{if(e.target.closest('#review-controls'))activateStep(3);else if(e.target.closest('#style-controls'))activateStep(2);else if(e.target.closest('#personalize-controls'))activateStep(1);});
-$('shopping-help').append(shoppingHelp());
+$('shopping-help').append(shoppingHelp(null,{sizeGuideAction:()=>document.querySelector('#style-controls a[href^="/sizes.html"]')?.click()}));
 $('review-shirt').addEventListener('click',()=>{if($('shirt-review').open)activateStep(3);});
+
+let progressFrame=0;
+window.addEventListener('scroll',()=>{
+  if(progressFrame)return;
+  progressFrame=requestAnimationFrame(()=>{
+    progressFrame=0;
+    if($('shirt-review').open||expanded.open)return;
+    const panel=$('edit-controls').getBoundingClientRect(),marker=narrow.matches?110:80;
+    if(panel.top>marker||panel.bottom<marker)return;
+    const review=$('review-controls').getBoundingClientRect(),style=$('style-controls').getBoundingClientRect();
+    activateStep(review.top<=marker?3:style.top<=marker?2:1);
+  });
+},{passive:true});

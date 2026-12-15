@@ -231,3 +231,12 @@
 }
 @media(max-width:360px){.editor-page #shirts .shirt::before{width:35px;height:35px}.editor-page #shirts .shirt[aria-pressed=true]::after{top:16px}.font-card-copy img{max-width:110px}.font-card-copy span{font-size:11px}.mobile-preview{grid-template-columns:44px minmax(0,1fr) auto}.mobile-preview #mobile-preview-image .shirt-mockup{width:44px}}
 @media(max-height:420px){.mobile-preview{position:static}}
+
+/* Show loading without an invented price or changing the card's dimensions. */
+#garment-cards[aria-busy=true] .garment-card-price{display:inline-block;min-height:18px;color:var(--muted);font-weight:500}
+.editor-page .mobile-preview .secondary{margin:0}
+.editor-page .preview-extras .personal-preview{margin:12px 0;padding:10px 12px;background:#f8faf7}
+.editor-page .preview-extras .personal-preview summary{min-height:44px}
+.editor-page .preview-extras #download-preview{margin:10px 0}
+.editor-page .shopping-help-copy .secondary{cursor:pointer}
+@media(max-width:800px){.editor-page .panel #l1,.editor-page .panel #l2{scroll-margin-block-start:110px}.editor-page .preview-choice{max-width:135px}}

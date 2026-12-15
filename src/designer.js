@@ -9,7 +9,7 @@ import {mountWordingHelp} from './wording-help.js';
 import {demoActive,readDrafts,saveDraft,demoEntry,demoBanner} from './guest.js';
 import {occasionEditor} from './occasion-editor.js';
 import {iconSvg} from './icons-svg.js';
-import {artwork,shirtPreview,shirtPreviewPair} from './proof.js';
+import {artwork,shirtPreview,shirtPreviewPair,updateShirtPreview} from './proof.js';
 import {unsupportedCharacters,lettering} from './print-lettering.js';
 import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
@@ -102,9 +102,9 @@ function refreshGarmentCards(color){
     const exact=rows.find(v=>v.color_key===color&&v.size_key===sizeInput.value);
     const floor=rows.reduce((low,v)=>!low||v.price_minor<low.price_minor?v:low,null);
     const image=rows.find(v=>v.color_key===color&&v.catalog_image_url)?.catalog_image_url;
-    const fallback=illustratedBlank(color,'front',g.id);
     const key=color+'|'+(image||'');
     if(photo.dataset.sourceKey!==key){
+      const fallback=illustratedBlank(color,'front',g.id);
       photo.dataset.sourceKey=key;
       photo.onerror=()=>{if(photo.dataset.sourceKey!==key)return;photo.onerror=null;photo.src=fallback;source.textContent='Illustration';};
       photo.src=image||fallback;
@@ -129,13 +129,19 @@ for(const [id,view] of [['model-view','model'],['garment-view','garment']]){
     window.notaiRenderBlank(window.notaiDesigner.read().shirt,document.getElementById('front').style.display==='none'?'back':'front');
   });
 }
+let lastPriceKey='',lastPrice='Checking price…';
 function displayPrice(){
   const color=window.notaiDesigner.read().shirt;
+  const priceKey=[color,styleInput.value,sizeInput.value,catalogLoaded,catalogFailed].join('|');
+  if(priceKey===lastPriceKey)return lastPrice;
+  lastPriceKey=priceKey;
   const rows=catalogPrices.filter(v=>garmentId(v)===Number(styleInput.value));
   const row=rows.find(v=>v.color_key===color&&v.size_key===sizeInput.value);
   const floor=rows.reduce((low,v)=>!low||v.price_minor<low.price_minor?v:low,null);
   const price=row?money(row.price_minor,row.currency):floor?'From '+money(floor.price_minor,floor.currency):catalogLoaded?'Unavailable':catalogFailed?'Price unavailable':'Checking price…';
   document.getElementById('preview-price').textContent=price;
+  lastPrice=price;
+  garmentCards.setAttribute('aria-busy',String(!catalogLoaded&&!catalogFailed));
   const availability=document.getElementById('shirt-availability');
   availability.hidden=!catalogFailed&&(!catalogLoaded||!!row);
   availability.textContent=catalogFailed?'Prices and availability could not be loaded. You can keep designing; availability is verified before purchase.':rows.some(v=>v.color_key===color)?'Choose an available size for this shirt style and color.':'This color is not offered for this shirt style. Choose another color or style; your words will stay.';
@@ -403,6 +409,8 @@ document.getElementById('starter').addEventListener('change',e=>{if(!e.target.va
 mountWordingHelp({read:payload,apply:design=>{apply(design);changed();}});
 
 window.notaiDesigner.previewDesign=()=>({...payload(),...selection()});
+window.notaiDesigner.createMockup=shirtPreview;
+window.notaiDesigner.updateMockup=updateShirtPreview;
 let renderedBackColor=null;
 function refreshProof(){
   const d=payload(),side=document.getElementById('front').style.display==='none'?'back':'front';
@@ -410,9 +418,10 @@ function refreshProof(){
   for(const [value,radio] of fontRefs)radio.checked=value===fontInput.value;
   document.getElementById('accent-selection').textContent=accentNames[d.accent_color.toLowerCase()]||d.accent_color;
   document.querySelectorAll('#colors .swatch').forEach(button=>{
-    const hex=button.getAttribute('aria-label').slice(7).toLowerCase();
+    const hex=button.dataset.accentHex||(button.dataset.accentHex=button.getAttribute('aria-label').slice(7).toLowerCase());
     button.setAttribute('aria-pressed',String(hex===d.accent_color.toLowerCase()));
     button.title=accentNames[hex]||hex;
+    button.setAttribute('aria-label',(accentNames[hex]||hex)+' accent');
   });
   document.getElementById('symbol-selection').textContent=d.occasion?.symbol?.label||symbolNames[d.icon_key]||d.icon_key;
   document.querySelectorAll('#icons .icon').forEach((button,i)=>{

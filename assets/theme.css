@@ -105,3 +105,8 @@ dialog.fit-dialog{box-sizing:border-box;width:min(36rem,calc(100% - 2rem));max-h
 .purchase-actions{justify-content:flex-end}.purchase-actions .primary{width:auto}
 @media(max-width:800px){.purchase-layout{grid-template-columns:minmax(0,1fr)}.purchase-layout>.purchase-artwork{position:static}.purchase-actions .primary{flex:1 1 100%;width:100%}.purchase-progress span{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.customer-facing *, .editor-page *{scroll-behavior:auto!important}}
+
+.customer-facing .shopping-help-copy button.secondary{min-height:44px;cursor:pointer}
+.customer-facing .checkout-secure{margin:10px 0 4px}
+.customer-facing .purchase-layout form .purchase-costs .meta{margin-bottom:0}
+.customer-facing .purchase-artwork .garment-pair{margin:0 0 8px}

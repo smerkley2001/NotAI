@@ -34,5 +34,11 @@ assert.equal(await page.locator('#fees-complete').isChecked(),true);
 assert.equal(await page.locator('#refund-tax').inputValue(),'1.20');
 await page.getByRole('button',{name:'Save cost review'}).click();await page.waitForTimeout(100);assert.equal(mutations.at(-1).refund_tax_minor,120);assert.equal(mutations.at(-1).cogs_complete,true);await page.setViewportSize({width:320,height:800});await page.screenshot({path:path.join(tmpdir(),'notai-finance-detail-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await page.goto('http://127.0.0.1:4181/finance-entry.html');await page.locator('#finance-content').waitFor({state:'visible'});assert.equal(await page.locator('.owner-menu [aria-current]').textContent(),'Record costs');await page.getByLabel('Amount (USD)',{exact:true}).fill('10');await page.getByLabel('Description',{exact:true}).fill('Hosting credit');await page.locator('#cost-credit').check();await page.getByRole('button',{name:'Save financial entry'}).click();await page.waitForTimeout(100);assert.equal(mutations.at(-1).amount_minor,-1000);assert.equal(mutations.at(-1).category,'opex_software');assert.equal(mutations.at(-1).order_id,null);
+await page.locator('#category').selectOption('opex_marketing');
+await page.locator('#campaign-code').fill('teachers.ad1');await page.locator('#reference').fill('Receipt 25');
+await page.locator('#amount').fill('5');await page.locator('#note').fill('Ad spend');
+const expense=page.waitForRequest(r=>r.url().includes('/api/finance')&&r.method()==='POST');
+await page.getByRole('button',{name:'Save financial entry'}).click();
+assert.equal((await expense).postDataJSON().reference,'[campaign:teachers.ad1] Receipt 25');
 denied=true;await page.goto('http://127.0.0.1:4181/finances.html');await page.getByText('Owner access required.',{exact:true}).waitFor();assert.equal(await page.locator('#finance-content').isVisible(),false);assert.deepEqual(errors,[]);console.log('PASS: incomplete margins, order cost cents, review/refund tax, expense credit, owner denial and 320/390px layouts');
 }finally{await browser.close();server.close();}

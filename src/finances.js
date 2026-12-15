@@ -131,7 +131,21 @@ async function load({focusOrders=false,focusEntries=false}={}){
  }catch(error){if(version===loadVersion){entryPager.error(()=>load());orderPager?.error(()=>load());pendingReport('The report could not be updated. Retry the results below.');fail(error);}}
 }
 async function mutation(button,body){if(busy)return;const submittedReviewEdits=reviewEdits;busy=true;button.disabled=true;try{requireWrites();await call(0,body);if(body.action==='review')savedReviewEdits=submittedReviewEdits;notify('Financial record saved.');requestSignature=null;requestKey=null;await load();return true;}catch(e){fail(e);return false;}finally{busy=false;button.disabled=false;}}
-if(detail){for(const [value,label] of Object.entries(labels).filter(([k])=>orderId?!k.startsWith('opex_'):k.startsWith('opex_'))){const o=el('option',label);o.value=value;$('category').append(o);}$('occurred').value=today();$('entry-form').onsubmit=async e=>{e.preventDefault();const amount=Math.round(Number($('amount').value)*100)*($('cost-credit').checked?-1:1);const body={action:'entry',order_id:orderId||null,category:$('category').value,basis:$('basis').value,amount_minor:amount,occurred_on:$('occurred').value,provider:$('provider').value,reference:$('reference').value,note:$('note').value};const signature=JSON.stringify(body);if(requestSignature!==signature){requestSignature=signature;requestKey=crypto.randomUUID();}if(await mutation(e.submitter,{...body,request_key:requestKey})){$('amount').value='';$('note').value='';$('reference').value='';$('cost-credit').checked=false;}};$('review-form').onsubmit=e=>{e.preventDefault();mutation(e.submitter,{action:'review',order_id:orderId,cogs_complete:$('cogs-complete').checked,fees_complete:$('fees-complete').checked,refund_tax_minor:$('refund-tax').value===''?null:Math.round(Number($('refund-tax').value)*100)});};}
+if(detail){for(const [value,label] of Object.entries(labels).filter(([k])=>orderId?!k.startsWith('opex_'):k.startsWith('opex_'))){const o=el('option',label);o.value=value;$('category').append(o);}$('occurred').value=today();
+const campaign=$('campaign-code'),reference=$('reference');
+function tag(){
+ const enabled=$('category').value==='opex_marketing'&&!orderId;
+ $('campaign-entry').hidden=!enabled;campaign.disabled=!enabled;
+ const code=enabled?campaign.value.trim().toLowerCase():'';
+ campaign.setCustomValidity(code&&!/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.ad\d{1,3})?$/.test(code)?'Use a page slug like soccer or soccer.ad1.':'');
+ const ref=(code?'[campaign:'+code+'] ':'')+reference.value;
+ reference.setCustomValidity(ref.length>200?'Shorten the reference to leave room for the campaign code.':'');
+ return ref;
+}
+$('category').addEventListener('change',tag);campaign.oninput=reference.oninput=tag;tag();
+$('entry-form').onsubmit=async e=>{e.preventDefault();
+const taggedReference=tag();if(!$('entry-form').reportValidity())return;
+const amount=Math.round(Number($('amount').value)*100)*($('cost-credit').checked?-1:1);const body={action:'entry',order_id:orderId||null,category:$('category').value,basis:$('basis').value,amount_minor:amount,occurred_on:$('occurred').value,provider:$('provider').value,reference:taggedReference,note:$('note').value};const signature=JSON.stringify(body);if(requestSignature!==signature){requestSignature=signature;requestKey=crypto.randomUUID();}if(await mutation(e.submitter,{...body,request_key:requestKey})){$('amount').value='';$('note').value='';$('reference').value='';campaign.value='';tag();$('cost-credit').checked=false;}};$('review-form').onsubmit=e=>{e.preventDefault();mutation(e.submitter,{action:'review',order_id:orderId,cogs_complete:$('cogs-complete').checked,fees_complete:$('fees-complete').checked,refund_tax_minor:$('refund-tax').value===''?null:Math.round(Number($('refund-tax').value)*100)});};}
 else{
  autoFilters($('period-form'),{
    pending:message=>{loadVersion++;entryPager.pending(message);orderPager.pending(message);pendingReport(message);},

@@ -1,3 +1,4 @@
+import {performancePanel} from './performance.js';
 import {mountEmailOwner,mountUnsubscribe} from './customer-email-ui.js';
 import {client,login,notify,requireWrites,writesEnabled} from './member.js';
 import {mountOwnerMenu} from './owner-menu.js';
@@ -49,9 +50,21 @@ async function ownerPage(){
  mountOwnerMenu();$('growth-content').hidden=false;
  if(!await growthStatus()){notify('Growth tools are staged. They require the approved database migration and feature configuration. No data has been fabricated.');$('growth-content').querySelectorAll('form,select,button').forEach(x=>x.disabled=true);return;}
  const date=centralDay(),start=new Date(date+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-29);$('report-from').value=start.toISOString().slice(0,10);$('report-to').value=date;
+ async function performance(query,seq){
+   const panel=$('performance-report');
+   panel.setAttribute('aria-busy','true');panel.replaceChildren(el('p','Checking sales and costs…','meta'));
+   try{
+     const {data,error}=await client.rpc('shopping_performance',{p_from:query.from,p_to:query.to,p_source:query.source||null,p_device:query.device||null});
+     if(seq!==reportSeq)return;
+     if(error||!data?.shop)throw Error();
+     performancePanel(panel,data,Boolean(query.source||query.device));
+   }catch{
+     if(seq===reportSeq)panel.replaceChildren(el('p','Sales and cost details are unavailable for this period.','meta'),btn('Retry sales report',loadReport));
+   }finally{if(seq===reportSeq)panel.removeAttribute('aria-busy');}
+ }
  let reportSeq=0,reportTimer;async function loadReport(){
   const seq=++reportSeq,host=$('growth-report');host.setAttribute('aria-busy','true');
-  try{const query={from:$('report-from').value,to:$('report-to').value,device:$('report-device').value,source:$('report-source').value};const data=await growthRequest('report',{auth:true,query});if(seq===reportSeq)reportPanel(data);}
+  try{const query={from:$('report-from').value,to:$('report-to').value,device:$('report-device').value,source:$('report-source').value};performance(query,seq);const data=await growthRequest('report',{auth:true,query});if(seq===reportSeq)reportPanel(data);}
   catch(e){if(seq===reportSeq)host.replaceChildren(el('p',e.message,'message error'),btn('Retry',loadReport));}
   finally{if(seq===reportSeq)host.setAttribute('aria-busy','false');}
  }

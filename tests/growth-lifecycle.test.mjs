@@ -77,7 +77,7 @@ test('additive growth SQL isolates data, deduplicates milestones, respects priva
  `);
  for(const file of ['20261215132220_growth_measurement_and_showcase.sql','20261215132227_customer_email_lifecycle.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
  await db.exec(await readFile('supabase/migrations/20261202020616_checkout_reservation_recovery.sql','utf8'));
- await db.exec(await readFile('supabase/migrations/20261215232000_order_continuity.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/20261215232656_order_continuity.sql','utf8'));
  const q=async(sql,params=[]) => (await db.query(sql,params)).rows;
  const one=async(sql,params=[]) => (await q(sql,params))[0];
  const [u,p,child,grand,great,order,shirt,session,story,entry]=Array.from({length:10},randomUUID);

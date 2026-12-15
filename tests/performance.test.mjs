@@ -48,7 +48,7 @@ test('owner-only campaign, cost, referral and abandonment reporting',async t=>{
    (4,'visit','mobile','direct','2026-12-02 18:00Z',null,null),
    (4,'personalized','mobile','direct','2026-12-02 18:01Z',null,null);
  alter table growth_events add column first_session_id int;`);
- const migration=await readFile(new URL('../supabase/migrations/20261215232000_order_continuity.sql',import.meta.url),'utf8');
+ const migration=await readFile(new URL('../supabase/migrations/20261215232656_order_continuity.sql',import.meta.url),'utf8');
  const performance=migration.match(/CREATE OR REPLACE FUNCTION notai_private\.shopping_performance[\s\S]+?\$function\$;/);
  assert.ok(performance);
  await db.exec(performance[0]);

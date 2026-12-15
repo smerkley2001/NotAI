@@ -1,3 +1,4 @@
+import {mountEmailOwner,mountUnsubscribe} from './customer-email-ui.js';
 import {client,login,notify,requireWrites} from './member.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {ownerPager} from './owner-list.js';
@@ -81,6 +82,6 @@ async function ownerPage(){
    }pager.update(info,{focus});
   }catch(e){if(request===seq){notify(e.message,true);pager.error(()=>loadModeration());}}
  }
- $('moderation-state').onchange=()=>{page=1;loadModeration();};loadModeration();window.addEventListener('pagehide',()=>photoUrls.forEach(URL.revokeObjectURL));
+ $('moderation-state').onchange=()=>{page=1;loadModeration();};loadModeration();mountEmailOwner($('customer-mail-summary'));window.addEventListener('pagehide',()=>photoUrls.forEach(URL.revokeObjectURL));
 }
-if(mode==='stories')gallery();else if(mode==='owner-growth')ownerPage().catch(e=>notify(e.message,true));
+if(mode==='stories')gallery();else if(mode==='owner-growth')ownerPage().catch(e=>notify(e.message,true));else if(mode==='email-preferences')mountUnsubscribe();

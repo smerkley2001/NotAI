@@ -1,3 +1,4 @@
+import {tryCustomerEmails} from '../lib/customer-email.js';
 import {ownerOrderPage} from '../lib/owner-order-page.js';
 import {reviewCancellation,cancelAndRefund} from '../lib/order-cancellation.js';
 import {dispatchQuietly} from '../lib/shipment-email.js';
@@ -30,7 +31,7 @@ export default async function handler(req,res){
         return res.status(200).json(await trackPrintfulAttempt(store,b.order_id,'approval',
           ()=>approve(store,printfulClient(),b.order_id,user.id,b.quote_id,order=>checkStripePayment(stripe(),order),Number.isSafeInteger(b.accepted_loss_minor)?b.accepted_loss_minor:null)));
       }
-      if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await dispatchQuietly(store,b.order_id);return res.status(200).json(refreshed);}
+      if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);return res.status(200).json(refreshed);}
       if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));
       if(b.action==='prepare_print_files'){
         const files=await requireOrderPrintFiles(store,b.order_id);
@@ -39,7 +40,7 @@ export default async function handler(req,res){
       if(!validUuid(b.request_key)||b.confirmed_handoff!==true)throw Object.assign(new Error('Confirm the actual shipment handoff first.'),{status:400});
       const result=await store.rpc('record_shipment',{p_order:b.order_id,p_carrier:b.carrier,p_tracking:b.tracking,p_key:b.request_key,p_delivered:false});
       if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});
-      const email=await dispatchQuietly(store,b.order_id);
+      const [email]=await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);
       return res.status(200).json({shipment_id:result.data,email});
     }
     if(req.query.costs){

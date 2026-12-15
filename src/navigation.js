@@ -4,7 +4,7 @@ const demoPage=path==='/try.html';
 let demo=false;try{demo=sessionStorage.getItem('notai-demo')==='true';}catch{}
 const tab=new URLSearchParams(location.search).get('tab')||'account';
 const pageKey=demoPage?tab:document.body.dataset.page||'designer';
-const customerPages=new Set(['designer','account','designs','orders','order','credits','network','shares','gifts','gift','signup','signin','proof','checkout','occasions','sizes','shirt','share','stories','forgot-password','reset-password']);
+const customerPages=new Set(['designer','account','designs','orders','order','credits','network','shares','gifts','gift','signup','signin','proof','checkout','occasions','sizes','shirt','share','stories','email-preferences','forgot-password','reset-password']);
 if(customerPages.has(pageKey)&&!document.querySelector('.owner-layout'))document.body.classList.add('customer-facing');
 const href=(key,url)=>demo&&key!=='sizes'?'/try.html?tab='+key:url;
 function link(label,url,key){const a=document.createElement('a');a.textContent=label;a.href=url;a.className='nav-button';if(key===pageKey){a.setAttribute('aria-current','page');}return a;}

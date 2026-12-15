@@ -1,3 +1,4 @@
+import {mountEmailPreferences} from './customer-email-ui.js';
 import {giftPath} from './profile.js';
 import {tabRead} from './tab-storage.js';
 import {garmentChoice} from './garment-choice.js';
@@ -171,6 +172,7 @@ async function initialize(){
     }
   }
   importPanel();
+  if(profile)mountEmailPreferences($('account-content')).catch(()=>{});
  }
  if(page==='reset'){
   recovery=recovery||Boolean(recoveryLink&&data.session&&user);

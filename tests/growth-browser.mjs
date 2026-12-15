@@ -22,11 +22,12 @@ try{
  for(const [width,height] of [[1280,720],[320,640],[390,844]]){
    await page.setViewportSize({width,height});
    await page.locator(width>800?'#shirtPhoto':'#mobile-preview-image .shirt-photo').waitFor();
-   assert.ok(await page.evaluate(()=>{
+   const entry=await page.evaluate(()=>{
      const rect=selector=>document.querySelector(selector).getBoundingClientRect();
      const shirt=rect(innerWidth>800?'#shirtPhoto':'#mobile-preview-image .shirt-photo');
-     return rect('#l1').bottom<=innerHeight&&shirt.top+shirt.height*.7<=innerHeight&&document.documentElement.scrollWidth<=innerWidth;
-   }),String(width));
+     return {field:rect('#l1').bottom,shirt:shirt.top+shirt.height*.7,page:document.documentElement.scrollWidth,width:innerWidth,height:innerHeight};
+   });
+   assert.ok(entry.field<=entry.height&&entry.shirt<=entry.height&&entry.page<=entry.width,JSON.stringify(entry));
    await page.locator('#browse-inspiration').click();
    await page.locator('.inspiration-card').first().waitFor();
    assert.ok(await page.evaluate(()=>{
@@ -73,12 +74,12 @@ try{
  await page.locator('#starter').selectOption('family');
  await applied;
  assert.equal(await page.locator('#l1').inputValue(),'proud of my people');
- assert.ok(events.some(e=>e.event==='idea_used'));
+ assert.ok(events.some(e=>e.event==='idea_used'&&e.idea_key==='starter-family'));
  await page.locator('#l1').fill('A personal test design');
  await page.waitForFunction(()=>window.notaiGrowthSent?.size>=3);
  await page.waitForTimeout(250);
  assert.ok(events.some(e=>e.event==='visit'));assert.ok(events.some(e=>e.event==='design_started'));assert.ok(events.some(e=>e.event==='personalized'));
- for(const event of events){assert.ok(!JSON.stringify(event).includes('A personal test design'));assert.ok(Object.keys(event).every(k=>['session_id','event','device','source','style','color','size','occasion'].includes(k)));}
+ for(const event of events){assert.ok(!JSON.stringify(event).includes('A personal test design'));assert.ok(Object.keys(event).every(k=>['session_id','event','device','source','style','color','size','occasion','idea_key','campaign'].includes(k)));}
  await page.locator('#shirts .shirt[data-color="red"]').click();
  await page.locator('#colors button').filter({hasNotText:'unused'}).evaluateAll(buttons=>{const b=buttons.find(x=>x.dataset.accentHex?.toLowerCase()==='#e63946'||x.getAttribute('aria-label')?.toLowerCase()==='red');if(!b)throw Error('Red accent not found');b.click();});
  await page.locator('#design-guidance').getByText('Your accent may be hard to see',{exact:false}).waitFor();
@@ -107,7 +108,11 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  await context.route('https://*.supabase.co/**',route=>{
    const req=route.request(),table=new URL(req.url()).pathname.split('/').pop();
    if(table==='profiles'&&req.method()==='POST')profile={id,auth_user_id:id,full_name:user.user_metadata.full_name,network_visibility:'private',archived_at:null};
-   const data={user,profiles:profile,shop_owners:{auth_user_id:id},resume_my_shirt:null,
+   const data={user,profiles:profile,shopping_performance:{
+      shop:{orders:2,new_customers:1,incomplete:2,contribution:null,first_order_limit:null,issued:0,pending:0,qr_revenue:0,qr_orders:0,redeemed:0,revenue:6796},
+      styles:[{style:'71',shirts:2,orders:2,revenue:6796,contribution:null,incomplete:2}],
+      campaigns:[{campaign:'teachers.ad1',visits:6,orders:1,new_customers:1,revenue:3398,spend:523,contribution:null}],ideas:[],stops:{payment:3}
+    },shop_owners:{auth_user_id:id},resume_my_shirt:null,
     orders:{id,order_number:1001,payment_status:'paid',fulfillment_status:'delivered',created_at:user.email_confirmed_at,subtotal_minor:2799,shipping_minor:599,total_minor:3398,credit_minor:0,discount_minor:0,tax_minor:0,refunded_minor:0,currency:'USD'}
    };
    return route.fulfill({contentType:'application/json',body:JSON.stringify(Object.hasOwn(data,table)?data[table]:[])});
@@ -158,6 +163,10 @@ async function exerciseAccountAndModeration(browser,origin,errors){
  await page.reload();await page.waitForFunction(()=>document.querySelector('#email-preferences input')?.checked);
  assert.equal(await boxes.last().isChecked(),true);
  await page.goto(origin+'/owner-growth.html');
+ await page.locator('#performance-report').getByText('teachers.ad1',{exact:true}).waitFor();
+ assert.match(await page.locator('#performance-report').innerText(),/Complete first-order/);
+ assert.match(await page.locator('#performance-report').innerText(),/\$5\.23/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const approve=page.getByRole('button',{name:'Approve & publish'}),inspect=page.getByRole('button',{name:'Inspect submitted photo'});
  const ack=page.getByRole('checkbox',{name:/I reviewed this photo/});
  await approve.waitFor();assert.ok(await approve.isDisabled());assert.ok(await ack.isDisabled());

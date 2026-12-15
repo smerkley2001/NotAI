@@ -265,18 +265,7 @@ dialog.fit-dialog.inspiration-dialog{width:min(900px,calc(100% - 20px));max-widt
 @media(max-width:420px){.inspiration-results{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.inspiration-card .shirt-mockup{max-width:clamp(82px,16dvh,135px);margin-inline:auto}.inspiration-card{padding:7px}.inspiration-card h3{font-size:13px}.inspiration-card button{padding:7px;font-size:12px}}
 
 /* Keep the first editable line and a live shirt together at entry. */
-@media(min-width:701px){
- .editor-page .site-header{gap:8px;padding-block:10px;align-items:center}
- .editor-page .site-brand{align-self:center;white-space:nowrap}
- .editor-page .site-nav{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:8px;min-width:0}
- .editor-page .nav-primary{justify-content:center}
- .editor-page .site-header :is(.nav-button,.nav-more>summary){padding:8px 10px;min-height:44px;font-size:13px}
- .editor-page .nav-more[open]{flex-basis:100%}
- .editor-page .nav-secondary{justify-content:center}
-}
 @media(min-width:1060px){
- .editor-page .site-header{flex-direction:row;gap:16px}
- .editor-page .site-nav{justify-content:flex-end}
  .editor-page .hero{display:grid;grid-template-columns:auto 1fr;align-items:center;text-align:left;gap:28px}
  .editor-page .editor-steps{width:100%;margin:0 0 0 auto}
 }
@@ -327,4 +316,20 @@ dialog.fit-dialog.inspiration-dialog{width:min(900px,calc(100% - 20px));max-widt
 }
 @media(max-width:800px){
  .editor-page .preview-tools{margin-top:10px}
+}
+
+/* Leave room for the first input when the system font wraps differently. */
+@media(max-width:400px){
+ .editor-page .hero h1{font-size:clamp(24px,7.8vw,31px);letter-spacing:-1.1px}
+ .editor-page .hero .network-intro{font-size:14px;line-height:1.35;text-wrap:balance}
+ .editor-page .wrap{margin-top:10px}
+ .editor-page .hero{margin-bottom:10px}
+ .editor-page .editor-steps{margin-top:6px}
+ .editor-page .editor-steps a{min-width:0;overflow-wrap:anywhere}
+ .editor-page #occasion-controls{margin-bottom:10px}
+ .editor-page .section-heading h2{font-size:18px}
+ .editor-page .panel .editor-section{padding:14px}
+ .editor-page #personalize-controls>label:first-of-type{margin-top:10px}
+ .editor-page .mobile-preview-copy,.editor-page .mobile-preview-actions{min-width:0;overflow-wrap:anywhere}
+ .editor-page .mobile-preview-actions .secondary{white-space:normal}
 }

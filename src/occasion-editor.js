@@ -1,3 +1,4 @@
+import {templates,campaignDesign} from './collections.js';
 import {icons} from './design-model.js';
 import {iconSvg} from './icons-svg.js';
 import {inRange} from './occasion-ordering.js';
@@ -59,8 +60,8 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
     change({...d,occasion:o?occasionSnapshot(o):null});
     return true;
   }
-  function useIdea(o,idea){
-    const d=read(),next=ideaForEditor(d,idea,o);
+  function useIdea(o,idea,exact=false){
+    const d=read(),next=exact?(o?ideaDesign(o,idea):campaignDesign(idea)):ideaForEditor(d,idea,o);
     const words=customWords()&&(d.line1!==next.line1||d.line2!==next.line2);
     const symbol=d.occasion?.symbol?.image!==next.occasion?.symbol?.image||
       (d.icon_key!==next.icon_key&&(d.icon_key!=='soccer'||customWords()));
@@ -69,7 +70,9 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
     if(symbol)changes.push('change your symbol');
     if(d.occasion&&d.occasion.id!==o?.id)changes.push('leave '+d.occasion.name);
     if(d.shirt_color!==next.shirt_color)changes.push('switch the shirt to '+next.shirt_color);
-    if(changes.length){
+    if(exact&&d.font_key!==next.font_key)changes.push('change your font');
+    if(exact&&d.accent_color!==next.accent_color)changes.push('change your accent color');
+    if(changes.length&&(!exact||edited())){
       const last=changes.pop();
       const detail=changes.length?changes.join(', ')+' and '+last:last;
       if(!confirm('Use this idea? This will '+detail+'.'))return false;
@@ -77,7 +80,8 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
     selectionRequest++;
     if(o)details.set(o.id,o);
     change(next);
-    onIdea();
+    const index=o?.starters.findIndex(s=>s===idea||s.name===idea.name&&s.line1===idea.line1&&s.line2===idea.line2);
+    onIdea(o&&index>=0?'c:'+o.slug+':'+o.version+':'+(index+1):idea.id);
     return true;
   }
   function render(){
@@ -100,6 +104,7 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
       b.disabled=b.dataset.occasionUnavailable==='true'||b.dataset.catalogUnavailable==='true';
       b.title=b.disabled?'Unavailable for this shirt style'+(o?' or '+o.name:''):'';
     }
+    window.dispatchEvent(new Event('notai:palette'));
     if(!o)return;
     for(const [i,idea] of o.starters.entries()){
       const b=button('',()=>useIdea(o,idea),'occasion-idea');
@@ -136,6 +141,12 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
   };
   async function init(){
     try{
+      if(incoming.has('collection')&&!incoming.has('occasion')){
+        const page=templates.find(t=>t.slug===incoming.get('collection')),i=incoming.get('idea');
+        const clean=new URL(location.href);clean.searchParams.delete('collection');clean.searchParams.delete('idea');
+        window.history.replaceState(window.history.state,'',clean);
+        if(page&&/^\d+$/.test(i)&&page.starters[Number(i)])useIdea(null,page.starters[Number(i)],true);
+      }
       published=await publicOccasions();
       const saved=published.find(p=>p.id===read().occasion?.id);
       if(saved)await loadCollection(saved);
@@ -158,7 +169,7 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
       const slug=incoming.get('occasion');
       if(!slug)return;
       const cleaned=new URL(location.href);
-      cleaned.searchParams.delete('occasion');cleaned.searchParams.delete('idea');
+      cleaned.searchParams.delete('occasion');cleaned.searchParams.delete('idea');cleaned.searchParams.delete('edition');
       window.history.replaceState(window.history.state,'',cleaned.pathname+cleaned.search+cleaned.hash);
       const found=published.find(o=>o.slug===slug);
       if(!found){hint.hidden=false;hint.textContent='This occasion is no longer available to start. Your design is here.';return;}
@@ -166,7 +177,10 @@ export function occasionEditor({read,change,edited,customWords,onIdea}){
       if(i!==null&&/^\d+$/.test(i)){
         const request=++selectionRequest,full=await loadCollection(found);
         if(request!==selectionRequest)return;
-        if(full.starters[Number(i)]){useIdea(full,full.starters[Number(i)]);return;}
+        if(incoming.has('edition')&&String(full.version)!==incoming.get('edition')){
+          hint.hidden=false;hint.textContent='This collection changed. Open it again to choose a current design.';return;
+        }
+        if(full.starters[Number(i)]){useIdea(full,full.starters[Number(i)],incoming.has('edition'));return;}
         hint.hidden=false;hint.textContent='That idea is no longer available. Your design is unchanged.';return;
       }
       if(edited()&&read().occasion?.id!==found.id&&!confirm('Use '+found.name+' with your current design? Cancel to continue your existing design.'))return;

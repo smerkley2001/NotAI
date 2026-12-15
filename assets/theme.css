@@ -123,3 +123,90 @@ dialog.fit-dialog{box-sizing:border-box;width:min(36rem,calc(100% - 2rem));max-h
 .impact-stat span{font-size:12px;color:var(--muted)}.impact-stat strong{font-size:23px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .funnel-row{display:grid;gap:4px;margin:12px 0}.funnel-row>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:13px}.funnel-track{height:12px;background:#e7eee8;border-radius:4px;overflow:hidden}.funnel-track>div{height:100%;background:#387663;border-radius:4px}.growth-breakdown{padding:18px}.moderation-card textarea{min-height:70px}
 @media(max-width:600px){.impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.impact-stat strong{font-size:20px}.story-card{padding:14px}}
+
+.fit-finder,#other-colors,.gift-instructions{padding:16px;border:1px solid #c9dcd8;background:#f2f8f5;border-radius:16px;margin:14px 0;color:#173334}
+.fit-finder h3,.fit-finder p{margin:0 0 8px}.fit-finder p{font-size:14px;line-height:1.5}
+.fit-measures{display:grid;gap:8px;grid-template-columns:1fr 1fr .8fr}
+.fit-measures label{min-width:0;font-weight:600;font-size:13px;margin:0}
+.fit-measures input,.fit-measures select{display:block;background:white;color:#143139;border-radius:9px;border:1px solid #a0b5b4;padding:9px 6px;font-size:16px;width:100%;min-width:0;margin:5px 0}
+.fit-result{border-top:1px solid #bdd6d0;padding:14px 0;margin-top:8px}
+.fit-finder p.fit-neighbors{font-size:13px;color:#475b60}
+#other-colors{font-size:14px}.other-color-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}
+.other-color-row:last-child{margin-bottom:0}.other-color-row button.secondary{font-size:13px;display:inline-flex;align-items:center;gap:6px;min-height:44px;background:white;color:#102939;border-radius:12px;padding:8px;border:1px solid #bbcfc9}
+.other-color-row button:before{content:"";width:16px;height:16px;background:var(--swatch);border-radius:50%;box-shadow:0 0 0 1px #0002}
+
+.hero .network-intro{max-width:33rem;font-size:15px;line-height:1.45;margin:0}
+#scan-demo{display:inline;padding:2px 0;background:none;color:#126154;text-decoration:underline;text-underline-offset:3px;font:inherit;font-weight:700;border:0;cursor:pointer}
+.share-card canvas,.scan-demo .shirt-mockup{display:block;width:min(100%,255px);border-radius:16px;margin:16px auto}
+.share-card [hidden],.scan-demo [hidden],.order-purpose[hidden]{display:none!important}
+.share-card .card-close,#demo-close{float:right;margin:0 0 10px 8px;min-width:72px}
+.share-card h2,.scan-demo h2{font-size:25px;letter-spacing:-.5px;margin:0 0 10px}
+.share-card p,.scan-demo p,.gift-instructions p{font-size:15px;line-height:1.5;margin:8px 0 12px}
+.share-card section{border-top:1px solid #c9dcd8;margin-top:16px;padding-top:8px}
+.share-card .card-actions,.scan-demo .card-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.demo-scan-tile{border-radius:16px;color:#dcf6cf;background:#133f3c;font-weight:700;padding:45px 20px;text-align:center;margin-top:16px;font-size:22px}
+.order-purpose{min-width:0;padding:0;border:0;margin:14px 0}
+.order-purpose legend{font-size:14px;font-weight:600;margin:0 0 6px}
+.order-purpose>div{border-radius:14px;background:#ecf1ef;padding:4px;display:flex;gap:3px}
+.order-purpose>div label{display:flex;align-items:center;justify-content:center;background:transparent;color:#284446;flex:1;margin:0;min-height:42px;border-radius:10px;font-size:14px;cursor:pointer}
+.order-purpose>div input{position:absolute;opacity:0;width:1px;height:1px}
+.order-purpose label:has(:checked){background:#fff;box-shadow:0 1px 4px #13233128}
+.order-purpose label:has(:focus-visible){outline:3px solid #08766b}
+.gift-instructions hr{border:0;border-top:1px solid #c9dcd8;margin:16px 0}
+@media(max-width:600px){.hero .network-intro{font-size:13px;line-height:1.35}.share-card canvas,.scan-demo .shirt-mockup{width:min(205px,100%)}}
+
+main.campaign{max-width:1080px;padding-block:32px 64px;overflow-wrap:anywhere}
+.campaign-hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(16px,5vw,54px);padding:clamp(16px,4vw,38px);background:#e6f1ea;border-radius:26px;margin-bottom:32px}
+.campaign .campaign-hero h1{font-size:clamp(32px,4.3vw,54px);letter-spacing:-.04em}
+.campaign-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:18px;margin-bottom:26px}
+.campaign-design{display:flex;align-items:center;gap:16px;flex-direction:column;border-radius:20px;text-align:center;padding:16px;background:#fff;min-width:0}
+.campaign-design h2{font-size:19px;margin:0}.campaign-design p{margin:6px 0 16px}
+.campaign-image{width:min(100%,240px)}.campaign-image .shirt-mockup{width:100%}
+.campaign .eyebrow{letter-spacing:.12em;text-transform:uppercase;color:#266055;font-weight:bold;font-size:13px}
+@media(max-width:680px){.campaign-hero{grid-template-columns:1fr;gap:15px}.campaign .lead,.campaign-hero p{margin:6px 0 10px}.campaign-image{max-width:195px}.campaign-hero h1{margin-bottom:8px}
+.campaign-hero .campaign-design h2,.campaign-hero .campaign-design p{display:none}.campaign-hero .campaign-design{gap:10px}.campaign-hero a.primary{display:block}}
+
+.performance-section,.performance-scroll,#performance-report{min-width:0;max-width:100%}
+.performance-scroll{overflow:auto}.performance-scroll table{width:100%;font-size:14px;border-collapse:collapse}
+.performance-scroll th,.performance-scroll td{padding:12px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid #e0e7e6;font-variant-numeric:tabular-nums}
+.performance-scroll th:first-child{text-align:left;position:sticky;left:0;background:#fff;max-width:13rem;white-space:normal;overflow-wrap:anywhere}
+.performance-scroll thead th{color:#486064;font-weight:600;background:#f2f7f6}
+.acquisition-limit{background:#e6f1ea;color:#133e37;border-radius:16px;padding:16px}
+.acquisition-limit h3{margin:0 0 8px}.acquisition-limit strong{font-size:21px}
+@media(max-width:520px){.performance-scroll th:first-child{max-width:8rem}.performance-section{padding:14px}}
+
+/* Keep shopping navigation compact through design and order review. */
+@media(min-width:701px){
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .site-header{gap:8px;padding-block:10px;align-items:center}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .site-brand{align-self:center;white-space:nowrap}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .site-nav{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:8px;min-width:0}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .nav-primary{justify-content:center}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .site-header :is(.nav-button,.nav-more>summary){padding:8px 10px;min-height:44px;font-size:13px}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .nav-more[open]{flex-basis:100%}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .nav-secondary{justify-content:center}
+}
+@media(min-width:1060px){
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .site-header{flex-direction:row;gap:16px}
+ :is(.editor-page,[data-page="collection"],[data-page="checkout"]) .site-nav{justify-content:flex-end}
+}
+
+body[data-page="checkout"] main,main.campaign{margin-top:24px;padding-top:0}
+.fit-measures input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.fit-measures input[type=number]::-webkit-inner-spin-button,.fit-measures input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:680px){
+ main.campaign{padding:0 12px;margin:12px auto 32px}
+ .campaign-hero{padding:14px;gap:10px}
+ .campaign-hero>div:first-child{display:contents}
+ .campaign .campaign-hero h1{font-size:clamp(25px,7.2vw,32px);margin:0}
+ .campaign-hero .eyebrow,.campaign-hero p.lead{margin:0;line-height:1.35}
+ .campaign-hero:not(.ordering-closed) p.lead+p{display:none}
+ .campaign-hero:not(.ordering-closed)>div:first-child>a{order:3;justify-self:center}
+ .campaign-hero .campaign-design{padding:12px;gap:8px}
+ .campaign-hero .campaign-design p{display:block;font-size:14px;line-height:1.3;margin:0 0 8px}
+ .campaign-hero .campaign-image{max-width:clamp(150px,42vw,200px)}
+}
+@media(max-width:350px){
+ .fit-finder{padding:10px}.fit-measures{gap:5px;grid-template-columns:1fr 1fr 58px}.fit-measures input,.fit-measures select{padding-inline:4px}
+ dialog.fit-dialog{width:calc(100% - 18px);padding:13px}
+ .share-card canvas{width:min(180px,100%)}
+}

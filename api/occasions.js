@@ -1,3 +1,4 @@
+import {publicPreview,publicCatalog} from '../lib/landing-occasion.js';
 import {shirtColors} from '../src/garments.js';
 import {validateUploadedSymbol} from '../lib/occasion-image.js';
 import {db,noStore,respondError,validUuid} from '../lib/server.js';
@@ -62,6 +63,11 @@ export default async function handler(req,res){
     if(req.method==='GET'){
       const manage=req.query?.manage==='1',slug=req.query?.slug;
       if(manage)await owner(req);
+      else if(publicPreview()){
+        const data=await publicCatalog(slug);
+        if(!data)throw problem('This occasion is unavailable.',404);
+        return res.status(200).json(data);
+      }
       let query=db().from('occasions').select(slug!=null?fields:summaryFields);
       if(slug!=null){
         if(typeof slug!=='string'||slug.length>64||!slugPattern.test(slug))throw problem('Invalid occasion link.');

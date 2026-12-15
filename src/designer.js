@@ -1,3 +1,4 @@
+import {shareCard} from './share-card.js';
 import {attachSizeGuide} from './size-guide.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {tabRead,tabRemove} from './tab-storage.js';
@@ -18,6 +19,19 @@ import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
 import {icons,fonts,validateDesign,validateName,uuidPattern,shirtSizes,money} from './design-model.js';
 
+const isGift=()=>document.getElementById('gift-for-them').checked;
+function giftMode(enabled){
+  document.querySelector('input[name="purpose"][value="'+(enabled?'gift':'self')+'"]').checked=true;
+  document.getElementById('gift-intent').hidden=!enabled;
+}
+giftMode(new URLSearchParams(location.search).get('surprise')==='1');
+document.querySelector('.order-purpose').onchange=()=>{
+  giftMode(isGift());updateProofLink();
+  if(dirty)rememberDraft();
+  const url=new URL(location.href);
+  if(isGift())url.searchParams.set('surprise','1');else url.searchParams.delete('surprise');
+  window.history.replaceState(window.history.state,'',url);
+};
 let draftId=null;
 let current=null,revision=0,dirty=false,loading=false,account=null;
 let editVersion=0,pendingSave=null,proofHref=null,initialization;
@@ -51,7 +65,7 @@ function syncStarter(){
 const occasions=occasionEditor({
   read:payload,change:d=>{apply(d);changed();},
   edited:()=>Boolean(dirty||current||draftId),
-  onIdea:()=>{measure('idea_used');measure('personalized');},
+  onIdea:idea=>{measure('idea_used',{idea});measure('personalized');},
   customWords:()=>Boolean(current||draftId||['l1','l2'].some(id=>document.getElementById(id).value!==document.getElementById(id).defaultValue))
 });
 // Choosing a standard icon explicitly replaces the uploaded occasion symbol.
@@ -82,7 +96,10 @@ for(const garment of garments)styleInput.add(new Option(garment.name,String(garm
 let preferredStyle=new URLSearchParams(location.search).get('style');
 try{preferredStyle||=sessionStorage.getItem('notai-preferred-style');}catch{}
 styleInput.value=String(garmentFor(preferredStyle)?.id||71);
-const refreshGuide=attachSizeGuide(document.querySelectorAll('.wrap a[href="/sizes.html"]'),styleInput,'Back to my design');
+const refreshGuide=attachSizeGuide(document.querySelectorAll('.wrap a[href="/sizes.html"]'),styleInput,'Back to my design',{
+  available:v=>v.color_key===window.notaiDesigner.read().shirt&&canUse(v),
+  apply:useVariant
+});
 function selection(){return {preferred_style:Number(styleInput.value),preferred_size:sizeInput.value};}
 function setChoice(source,params){
   const choice=garmentChoice(source,params);
@@ -148,6 +165,45 @@ for(const [id,view] of [['model-view','model'],['garment-view','garment']]){
     window.notaiRenderBlank(window.notaiDesigner.read().shirt,document.getElementById('front').style.display==='none'?'back':'front');
   });
 }
+function canUse(row){
+  const swatch=[...document.querySelectorAll('#shirts .shirt')].find(s=>s.dataset.color===row.color_key);
+  return !!swatch&&swatch.dataset.occasionUnavailable!=='true'&&catalogPrices.some(v=>
+    garmentId(v)===garmentId(row)&&v.size_key===row.size_key&&v.color_key===row.color_key);
+}
+function useVariant(row){
+  if(!canUse(row)||!garmentFor(garmentId(row)))return false;
+  const design={...payload(),shirt_color:row.color_key};
+  styleInput.value=String(garmentId(row));sizeInput.value=row.size_key;
+  apply(design);
+  try{sessionStorage.setItem('notai-preferred-style',styleInput.value);}catch{}
+  refreshGuide();displayPrice();changed();
+  notify('Selected '+choiceLabel(selection(),row.color_key)+'. Your wording and artwork are unchanged.');
+  measure('personalized');return true;
+}
+function showAlternatives(){
+  const host=document.getElementById('other-colors');
+  if(!catalogLoaded)return;
+  const sameSize=catalogPrices.filter(v=>v.size_key===sizeInput.value&&canUse(v));
+  const options=sameSize.filter(v=>!sameSize.some(other=>other.color_key===v.color_key&&garmentId(other)===Number(styleInput.value)));
+  const key=options.map(v=>[garmentId(v),v.color_key,v.size_key].join('/')).join('|');
+  if(host.dataset.key===key)return;
+  host.dataset.key=key;host.replaceChildren();host.hidden=!options.length;
+  for(const g of garments){
+    const matches=options.filter(v=>garmentId(v)===g.id);
+    if(!matches.length)continue;
+    const title=document.createElement('strong');title.textContent='Switch to '+g.label+' · '+sizeInput.value;
+    const row=document.createElement('div');row.className='other-color-row';host.append(title,row);
+    for(const v of matches){
+      const b=document.createElement('button');b.type='button';b.className='secondary';
+      b.style.setProperty('--swatch',fabricColor(v.color_key));
+      b.textContent=colorLabel(v.color_key)+' · '+money(v.price_minor,v.currency);
+      b.setAttribute('aria-label','Switch to '+g.label+' · '+sizeInput.value+' · '+b.textContent);
+      b.onclick=()=>{if(useVariant(v))sizeInput.focus({preventScroll:true});};
+      row.append(b);
+    }
+  }
+}
+window.addEventListener('notai:palette',showAlternatives);
 let lastPriceKey='',lastPrice='Checking price…';
 function displayPrice(){
   const color=window.notaiDesigner.read().shirt;
@@ -178,6 +234,7 @@ function displayPrice(){
       swatch.disabled=swatch.dataset.catalogUnavailable==='true'||swatch.dataset.occasionUnavailable==='true';
       swatch.title=swatch.disabled?'Unavailable for this shirt style or occasion':colorLabel(key);
     }
+    showAlternatives();
     for(const option of sizeInput.options)option.disabled=!rows.some(v=>v.color_key===color&&v.size_key===option.value);
   }
   window.dispatchEvent(new Event('notai:choice-changed'));
@@ -203,15 +260,15 @@ function apply(d){
 }
 function updateProofLink(){
   proofLink.hidden=!proofHref;
-  proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value)+'&style='+styleInput.value;
-  proofLink.textContent=dirty?'Save and review print proof':'Review print proof and order';
+  proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value)+'&style='+styleInput.value+(isGift()?'&surprise=1':'');
+  proofLink.textContent=dirty?'Save and review order':'Review and order';
 }
 let reviewRequested=false;
 function rememberDraft(){
   try{
     sessionStorage.setItem(draftKey,JSON.stringify({
       name:name.value,design:payload(),preferred_size:sizeInput.value,preferred_style:Number(styleInput.value),design_id:current,expected_revision:revision,
-      account_id:account?.user.id||null,review:reviewRequested
+      account_id:account?.user.id||null,review:reviewRequested,surprise:isGift()
     }));
     return true;
   }catch{return false;}
@@ -259,7 +316,7 @@ async function load(id,atVersion=editVersion,params=new URLSearchParams()){
   }
   history.hidden=false;
   copy.hidden=false;
-  proofHref='/proof.html?revision='+r.data[0].id;
+  proofHref='/checkout.html?revision='+r.data[0].id;
   updateProofLink();
 }
 function persist(asCopy=false,draft=null){
@@ -323,6 +380,7 @@ function profileLink(newTab=false){
 function historyReplace(id){
   const url=new URL(location.href);
   const q=new URLSearchParams({design:id});
+  if(isGift())q.set('surprise','1');
   if(giftPath('/gift/'+url.searchParams.get('gift')))q.set('gift',url.searchParams.get('gift'));
   window.history.replaceState(null,'','/index.html?'+q);
 }
@@ -408,6 +466,7 @@ async function init(){
     historyReplace(id);
   }
   if(saved&&!params.has('revision')&&(!id||saved.design_id===id)&&editVersion===atVersion){
+    if(!params.has('surprise'))giftMode(saved.surprise===true);
     name.value=saved.name;
     setChoice(saved);
     apply(saved.design);
@@ -424,12 +483,25 @@ initialization=init();
 initialization.then(()=>occasions.init()).catch(()=>{});
 initialization.catch(fail);
 
-document.getElementById('share-design').addEventListener('click',async()=>{try{requireWrites();if(dirty||!current)throw new Error('Save your current design before sharing.');const r=await client.rpc('share_design',{p_revision:revisionSelect.options[0].value,p_revoke:null});if(r.error)throw r.error;const out=document.getElementById('share-url');out.hidden=false;out.value='https://notaijusti.com/d/'+r.data;notify('Link created. Anyone with this link can view this saved version. Manage or revoke links in My shares.');}catch(e){fail(e);}});
+function openCard(gift){
+  const invalid=checkLettering();if(invalid){invalid.focus();return;}
+  const saved=!dirty&&current&&writesEnabled&&revisionSelect.options[0]?.value;
+  const version=editVersion;
+  shareCard({design:{...payload(),...selection()},gift,createLink:saved?async()=>{
+    requireWrites();
+    if(version!==editVersion||dirty||revisionSelect.options[0]?.value!==saved)throw new Error('Save your changes before sharing.');
+    const r=await client.rpc('share_design',{p_revision:saved,p_revoke:null});
+    if(r.error)throw r.error;
+    return 'https://notaijusti.com/d/'+r.data;
+  }:null});
+}
+document.getElementById('share-design').onclick=()=>openCard(false);
+document.getElementById('gift-announcement').onclick=()=>openCard(true);
 starter.addEventListener('change',()=>{
   const selected=starter.value;
   if(!selected){chosenStarter='';return;}
   const [line1,line2,icon_key]=starters[selected];
-  if(occasions.useIdea(null,{line1,line2,icon_key})){
+  if(occasions.useIdea(null,{line1,line2,icon_key,id:'starter-'+selected})){
     chosenStarter=selected;
     notify('A starting point. Change the words until they sound like you.');
   }
@@ -490,13 +562,17 @@ document.getElementById('review-shirt').onclick=()=>{
   const invalid=checkLettering();if(invalid){invalid.focus();return;}
   const d=payload();
   if(catalogLoaded&&!catalogPrices.some(v=>garmentId(v)===Number(styleInput.value)&&v.color_key===d.shirt_color&&v.size_key===sizeInput.value)){notify('Choose an available shirt style, color and size before reviewing.',true);sizeInput.focus();return;}
+  if(account?.profile&&!demoActive()){
+    document.getElementById('continue-shirt').click();
+    return;
+  }
   document.getElementById('review-choice').textContent=(d.occasion?d.occasion.name+' · ':'')+choiceLabel(selection(),d.shirt_color)+' · '+displayPrice();
   document.getElementById('review-mockups').replaceChildren(shirtPreviewPair({...d,...selection()}));
   for(const [id,svg] of [['review-front',artwork(d)],['review-back',backArtwork(d)]]){
     const image=document.getElementById(id);image.src=asImage(svg);image.style.background=fabricColor(d.shirt_color);
   }
   document.getElementById('review-status').textContent='';
-  document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Save & continue to print proof':'Sign in & continue';
+  document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Save & review order':'Sign in & continue';
   reviewDialog.showModal();
   measure('reviewed',{...d,...selection()});
 };
@@ -510,8 +586,35 @@ document.getElementById('continue-shirt').onclick=async e=>{
       if(demoActive()){reviewDialog.close();return;}
       if(proofHref)location.assign(proofLink.href);
     }else if(account&&!account.profile){const kept=rememberDraft();document.getElementById('review-status').replaceChildren(kept?'Your draft is kept in this tab. ':'Keep this page open to retain your edits. ',profileLink(!kept));}
-  }catch(error){document.getElementById('review-status').textContent=error.message;}
+  }catch(error){if(reviewDialog.open)document.getElementById('review-status').textContent=error.message;else fail(error);}
   finally{button.disabled=false;reviewRequested=false;}
+};
+document.getElementById('scan-demo').onclick=()=>{
+  const dialog=document.getElementById('demo-window'),stage=document.getElementById('demo-stage');
+  const back=document.getElementById('demo-back'),next=document.getElementById('demo-next');
+  const design={...payload(),...selection()};
+  const steps=[
+    ['Wear your words','Every shirt has its own QR on the back. Your design and story stay private unless you choose to share them.','Turn it around'],
+    ['A friend spots your shirt','They can scan the code or type the short address. This example won’t create a referral.','Try a scan'],
+    ['A shirt from another human.','This is what your friend sees by default. They can start their own design and join your Human Network.','See the reward'],
+    ['You earn $3 in store credit','When their qualifying first order ships in full, the credit goes to the shirt’s wearer. Their shirt can inspire the next person.','Back to my design']
+  ];
+  let index=0;
+  function show(){
+    const [title,copy,action]=steps[index],heading=document.createElement('h3'),body=document.createElement('p');
+    heading.textContent=(index+1)+' / 4 · '+title;body.textContent=copy;
+    stage.replaceChildren();
+    if(index<2)stage.append(shirtPreview(design,index?{side:'back',artSrc:asImage(backArtwork(design,null,{example:true}))}:{}));
+    else{
+      const tile=document.createElement('div');tile.className='demo-scan-tile';
+      tile.textContent=index===2?'Make my own design →':'+ $3';stage.append(tile);
+    }
+    stage.append(heading,body);next.textContent=action;back.hidden=index===0;
+  }
+  back.onclick=()=>{index--;show();};
+  next.onclick=()=>{if(index===steps.length-1)dialog.close();else{index++;show();}};
+  document.getElementById('demo-close').onclick=()=>dialog.close();
+  show();dialog.showModal();
 };
 document.getElementById('network-example').addEventListener('toggle',e=>{
   const host=document.getElementById('sample-photos');if(!e.currentTarget.open||host.childElementCount)return;

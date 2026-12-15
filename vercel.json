@@ -283,6 +283,30 @@
     {
       "source": "/gift/:token",
       "destination": "/gift.html"
+    },
+    {
+      "source": "/dog-lovers",
+      "destination": "/api/collection?slug=dog-lovers"
+    },
+    {
+      "source": "/soccer",
+      "destination": "/api/collection?slug=soccer"
+    },
+    {
+      "source": "/teachers",
+      "destination": "/api/collection?slug=teachers"
+    },
+    {
+      "source": "/grandparents",
+      "destination": "/api/collection?slug=grandparents"
+    },
+    {
+      "source": "/christmas",
+      "destination": "/api/collection?slug=christmas"
+    },
+    {
+      "source": "/c/:slug",
+      "destination": "/api/collection?slug=:slug"
     }
   ],
   "functions": {

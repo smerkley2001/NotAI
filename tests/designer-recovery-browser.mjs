@@ -54,6 +54,12 @@ async function scenario({signed=true,hasProfile=true}={}){
     }
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   });
+  await context.route('**/api/shop-status*',r=>r.fulfill({json:{ordering_open:true,shipping_minor:599}}));
+  await context.route('**/api/shirt-stock*',r=>r.fulfill({json:{stock:{}}}));
+  await context.route('**/api/occasions*',r=>r.fulfill({json:{occasions:[]}}));
+  await context.route('**/rest/v1/product_variants?**',r=>r.fulfill({json:['black','charcoal'].flatMap(color_key=>['M','XL'].map(size_key=>({
+    id:color_key+'-'+size_key,provider_product_id:71,product_name:'Test shirt',size_key,color_key,price_minor:2799,currency:'USD'
+  })))}));
   const page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
@@ -83,16 +89,22 @@ try{
   await s.page.locator('#frontBtn').click();
   assert.equal(await s.page.locator('#status').innerText(),savedStatus,'View changes keep the saved state');
   await s.page.locator('#share-design').click();
+  assert.equal(await s.page.locator('#share-url').isVisible(),false);
+  await s.page.getByRole('button',{name:'Create a link to this version'}).click();
   await s.page.locator('#share-url').waitFor();
+  assert.equal(await s.page.locator('#share-url').inputValue(),'https://notaijusti.com/d/'+'a'.repeat(32));
+  await s.page.keyboard.press('Escape');
   await s.page.locator('#shirt-size').selectOption('XL');
-  assert.match(await s.page.locator('#proof-link').getAttribute('href'), /[?&]size=XL(?:&|$)/);
+  assert.equal(await s.page.locator('#proof-link').getAttribute('href'),'#','Changing size requires saving the new choice');
   await s.page.locator('#l1').fill('Current words for my proof');
   assert.equal(await s.page.locator('#proof-link').getAttribute('href'),'#');
   await s.page.locator('#proof-link').click();
+  await s.page.locator('.exact-proof summary').click();
   await s.page.getByRole('img',{name:/^Print proof:/}).waitFor();
   assert.match(await s.page.getByRole('img',{name:/^Print proof:/}).getAttribute('alt'),/Current words for my proof/);
   assert.equal(new URL(s.page.url()).searchParams.get('size'),'XL');
-  assert.match(await s.page.getByRole('link',{name:'Choose size and order'}).getAttribute('href'),/[?&]size=XL(?:&|$)/);
+  assert.equal(new URL(s.page.url()).pathname,'/checkout.html');
+  assert.equal(await s.page.locator('#variant').inputValue(),'charcoal-XL');
   await s.editor();
 
   let started;

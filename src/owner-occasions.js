@@ -1,3 +1,4 @@
+import {templates,collectionPath} from './collections.js';
 import {localOwnerList} from './owner-list.js';
 import {shirtColors,colorLabel} from './garments.js';
 import {client,login,fail,notify,requireWrites} from './member.js';
@@ -32,7 +33,34 @@ async function request(body,slug){
   const response=await fetch(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Occasions could not be loaded.');return result;
 }
+function campaignLinks(slug){
+  const controls=element('div',null,'occasion-links'),link=element('a','View landing page');
+  link.href=collectionPath(slug);link.target='_blank';link.rel='noopener';
+  const url='https://www.notaijusti.com'+collectionPath(slug)+'?utm_medium=paid&utm_campaign='+slug;
+  const copy=action('Copy ad link',async()=>{
+    try{await navigator.clipboard.writeText(url);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy ad link',2200);}
+    catch{const field=element('input');field.readOnly=true;field.value=url;field.setAttribute('aria-label','Campaign link');copy.replaceWith(field);field.select();}
+  });
+  copy.className='secondary';controls.append(link,copy);return controls;
+}
+function landingTemplates(){
+  let panel=byId('campaign-templates');
+  if(!panel){panel=element('details',null,'card');panel.id='campaign-templates';byId('occasion-list').before(panel);}
+  panel.replaceChildren(element('summary','Campaign landing pages'),element('p','These starting pages are live. Publish an occasion with the same permanent link to customize a page here. Archiving the published occasion retires the page. Use the slug shown below to tag marketing expenses.','hint'));
+  for(const page of templates){
+    const record=collections.find(c=>c.slug===page.slug);
+    if(record&&record.status!=='draft')continue;
+    const row=element('div',null,'occasion-row'),edit=action('Customize '+page.name,()=>{
+      if(!allowedToLeave())return;
+      editCollection({...draft(),...page,starters:page.starters.map(({id,...idea})=>idea)});mark();
+    });
+    edit.className='secondary';row.append(element('strong',page.name+' · '+page.slug),campaignLinks(page.slug));
+    if(!record)row.append(edit);else row.append(element('span','Edit the existing draft to publish changes.'));
+    panel.append(row);
+  }
+}
 function renderList(){
+  landingTemplates();
   if(!occasionList){
     const list=byId('occasion-list'),filters=element('form');
     filters.setAttribute('aria-label','Filter occasions');
@@ -58,6 +86,7 @@ function renderRows(rows){
     const links=element('div',null,'occasion-links'),orders=element('a',(report?.orders_count||0)+' orders · '+(report?.shirts_count||0)+' shirts');
     orders.href='/owner-orders.html?payment=sales&occasion='+c.id;links.append(orders);
     if(c.status!=='draft'){const link=element('a','View collection');link.href='/occasions.html?slug='+encodeURIComponent(c.slug);links.append(link);}
+    if(c.status==='published'){body.append(campaignLinks(c.slug),element('small','Campaign · '+c.slug));}
     const edit=action('Edit',async()=>{
       if(!allowedToLeave())return;
       busy=true;edit.disabled=true;edit.textContent='Loading…';byId('editor-fields').disabled=true;byId('save-occasion').disabled=true;
@@ -171,7 +200,7 @@ byId('upload').onchange=async e=>{
   catch(error){showError(error);}finally{uploading=false;fields['editor-fields'].disabled=false;byId('save-occasion').disabled=false;}
 };
 byId('upload').addEventListener('cancel',()=>{replaceSymbol=null;});
-fields.occasionName.oninput=()=>{if(!entry.id&&(!fields.slug.value||fields.slug.value===slugify(entry.name)))fields.slug.value=slugify(fields.occasionName.value);entry.name=fields.occasionName.value;};
+fields.occasionName.oninput=()=>{if(!entry.id&&!entry.headline&&(!fields.slug.value||fields.slug.value===slugify(entry.name)))fields.slug.value=slugify(fields.occasionName.value);entry.name=fields.occasionName.value;};
 form.addEventListener('input',mark);
 byId('new-occasion').onclick=()=>{if(allowedToLeave())editCollection(draft());};
 byId('cancel-occasion').onclick=()=>{if(allowedToLeave()){dirty=false;form.hidden=true;byId('new-occasion').focus();}};

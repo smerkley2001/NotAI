@@ -5,7 +5,7 @@ import {colorLabel,fabricColor,garmentFor,illustratedBlank,shirtColors} from './
 // supplier photograph. The artwork and print proof are separate from this layer.
 const originalColors=new Set(['black','charcoal','navy','white']);
 const cache=new Map(), requests=new WeakMap();
-function modelUrl(color,side){
+export function modelUrl(color,side){
   return originalColors.has(color)?'/shirt-'+color+'-'+side+'.png':'/assets/garments/'+color+'-'+side+'.png';
 }
 function load(source){

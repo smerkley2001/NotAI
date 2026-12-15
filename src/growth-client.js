@@ -1,4 +1,5 @@
 // First-party, opt-in measurement; no customer identity, wording, photo, URL or referrer is sent.
+import {shortSlugs} from './collections.js';
 const key='notai-measurement-consent',sessionKey='notai-measurement-session';
 const global=window;
 const blocked=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack==='1'||navigator.doNotTrack==='yes';
@@ -16,12 +17,20 @@ function coarseSource(){
  try{const host=new URL(document.referrer).hostname.toLowerCase();if(/(^|\.)(google|bing|duckduckgo|yahoo)\./.test(host)||host==='duckduckgo.com')return 'search';if(/(^|\.)(facebook|instagram|tiktok|pinterest|reddit|youtube|linkedin)\.com$/.test(host))return 'social';if(host&&host!==location.hostname)return 'other';}catch{}
  return 'direct';
 }
+// Record only a known collection identifier and an optional numbered ad.
+function campaign(){
+ const slug=document.body.dataset.collection;
+ const code=new URLSearchParams(location.search).get('utm_campaign')||slug;
+ if(!code||!/^([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.ad\d{1,3})?$/.test(code)||code.length>70)return;
+ const [base]=code.split('.');
+ if(base===slug||shortSlugs.includes(base))return code;
+}
 function session(){
  if(blocked()||choice()!=='yes'||demo())return null;
  try{
   let s=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
   if(!s||Date.now()-s.at>=86400000||Date.now()<s.at){
-   s={id:crypto.randomUUID(),at:Date.now(),device:matchMedia('(max-width:800px)').matches?'mobile':'desktop',source:coarseSource()};
+   s={id:crypto.randomUUID(),at:Date.now(),device:matchMedia('(max-width:800px)').matches?'mobile':'desktop',source:coarseSource(),campaign:campaign()};
    sessionStorage.setItem(sessionKey,JSON.stringify(s));
   }
   return s;
@@ -35,7 +44,10 @@ const send=async(action,body)=>{
 async function sendEvent(s,event,d){
  const memo=global.notaiGrowthSent||(global.notaiGrowthSent=new Map()),k=s.id+':'+event;
  if(memo.has(k))return memo.get(k);
- const p=send('event',{session_id:s.id,event,device:s.device,source:s.source,...(d?{style:d.preferred_style,color:d.shirt_color,size:d.preferred_size,occasion:!!d.occasion}:{})});
+ const p=send('event',{session_id:s.id,event,device:s.device,source:s.source,
+  ...(event==='visit'&&s.campaign?{campaign:s.campaign}:{}),
+  ...(event==='idea_used'&&d?.idea?{idea_key:d.idea}:{}),
+  ...(d?{style:d.preferred_style,color:d.shirt_color,size:d.preferred_size,occasion:!!d.occasion}:{})});
  memo.set(k,p);if(!await p&&memo.get(k)===p)memo.delete(k);return p;
 }
 export async function measure(event,d){
@@ -57,7 +69,7 @@ export async function mountMeasurement(){
  const yes=document.createElement('button'),no=document.createElement('button');for(const b of [yes,no]){b.type='button';b.className='secondary';}
  yes.textContent='Allow measurement';no.textContent='No thanks';actions.append(yes,no);foot.append(message,actions);
  function draw(){
-  const value=choice();message.textContent=blocked()?'Your browser privacy preference disables optional measurement.':value==='yes'?'Optional site measurement is on. No personal designs, photos or contact details are collected.':value==='no'?'Optional site measurement is off.':'Allow optional usage measurement to help improve the shop? We exclude your words, photos and contact details.';
+  const value=choice();message.textContent=blocked()?'Your browser privacy preference disables optional measurement.':value==='yes'?'Optional site measurement is on. No personal designs, photos or contact details are collected.':value==='no'?'Optional site measurement is off.':'Allow optional measurement of visits, campaign and starter choices, and purchases? We exclude your words, photos and contact details.';
   yes.hidden=blocked()||value==='yes';no.hidden=blocked()||value==='no';no.textContent=value==='yes'?'Turn off measurement':'No thanks';
  }
  function choose(value){

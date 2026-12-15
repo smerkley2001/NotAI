@@ -1,6 +1,6 @@
 import {db,authenticated,executionGate,noStore,respondError,validUuid} from '../lib/server.js';
 import {owner} from '../lib/shop.js';
-import {growthEnabled,eventValues,allowGrowthRequest,scanDigest,sources} from '../lib/growth-measurement.js';
+import {growthEnabled,measuredValues,allowGrowthRequest,scanDigest,sources} from '../lib/growth-measurement.js';
 import {cleanShowcase,photoReceipt,reviewedPhoto} from '../lib/growth-showcase.js';
 const problem=(message,status=400)=>Object.assign(Error(message),{status});
 const safeFields='id,order_id,display_name,story,state,submitted_at,reviewed_at,review_note,version,consent_at';
@@ -23,7 +23,7 @@ export default async function handler(req,res){
    const b=bodyOf(req);if(JSON.stringify(b).length>1200)throw problem('Request too large.',413);
    if(!await allowGrowthRequest(store,req))return res.status(204).end();
    if(action==='event'){
-    result(await store.from('growth_events').upsert(eventValues(b),{onConflict:'session_id,event',ignoreDuplicates:true}));
+    result(await store.from('growth_events').upsert(await measuredValues(b,store),{onConflict:'session_id,event',ignoreDuplicates:true}));
    }else{
     if(!validUuid(b.session_id)||typeof b.token!=='string'||!/^[a-f0-9]{32}$/.test(b.token))throw problem('Invalid scan.');
     // Never store the public QR token or a reusable identifier for individual scanners.

@@ -35,7 +35,7 @@ try{
  await context.route('**/api/owner-access',r=>r.fulfill({json:{owner:true}}));
  await context.route('**/api/owner?*',r=>r.fulfill({json:{readiness:{database:true},variants}}));
  await context.route('**/api/checkout',r=>{checkoutBody=r.request().postDataJSON();return r.fulfill({status:503,json:{error:'Test checkout stopped before payment'}});});
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
    await page.setViewportSize({width,height:950});await page.goto('http://127.0.0.1:4188/');
    await page.waitForFunction(()=>document.querySelector('#shirt-style option').textContent.includes('from'));
    await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();await page.locator('#shirts [data-color="sport-grey"]').click();
@@ -120,7 +120,7 @@ try{
  assert.equal(checkoutBody.request_key,initialKey);
  assert.match(initialKey,/^[a-f0-9-]{36}$/);
  await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);await page.locator('select').selectOption(soft.id);await page.getByRole('button',{name:'Share this choice with the giver'}).click();assert.equal(giftChoice.p_variant,soft.id);
- await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/3 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/3 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
+ await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/5 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/5 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
  // The saved Softstyle is no longer sold in this color. A replacement requires a choice.
  await context.route('**/rest/v1/product_variants?*',route=>route.fulfill({json:variants.filter(v=>v.provider_product_id!==12)}));
  await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3));

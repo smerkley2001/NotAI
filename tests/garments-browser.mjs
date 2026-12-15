@@ -14,7 +14,7 @@ try{
  await context.addInitScript(({user,jwt})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify({access_token:jwt,refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user})),{user,jwt});
  let design={id:id(3),revision_number:1,line1:'My own words',line2:'Made for me',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff'},giftChoice,checkoutBody;
  const variants=[];
- for(const product of [71,12,438])for(const color of ['black','red','sport-grey'])for(const size of ['M','5XL'])variants.push({id:id(100+variants.length),sku:'PF-'+product+'-'+color+'-'+size,product_name:'Test garment '+product,provider_product_id:product,color_key:color,size_key:size,price_minor:(product===71?2799:2599)+(size==='5XL'?800:0),currency:'USD',active:true,measurements:{'Chest width (in)':size==='M'?20:32},fit_notes:'Test fit',fulfillment_provider:'Printful',provider_variant_id:String(1000+variants.length)});
+ for(const product of [71,12,438])for(const color of ['black','red','royal','forest-green','sport-grey'])for(const size of ['M','5XL'])variants.push({id:id(100+variants.length),sku:'PF-'+product+'-'+color+'-'+size,product_name:'Test garment '+product,provider_product_id:product,color_key:color,size_key:size,price_minor:(product===71?2799:2599)+(size==='5XL'?800:0),currency:'USD',active:true,measurements:{'Chest width (in)':size==='M'?20:32},fit_notes:'Test fit',fulfillment_provider:'Printful',provider_variant_id:String(1000+variants.length)});
  await context.route('https://fonts.googleapis.com/**',r=>r.abort());
  await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async r=>{
    const req=r.request(),u=new URL(req.url()),name=u.pathname.split('/').pop();let body=[];
@@ -48,17 +48,19 @@ try{
    assert.ok((await page.locator('#shirtPhoto').getAttribute('src')).startsWith('data:image/svg+xml'));
    await page.locator('#model-view').click();await page.locator('#frontBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
    assert.equal(await page.locator('#l1').inputValue(),'My own words');
-   await page.locator('#shirts [data-color="red"]').click();
+   for(const color of ['red','royal','forest-green','sport-grey']){
+   await page.locator('#shirts [data-color="'+color+'"]').click();
    for(const side of ['front','back']){
      await page.locator('#'+side+'Btn').click();
-     await page.waitForFunction(side=>document.getElementById('shirtPhoto').src.endsWith('/assets/garments/red-'+side+'.png'),side);
+     await page.waitForFunction(({color,side})=>document.getElementById('shirtPhoto').src.endsWith('/assets/garments/'+color+'-'+side+'.png'),{color,side});
      const [r,g,b]=await page.locator('#shirtPhoto').evaluate(async image=>{
        await image.decode();
        const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
        return Array.from(ctx.getImageData(192,240,1,1).data);
      });
-     assert.ok(r>3*g&&r>3*b,'Selected red garment must actually appear red on '+side);
+     assert.ok(color==='red'?r>3*g&&r>3*b:color==='royal'?b>1.5*g&&b>2*r:color==='forest-green'?g>1.4*r&&g>1.3*b:Math.max(r,g,b)-Math.min(r,g,b)<16&&r>100,'Selected '+color+' garment must match its color on '+side);
+   }
    }
    await page.locator('#shirts [data-color="sport-grey"]').click();
    await page.locator('#frontBtn').click();

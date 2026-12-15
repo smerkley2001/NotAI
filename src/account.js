@@ -1,3 +1,5 @@
+import {setupSignin} from './email-signin.js';
+import {rememberMeasurement,resumeMeasurement,clearMeasurementSession} from './growth-client.js';
 import {mountEmailPreferences} from './customer-email-ui.js';
 import {giftPath} from './profile.js';
 import {tabRead} from './tab-storage.js';
@@ -23,9 +25,14 @@ const purchaseContinuation=()=>shirtState(null,true)?.draft?.review===true;
 const signupReview=page==='signup'&&purchaseContinuation()&&!giftDestination;
 if(page==='signin'&&purchaseContinuation()&&!giftDestination){
  const a=document.querySelector('a[href="/signup.html"]');if(a)a.href='/signup.html?next='+encodeURIComponent(next);
- document.getElementById('purchase-account-note').hidden=false;
+ $('purchase-account-note').hidden=false;
+ document.querySelector('.form-intro').hidden=true;
 }
-if(signupReview){document.getElementById('quick-profile-note').hidden=false;}
+if(signupReview){
+ $('quick-profile-note').hidden=false;
+ document.querySelector('.form-intro').textContent='Your design is ready. Confirm your email to continue to your shirt.';
+ document.querySelector('.form-footer a').href='/signin.html?next='+encodeURIComponent(next);
+}
 if(giftDestination){
  for(const link of document.querySelectorAll('a[href="/signup.html"],a[href="/signin.html"]'))
    link.search=new URLSearchParams({next:giftDestination}).toString();
@@ -66,15 +73,18 @@ bind('signup-form',async f=>{
  const quick=signupReview&&f.has('quick-profile');
  const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(quick?{notai_quick_profile:true}:{}),...(giftDestination?{gift_return:giftDestination}:{}),...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
  if(error)throw error;
- if(data.user?.identities?.length)scopeShirt(continuation,data.user.id);
+ if(data.user?.identities?.length){
+   scopeShirt(continuation,data.user.id);
+   if(signupReview)await rememberMeasurement(data.user.id);
+ }
  if(data.session){location.assign('/account.html');return;}
  $('signup-form').reset();message('Check your inbox for a confirmation link. If you already have an account, sign in or reset your password.');
 });
-bind('signin-form',async f=>{
- const {data,error}=await client.auth.signInWithPassword({email:String(f.get('email')).trim(),password:f.get('password')});
- if(error)throw new Error('We could not sign you in. Check your email and password, and confirm your email if needed.');
- const state=shirtState(data.user?.id,true);
- await bindShirt(client,data.user,state);
+if(page==='signin')setupSignin({client,bind,message,currentUser,purchase:purchaseContinuation()&&!giftDestination,continueSignin});
+async function continueSignin(signedIn){
+ await resumeMeasurement(signedIn);
+ const state=shirtState(signedIn?.id,true);
+ await bindShirt(client,signedIn,state);
  if(giftDestination&&state?.draft){
    try{await resumeShirt(client);}catch(e){if(e.code!=='42501')throw e;}
  }
@@ -82,7 +92,7 @@ bind('signin-form',async f=>{
    try{location.assign(await resumeShirt(client)||next);}
    catch(e){if(e.code!=='42501')throw e;location.assign('/account.html');}
  }else location.assign(next);
-});
+}
 bind('forgot-form',async f=>{
  const {error}=await client.auth.resetPasswordForEmail(String(f.get('email')).trim(),{redirectTo:redirect('/reset-password.html')});
  if(error)throw error;message('If an account exists for that email, you’ll receive a password reset link.');
@@ -136,6 +146,7 @@ $('signout')?.addEventListener('click',async()=>{
  location.replace('/signin.html');
 });
 client.auth.onAuthStateChange((event,session)=>{
+ if(event==='SIGNED_OUT')clearMeasurementSession();
  if(event==='PASSWORD_RECOVERY') {recovery=true;if(page==='reset'){$('password-form').hidden=false;status.textContent='Choose a new password.';}}
  if(page==='account'&&(event==='SIGNED_OUT'||user&&session?.user&&session.user.id!==user.id)){
    $('account-content').hidden=true;
@@ -153,6 +164,7 @@ async function initialize(){
  user=await currentUser();
  if(page==='account'){
   if(!user){routeLogin();return;}
+  await resumeMeasurement(user);
   await loadProfile();
   if(writesEnabled){
     // Only a verified user who explicitly requested quick setup can create their own private profile.

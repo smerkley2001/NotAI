@@ -42,6 +42,13 @@ try{
         body={handle:'the_wearer',story:null,design:null,token:'af'.repeat(16)};
       }
       if(endpoint==='user')body=user;
+      if(endpoint==='verify'){
+        const details=req.postDataJSON();
+        assert.equal(details.email,user.email);assert.equal(details.type,'email');
+        if(details.token!=='00123456')return route.fulfill({status:403,json:{msg:'invalid code'}});
+        body={access_token:jwt,refresh_token:'test',expires_in:3600,token_type:'bearer',user};
+      }
+      if(endpoint==='remember_my_shirt')staged=req.postDataJSON().p_state;
       if(endpoint==='read_gift')body={message:'Choose your gift shirt',status:'invited'};
       if(endpoint==='list_my_designs')body=[];
       if(endpoint==='signup'){const metadata=req.postDataJSON().data;staged=metadata.notai_resume;user.user_metadata=metadata;body={...user,identities:[{id}],session:null};}
@@ -105,7 +112,14 @@ try{
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
   await confirmed.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
   profile=null;
-  await page.goto(origin+'/index.html');
+  await phone.route('**/api/growth?**',r=>{
+    const action=new URL(r.request().url()).searchParams.get('action');
+    return action==='status'?r.fulfill({json:{enabled:true}}):r.fulfill({status:204});
+  });
+  await page.goto(origin+'/index.html?utm_medium=paid&utm_campaign=teachers.ad1');
+  await page.getByRole('button',{name:'Allow measurement'}).click();
+  const visit=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('notai-measurement-session')));
+  assert.equal(visit.campaign,'teachers.ad1');assert.equal(visit.source,'paid');
   await page.locator('#l1').fill('A design ready to order');
   await page.locator('#review-shirt').click();
   await page.locator('#continue-shirt').click();
@@ -128,6 +142,49 @@ try{
   assert.equal(profile.full_name,'Quick Human');
   await confirmed.locator('#l1').waitFor();
   await confirmed.waitForFunction(()=>document.getElementById('l1').value==='A design ready to order');
+  // A confirmation link in another browser has no local measurement permission.
+  assert.equal(await confirmed.evaluate(()=>sessionStorage.getItem('notai-measurement-session')),null);
+  assert.ok(!JSON.stringify(user.user_metadata).includes(visit.id));
+  // The same verified user opening a new tab in the original browser keeps
+  // their opted-in visit. No entry in the link, no second personal design.
+  const tab=await phone.newPage();tab.on('pageerror',e=>errors.push(e.message));
+  await tab.goto(origin+'/account.html#'+new URLSearchParams({access_token:jwt,refresh_token:'test',token_type:'bearer',expires_in:'3600',type:'signup'}));
+  await tab.waitForFunction(()=>sessionStorage.getItem('notai-measurement-session')!==null);
+  assert.deepEqual(await tab.evaluate(()=>JSON.parse(sessionStorage.getItem('notai-measurement-session'))),visit);
+  assert.equal(await tab.evaluate(()=>localStorage.getItem('notai-confirmation-measurement')),null);
+  await tab.close();
+  // New shopper signs in on the same phone. No live messages, orders or charges.
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+  user.user_metadata={};staged=null;profile=null;
+  let sends=0;
+  await phone.route('**/api/signin-code',async r=>{
+    assert.deepEqual(r.request().postDataJSON(),{email:user.email});
+    sends++;await r.fulfill({status:204});
+  });
+  await page.goto(origin+'/index.html?utm_medium=paid&utm_campaign=soccer.ad2');
+  await page.getByRole('button',{name:'Allow measurement'}).click();
+  await page.locator('#l1').fill('Signed in by email');
+  await page.locator('#shirt-size').selectOption('L');
+  await page.locator('#review-shirt').click();await page.locator('#continue-shirt').click();
+  await page.getByRole('button',{name:'Use my password'}).click();
+  await page.locator('#password').waitFor();
+  await page.getByRole('button',{name:'Use an email code'}).click();
+  await page.locator('#email-input').fill(user.email);
+  await page.getByRole('button',{name:'Email me a code'}).click();
+  await page.getByLabel('One-time code').fill('12345678');
+  await page.getByRole('button',{name:'Verify and continue'}).click();
+  await page.getByRole('status').filter({hasText:'latest one'}).waitFor();
+  assert.equal(profile,null);assert.equal(staged,null);
+  await page.getByLabel('One-time code').fill('00123456');
+  await page.getByRole('button',{name:'Verify and continue'}).click();
+  await page.getByLabel('Your name').fill('Code Shopper');
+  assert.equal(staged.draft.review,true);assert.equal(staged.draft.size,'L');
+  await page.getByRole('button',{name:'Save and continue'}).click();
+  await page.waitForURL('**/index.html?design='+designId+'*');
+  await page.waitForFunction(()=>document.getElementById('l1').value==='Signed in by email');
+  assert.equal(profile.full_name,'Code Shopper');assert.equal(profile.network_visibility,'private');
+  assert.equal(sends,1);
+  assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('notai-measurement-session')).campaign),'soccer.ad2');
   assert.deepEqual(errors,[]);
   console.log('PASS: phone scan and signup, email confirmation in a separate browser, profile completion, original design and size restored.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

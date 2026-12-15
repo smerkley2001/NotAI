@@ -1,1 +1,30 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Sign in · Not AI, Just I.</title><link rel="stylesheet" href="/assets/account.css"><script type="module" src="/assets/account.js"></script></head><body data-page="signin"><header><a class="brand" href="/">Not AI, Just <span>I.</span></a><nav class="nav" aria-label="Main"><a href="/">Create a shirt</a><a href="/account.html">My account</a></nav></header><main><div class="layout"><section><div class="eyebrow">Welcome back</div><h1>Good to<br>see <em>you.</em></h1><p class="lead">Your next idea starts here. Sign in to your account and make it personal.</p><div class="features"><div class="feature"><b>01</b><p><strong>Your words. Your style.</strong>A little more you in everything you make.</p></div><div class="feature"><b>02</b><p><strong>One place for your profile.</strong>A name, a handle, and privacy you control.</p></div><div class="feature"><b>03</b><p><strong>Room to grow.</strong>See the people your shirts inspired and follow your orders.</p></div></div></section><section class="card"><div id="status" class="message" role="status" aria-live="polite" tabindex="-1"></div><h2>Sign in.</h2><p class="form-intro">Welcome back to Not AI, Just I.</p><p id="purchase-account-note" class="message" hidden>Your shirt is ready. Sign in or create an account to continue. Your design will be kept.</p><form id="signin-form"><label for="email-input">Email address</label><input id="email-input" name="email" type="email" autocomplete="email" required maxlength="254"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><a class="inline-link" href="/forgot-password.html">Forgot your password?</a><button class="primary" type="submit">Sign in</button></form><p class="form-footer">New here? <a href="/signup.html">Create an account</a></p><details><summary>Need another confirmation email?</summary><form id="resend-form"><label for="resend-email">Email address</label><input id="resend-email" name="email" type="email" autocomplete="email" required><button class="primary" type="submit">Resend confirmation</button></form></details></section></div></main><footer><span>Made for humans. Made to be yours.</span><span>Not AI, Just I.</span></footer></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Sign in · Not AI, Just I.</title><link rel="stylesheet" href="/assets/account.css"><script type="module" src="/assets/account.js"></script></head><body data-page="signin"><header><a class="brand" href="/">Not AI, Just <span>I.</span></a><nav class="nav" aria-label="Main"><a href="/">Create a shirt</a><a href="/account.html">My account</a></nav></header><main><div class="layout"><section><div class="eyebrow">Welcome back</div><h1>Good to<br>see <em>you.</em></h1><p class="lead">Your next idea starts here. Sign in to your account and make it personal.</p><div class="features"><div class="feature"><b>01</b><p><strong>Your words. Your style.</strong>A little more you in everything you make.</p></div><div class="feature"><b>02</b><p><strong>One place for your profile.</strong>A name, a handle, and privacy you control.</p></div><div class="feature"><b>03</b><p><strong>Room to grow.</strong>See the people your shirts inspired and follow your orders.</p></div></div></section><section class="card"><div id="status" class="message" role="status" aria-live="polite" tabindex="-1"></div><h2 id="access-title">Continue with email</h2>
+<p class="form-intro">Use your account or get a one-time code to get started.</p>
+<p id="purchase-account-note" class="message" hidden>Your shirt is ready. We’ll keep your design while you sign in.</p>
+<div id="access-start">
+<form id="signin-form">
+<label for="email-input">Email address</label>
+<input id="email-input" name="email" type="email" autocomplete="email" required maxlength="254">
+<div id="with-password"><label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<a class="inline-link" href="/forgot-password.html">Forgot your password?</a></div>
+<p id="code-hint" class="hint" hidden>New here? Your code also sets up your private account.</p>
+<button class="primary" type="submit">Sign in</button>
+</form>
+<button class="secondary access-switch" id="switch-access" type="button">Email me a sign-in code</button>
+<div class="join-row"><a href="/signup.html">Create an account</a></div>
+<details id="confirmation-help"><summary>Need another confirmation email?</summary><form id="resend-form"><label for="resend-email">Email address</label><input id="resend-email" name="email" type="email" autocomplete="email" required><button class="primary" type="submit">Resend confirmation</button></form></details>
+</div>
+<form id="code-form" hidden>
+<p id="code-recipient" class="hint"></p>
+<label for="login-code">One-time code</label>
+<input id="login-code" name="token" type="text" inputmode="numeric" autocomplete="one-time-code" required maxlength="10" pattern="[0-9]{6,10}">
+<button class="primary" type="submit">Verify and continue</button>
+<button class="secondary access-switch" type="button" id="send-again">Send another code</button>
+<button class="secondary access-switch" type="button" id="change-email">Change email or use password</button>
+</form>
+<form id="first-profile" hidden>
+<p class="hint">Your email is verified. Add your name for a private profile. You can choose a public handle later.</p>
+<label for="first-name">Your name</label><input id="first-name" name="name" autocomplete="name" required maxlength="200">
+<button class="primary" type="submit">Save and continue</button>
+</form></section></div></main><footer><span>Made for humans. Made to be yours.</span><span>Not AI, Just I.</span></footer></body></html>

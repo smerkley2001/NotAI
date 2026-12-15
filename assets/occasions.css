@@ -11,3 +11,9 @@
 .occasion-label{margin:12px 0 6px;font-weight:650}.occasion-palette,.occasion-symbols{display:flex;gap:8px;flex-wrap:wrap}.occasion-palette button{width:38px;height:38px;border-radius:50%;border:1px solid #73877d}.occasion-symbols button{display:flex;gap:6px;align-items:center;border-radius:9px;border:1px solid #c8d9d0;padding:6px 9px;background:#fafcf9;color:#163c30}.occasion-symbols :is(svg,img){width:29px;height:29px;object-fit:contain}.occasion-symbols [aria-pressed=true],.occasion-palette [aria-pressed=true]{outline:2px solid #167164;outline-offset:2px}
 .occasion-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:18px;margin:24px 0}.occasion-card{overflow:hidden;border:1px solid #cfdfd7;border-radius:16px;background:white}.occasion-card-copy{padding:18px}.occasion-card-copy h2{margin:0}.occasion-card .shirt-mockup{width:100%;max-width:340px;margin:0 auto}.occasion-card p{color:#40594f}
 @media(max-width:600px){#occasion-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 16px}#occasion-controls label{grid-column:1}#occasion-controls a{grid-column:2;grid-row:1}#occasion-controls select,#occasion-description{grid-column:1/-1;width:100%}}
+
+#featured-occasions{max-width:660px;justify-content:center}
+.occasion-feature{min-height:64px;border-radius:12px;padding:9px 16px;text-align:left;gap:12px}
+.occasion-feature-symbol{width:42px;height:42px;flex-shrink:0}
+.occasion-feature-symbol :is(svg,img){width:28px;height:28px}
+.occasion-feature-copy{display:grid;gap:3px}.occasion-feature-copy strong{font-size:16px}.occasion-feature-copy small{font-size:11px;color:#456458;font-weight:500}

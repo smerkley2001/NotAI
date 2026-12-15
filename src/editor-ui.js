@@ -1,5 +1,7 @@
 import {blankImage} from './garments.js';
 import {client} from './member.js';
+import {shirtPreview,updateShirtPreview} from './proof.js';
+import {choiceLabel} from './garment-choice.js';
 const $=id=>document.getElementById(id);
 const stage=document.querySelector('.stage'),tee=document.querySelector('.tee');
 let personalPhoto=null,photoVersion=0,photoLoading=false;
@@ -37,3 +39,40 @@ $('preview-signin').onclick=event=>{if(!rememberDesign()){event.currentTarget.ta
 client.auth.getSession().then(({data})=>{$('preview-signin').hidden=Boolean(data.session&&!data.session.user?.is_anonymous);});
 
 window.addEventListener('pagehide',()=>{personalPhoto=null;photoVersion++;$('photo-thumb').removeAttribute('src');$('aiImage').removeAttribute('src');$('download-preview').removeAttribute('href');$('download-preview').hidden=true;$('photo-selected').hidden=true;$('photo-consent').checked=false;generatedFor=null;mode(false);$('aiView').disabled=true;$('aiImage').hidden=true;});
+
+// The compact mobile preview remains within the editing panel, so it never
+// covers the checkout button or changes the user's scroll position.
+const narrow=matchMedia('(max-width:800px)'),compact=$('mobile-preview'),expanded=$('expanded-preview');
+let mini=null,large=null,largeSide='front',scheduled=false;
+function updateCompact(){
+  scheduled=false;
+  if(!narrow.matches&&!expanded.open){compact.hidden=true;return;}
+  compact.hidden=!narrow.matches;
+  const d=window.notaiDesigner.previewDesign(),artSrc=$('canonical-art').getAttribute('src');
+  const opts={side:'front',artSrc};
+  if(!mini){mini=shirtPreview(d,opts);$('mobile-preview-image').append(mini);}
+  else updateShirtPreview(mini,d,opts);
+  $('mobile-choice').textContent=choiceLabel(d,d.shirt_color);
+  $('mobile-price').textContent=$('preview-price').textContent;
+  if(expanded.open){
+    const settings={side:largeSide,...(largeSide==='front'?{artSrc}:{})};
+    if(!large){large=shirtPreview(d,settings);$('expanded-image').append(large);}
+    else updateShirtPreview(large,d,settings);
+  }
+}
+function queueCompact(){if(scheduled)return;scheduled=true;queueMicrotask(updateCompact);}
+window.addEventListener('notai:design-changed',queueCompact);
+window.addEventListener('notai:choice-changed',queueCompact);
+narrow.addEventListener('change',queueCompact);
+$('expand-preview').onclick=()=>{largeSide='front';$('expanded-front').setAttribute('aria-pressed','true');$('expanded-back').setAttribute('aria-pressed','false');expanded.showModal();updateCompact();};
+for(const side of ['front','back'])$('expanded-'+side).onclick=()=>{
+  largeSide=side;for(const value of ['front','back'])$('expanded-'+value).setAttribute('aria-pressed',String(value===side));updateCompact();
+};
+$('close-expanded').onclick=$('expanded-return').onclick=()=>expanded.close();
+expanded.addEventListener('close',()=>{$('expand-preview').focus({preventScroll:true});});
+queueCompact();
+const steps=[...document.querySelectorAll('.editor-steps a')];
+function activateStep(index){for(const a of steps){if(Number(a.dataset.step)===index)a.setAttribute('aria-current','step');else a.removeAttribute('aria-current');}}
+for(const a of steps)a.addEventListener('click',()=>activateStep(Number(a.dataset.step)));
+for(const [id,step] of [['personalize-controls',1],['style-controls',2],['review-controls',3]])$(id).addEventListener('focusin',()=>activateStep(step));
+$('review-shirt').addEventListener('click',()=>{if($('shirt-review').open)activateStep(3);});

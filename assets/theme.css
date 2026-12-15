@@ -210,3 +210,52 @@ body[data-page="checkout"] main,main.campaign{margin-top:24px;padding-top:0}
  dialog.fit-dialog{width:calc(100% - 18px);padding:13px}
  .share-card canvas{width:min(180px,100%)}
 }
+
+/* Keep the offer and the first design together at phone widths. */
+.campaign-offer{display:grid;gap:6px;margin:18px 0;font-size:15px;line-height:1.4;color:var(--accent)}
+.campaign-offer>div{display:flex;align-items:baseline;gap:3px 12px;flex-wrap:wrap;font-weight:700}
+.campaign-offer strong{font-size:21px;letter-spacing:-.025em}
+@media(max-width:680px){
+ .campaign-offer{margin:0;gap:3px;font-size:13px;line-height:1.32}
+ .campaign-offer>div{column-gap:8px}
+ .campaign-offer strong{font-size:17px}
+}
+
+.join-row{display:flex;align-items:center;margin:4px 0 8px;font-size:14px}
+.join-row a.page-link{font-weight:700;display:inline-flex;align-items:center;justify-content:center;min-height:44px;width:100%}
+@media(max-width:800px){
+ body:is([data-page=signin],[data-page=signup]) main{margin:14px auto;padding:0 12px}
+ body:is([data-page=signin],[data-page=signup]) .layout{display:block}
+ body:is([data-page=signin],[data-page=signup]) .layout>section:first-child{display:none}
+ body:is([data-page=signin],[data-page=signup]) .layout>.card{padding:20px}
+ body:is([data-page=signin],[data-page=signup]) .form-intro{margin:0 0 10px}
+ body:is([data-page=signin],[data-page=signup]) .layout h2{font-size:24px;line-height:1.17}
+}
+
+.shopping-links{display:flex;gap:0 20px;align-items:center;flex-wrap:wrap;justify-content:center;line-height:1.4;font-size:14px;padding:4px 0}
+.shopping-links a,.shopping-links a.page-link{display:inline-flex;align-items:center;color:var(--accent);min-height:44px;font-weight:650;text-decoration:underline;text-underline-offset:4px}
+footer:has(.shopping-links){flex-wrap:wrap}
+.campaign-delivery{color:var(--muted);font-size:14px;margin:0 0 24px}
+.shop-help h1{font-size:clamp(33px,5vw,60px);letter-spacing:-.045em}
+.shop-help .shopping-links{justify-content:flex-start;margin-bottom:16px}
+.help-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px}
+.help-grid .card{scroll-margin-top:86px;overflow-wrap:anywhere}
+.help-grid .card:target{outline:2px solid var(--accent);outline-offset:2px}
+.help-grid h2{font-size:23px;letter-spacing:-.025em}
+.help-grid p{font-size:15px}
+.help-grid p:last-child{margin-bottom:0}
+.help-grid p a,.campaign-delivery a{color:var(--accent);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.help-grid p a:hover,.campaign-delivery a:hover{text-decoration-thickness:2px}
+@media(max-width:780px){.help-grid{grid-template-columns:1fr}.shop-help{padding:0 14px}.help-grid .card{padding:20px}.shopping-links{column-gap:14px}}
+
+body[data-page=signin] [hidden]{display:none!important}
+body[data-page=signin] .access-switch{display:block;width:100%;margin-top:10px}
+body[data-page=signin] #code-recipient{overflow-wrap:anywhere}
+body[data-page=signin] #login-code{font-size:22px;letter-spacing:.15em;font-variant-numeric:tabular-nums}
+body[data-page=signin] .join-row{margin-top:10px}
+body[data-page=signin] .join-row a.page-link{padding:8px;border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px}
+
+.review-note{overflow-wrap:anywhere;padding-block:10px}
+.review-note p{white-space:pre-wrap;margin:6px 0 12px}
+.shopping-help-copy form textarea{display:block;font:inherit;line-height:1.4;width:100%;padding:10px;border:1px solid var(--border);border-radius:9px;resize:vertical}
+.shopping-help-copy form label{display:block;margin:12px 0}

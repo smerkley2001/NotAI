@@ -1,4 +1,4 @@
-import {landingOccasion} from '../lib/landing-occasion.js';
+import {landingOccasion,landingOffer} from '../lib/landing-occasion.js';
 import {noStore,respondError} from '../lib/server.js';
 import {templates} from '../src/collections.js';
 import {collectionHtml} from '../lib/collection-page.js';
@@ -15,6 +15,6 @@ export default async function handler(req,res){
    if(data&&data.status!=='published'||!page?.starters.length)return unavailable();
    res.setHeader('Content-Type','text/html; charset=utf-8');
    res.setHeader('Referrer-Policy','no-referrer');
-   return res.status(200).send(collectionHtml(page));
+   return res.status(200).send(collectionHtml(page,await landingOffer(page)));
  }catch(error){return respondError(res,error);}
 }

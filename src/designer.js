@@ -573,7 +573,7 @@ document.getElementById('review-shirt').onclick=()=>{
   const invalid=checkLettering();if(invalid){invalid.focus();return;}
   const d=payload();
   if(catalogLoaded&&!catalogPrices.some(v=>garmentId(v)===Number(styleInput.value)&&v.color_key===d.shirt_color&&v.size_key===sizeInput.value)){notify('Choose an available shirt style, color and size before reviewing.',true);sizeInput.focus();return;}
-  if(account?.profile&&!demoActive()){
+  if(account?.profile&&!demoActive()&&!giftReturn){
     document.getElementById('continue-shirt').click();
     return;
   }

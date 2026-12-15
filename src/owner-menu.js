@@ -4,7 +4,8 @@ const groups = [
     ['Orders', '/owner-orders.html'],
     ['Fulfillment desk', '/fulfillment.html'],
     ['Products and sizes', '/owner-products.html'],
-    ['Occasions', '/owner-occasions.html']
+    ['Occasions', '/owner-occasions.html'],
+    ['Storefront performance & stories', '/owner-growth.html']
   ]],
   ['Finances', [
     ['Shop finances', '/finances.html'],

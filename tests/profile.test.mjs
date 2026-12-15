@@ -21,3 +21,5 @@ test('checks password length and confirmation',()=>{
 test('allows a gift return link with a fixed-format bearer token',()=>{assert.equal(safeNext('/gift/'+'a'.repeat(32)),'/gift/'+'a'.repeat(32));assert.equal(safeNext('/gift/../evil'),'/account.html');});
 
 test('owner occasions returns to its editor after sign-in',()=>{assert.equal(safeNext('/owner-occasions.html'),'/owner-occasions.html');});
+
+test('story invitation links retain the authorized order return fragment',()=>{const path='/order.html?id=00000000-0000-4000-8000-000000000123#share-your-story';assert.equal(safeNext(path),path);assert.equal(safeNext(path+'-other'),'/account.html');});

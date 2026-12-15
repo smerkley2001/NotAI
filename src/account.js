@@ -1,3 +1,4 @@
+import {mountEmailPreferences} from './customer-email-ui.js';
 import {giftPath} from './profile.js';
 import {tabRead} from './tab-storage.js';
 import {garmentChoice} from './garment-choice.js';
@@ -18,6 +19,13 @@ const initialHash=new URLSearchParams(location.hash.slice(1));
 const recoveryLink=initialHash.get('type')==='recovery';
 const next=safeNext(new URLSearchParams(location.search).get('next'));
 const giftDestination=giftPath(next);
+const purchaseContinuation=()=>shirtState(null,true)?.draft?.review===true;
+const signupReview=page==='signup'&&purchaseContinuation()&&!giftDestination;
+if(page==='signin'&&purchaseContinuation()&&!giftDestination){
+ const a=document.querySelector('a[href="/signup.html"]');if(a)a.href='/signup.html?next='+encodeURIComponent(next);
+ document.getElementById('purchase-account-note').hidden=false;
+}
+if(signupReview){document.getElementById('quick-profile-note').hidden=false;}
 if(giftDestination){
  for(const link of document.querySelectorAll('a[href="/signup.html"],a[href="/signin.html"]'))
    link.search=new URLSearchParams({next:giftDestination}).toString();
@@ -49,13 +57,14 @@ async function loadProfile(){
  $('greeting').textContent=data?.full_name?`Hello, ${data.full_name}.`:'Make yourself at home.';
  $('profile-form').hidden=false;
  $('account-content').hidden=false;
- if(!data)message(giftDestination||giftPath(user.user_metadata?.gift_return)?'Finish your profile to choose a shirt for your gift.':'Finish your profile to get ready for your first design.');
+ if(!data){const details=$('optional-network');if(details)details.open=false;$('profile-form').querySelector('[type=submit]').textContent='Save profile';message(giftDestination||giftPath(user.user_metadata?.gift_return)?'Finish your profile to choose a shirt for your gift.':'Your name is all we need. You can add your public handle and network preferences later.');}else {$('optional-network').open=true;}
 }
 bind('signup-form',async f=>{
  const password=validatePassword(f.get('password'),f.get('confirm'));
  const name=validateProfile({full_name:f.get('name'),handle:'',network_visibility:'private'}).full_name;
  const continuation=shirtState(null,true);
- const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(giftDestination?{gift_return:giftDestination}:{}),...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
+ const quick=signupReview&&f.has('quick-profile');
+ const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(quick?{notai_quick_profile:true}:{}),...(giftDestination?{gift_return:giftDestination}:{}),...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
  if(error)throw error;
  if(data.user?.identities?.length)scopeShirt(continuation,data.user.id);
  if(data.session){location.assign('/account.html');return;}
@@ -142,6 +151,17 @@ async function initialize(){
   if(!user){routeLogin();return;}
   await loadProfile();
   if(writesEnabled){
+    // Only a verified user who explicitly requested quick setup can create their own private profile.
+    // This uses the existing profile insert policy and never overwrites an existing profile.
+    if(!profile&&user.email_confirmed_at&&user.user_metadata?.notai_quick_profile===true&&!giftPath(user.user_metadata?.gift_return)){
+      try{
+        const fields=validateProfile({full_name:user.user_metadata.full_name,handle:'',network_visibility:'private'});
+        const created=await client.from('profiles').insert({...fields,auth_user_id:user.id}).select('id').single();
+        if(created.error&&created.error.code!=='23505')throw created.error;
+        await loadProfile();
+        if(profile){await bindShirt(client,user,shirtState(user.id,true));const dest=await resumeShirt(client);if(dest){location.assign(dest);return;}}
+      }catch{message('Your email is confirmed. Continue by saving your name below.');}
+    }
     await bindShirt(client,user,shirtState(user.id,!profile));
     if(profile){
       const destination=await resumeShirt(client);
@@ -152,6 +172,7 @@ async function initialize(){
     }
   }
   importPanel();
+  if(profile)mountEmailPreferences($('account-content'),client,writesEnabled).catch(()=>{});
  }
  if(page==='reset'){
   recovery=recovery||Boolean(recoveryLink&&data.session&&user);

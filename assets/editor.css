@@ -240,3 +240,16 @@
 .editor-page .preview-extras #download-preview{margin:10px 0}
 .editor-page .shopping-help-copy .secondary{cursor:pointer}
 @media(max-width:800px){.editor-page .panel #l1,.editor-page .panel #l2{scroll-margin-block-start:110px}.editor-page .preview-choice{max-width:135px}}
+
+.inspiration-open{width:100%;margin:10px 0 0;cursor:pointer}
+dialog.inspiration-dialog{width:min(900px,calc(100% - 20px));max-width:none}
+.inspiration-filters{display:grid;grid-template-columns:1fr 1.5fr;gap:10px}
+.inspiration-filters label{margin:0;min-width:0}.inspiration-filters input,.inspiration-filters select{width:100%;min-width:0}
+.inspiration-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:12px;margin:12px 0}
+.inspiration-card{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:12px;padding:10px;background:white;min-width:0}
+.inspiration-card h3,.inspiration-card p{margin:0}.inspiration-card h3{font-size:15px}.inspiration-card p{font-size:12px;line-height:1.45;color:var(--muted)}
+.inspiration-card .shirt-mockup{width:100%;max-width:210px}.inspiration-card button{margin-top:auto;min-height:44px;cursor:pointer}
+.design-guidance{border:1px solid #d7c89f;background:#fcf9ef;border-radius:12px;padding:12px;margin:18px 0 0}
+.design-guidance h3{font-size:15px;margin:0 0 5px}.design-guidance p{font-size:13px;line-height:1.5;margin:6px 0}
+.guidance-colors{display:flex;flex-wrap:wrap;gap:6px}.guidance-colors button{display:grid;justify-items:center;gap:3px;padding:6px;min-height:44px;cursor:pointer}.guidance-colors span{width:26px;height:26px;border-radius:50%;border:1px solid var(--border)}.guidance-colors small{font-size:10px}
+@media(max-width:420px){.inspiration-results{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.inspiration-filters{grid-template-columns:1fr}.inspiration-card{padding:7px}.inspiration-card h3{font-size:13px}.inspiration-card button{padding:7px;font-size:12px}}

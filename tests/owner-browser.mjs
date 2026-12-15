@@ -26,7 +26,7 @@ const menu=page.getByRole('navigation',{name:'Owner menu'});
 const toggle=menu.getByRole('button',{name:'Owner menu'});
 await toggle.click();
 assert.deepEqual(await menu.locator('a').evaluateAll(links=>links.map(a=>a.pathname+a.hash)),[
-  '/owner.html','/owner-orders.html','/fulfillment.html','/owner-products.html','/owner-occasions.html',
+  '/owner.html','/owner-orders.html','/fulfillment.html','/owner-products.html','/owner-occasions.html','/owner-growth.html',
   '/finances.html','/finance-entry.html','/owner-shipping.html','/owner-payments.html','/owner-access.html'
 ]);
 await menu.getByRole('link',{name:'Products and sizes'}).click();

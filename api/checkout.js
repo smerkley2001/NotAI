@@ -1,3 +1,4 @@
+import {linkMeasuredCheckout} from '../lib/growth-measurement.js';
 import {checkoutSession} from '../lib/checkout-session.js';
 import {availableSelection} from '../lib/checkout-selection.js';
 import {settings,readiness,orderAccess} from '../lib/shop.js';
@@ -23,5 +24,6 @@ export default async function handler(req,res){noStore(res);if(req.method!=='POS
    throw Object.assign(new Error('This order was reserved at a different price. Open it to review the saved total.'),{status:409,checkout_state:'finished',order_id:o.id});
  }
  const session=await checkoutSession({store,payments:stripe(),user,body:b,order:o,returnOrigin});
+ await linkMeasuredCheckout(store,o.id,b.analytics_session);
  res.status(200).json({url:session.url,order_id:o.id});
  }catch(e){if(e.checkout_state)return res.status(e.status).json({error:e.message,checkout_state:e.checkout_state,...(e.order_id?{order_id:e.order_id}:{})});respondError(res,e);}}

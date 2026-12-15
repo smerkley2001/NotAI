@@ -148,5 +148,17 @@ export function occasionEditor({read,change,edited,customWords}){
       if(incoming.has('occasion')){hint.hidden=false;hint.textContent='Could not load this occasion. Refresh to try again. Your design is safe.';}
     }
   }
-  return {init,render};
+  async function choosePublishedIdea(slug,index){
+    const summary=published.find(o=>o.slug===slug);
+    if(!summary)throw Error('This collection is no longer available.');
+    const full=await loadCollection(summary),idea=full.starters[index];
+    if(!idea)throw Error('This idea is no longer available.');
+    // Confirm all replacements before changing any draft fields.
+    const d=read(),suggested=ideaDesign(full,idea);
+    if(customWords()&&(d.line1!==idea.line1||d.line2!==idea.line2)&&!confirm('Use this collection idea and replace your two lines and symbol?'))return false;
+    if(!permitted(full,d.shirt_color)&&!confirm('This collection uses different shirt colors. Switch to '+suggested.shirt_color+'?'))return false;
+    if(d.occasion?.id!==full.id&&d.occasion?.symbol?.image&&!confirm('Replace your current custom occasion artwork with this collection’s symbol?'))return false;
+    change({...suggested,font_key:d.font_key,shirt_color:permitted(full,d.shirt_color)?d.shirt_color:suggested.shirt_color});render();return true;
+  }
+  return {init,render,choosePublishedIdea};
 }

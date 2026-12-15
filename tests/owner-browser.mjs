@@ -99,11 +99,17 @@ await context.route('**/api/fulfillment?errors=*',route=>route.fulfill({json:{er
 }]}}));
 
 const layout={image:'/shirt-black-front.png',background:null,color:'#fff',aspect:0.8,overlay:false,left:25,top:30,width:50,height:45};
+function requestView(page){
+ const count=buyerRequests.length?51:0;
+ return {requests:page===1?buyerRequests:[{...buyerRequests[0],id:order,order_number:92,reason:'delivery'}],
+   requestPage:{total:count,page,pages:count?3:1,page_size:25}};
+}
+await context.route('**/api/fulfillment?requests=*',route=>route.fulfill({json:requestView(Number(new URL(route.request().url()).searchParams.get('requests')))}));
 await context.route('**/api/fulfillment',async route=>{
- if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue,preparing],requests:buyerRequests}});
+ if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue,preparing],...requestView(1)}});
  const b=route.request().postDataJSON();deskActions.push(b);
  if(b.action==='answer_request'){
-   assert.equal(b.request_id,shirt);assert.equal(b.order_id,order);assert.equal(b.reply,'We reviewed this.');
+   assert.equal(b.decision,'declined');assert.equal(b.request_id,shirt);assert.equal(b.order_id,order);assert.equal(b.reply,'We reviewed this.');
    buyerRequests=[];return route.fulfill({json:{answered:true}});
  }
  if(b.action==='preview_print_files')return route.fulfill({json:{units:quote.units}});
@@ -141,7 +147,16 @@ assert.equal(deskActions.length,0);
 await page.getByText('Order #42 · Cancellation before production').click();
 await page.getByText('Please stop printing.').waitFor();
 await page.getByLabel('Response for customer').fill('We reviewed this.');
-await page.getByRole('button',{name:'Post response and close request'}).click();
+const requestPager=page.getByRole('form',{name:'Customer request pages'});
+await requestPager.getByRole('spinbutton').fill('3');await requestPager.getByRole('spinbutton').press('Enter');
+await page.getByText('Order #92 · Order or delivery question').waitFor();
+await requestPager.getByRole('spinbutton').fill('1');await requestPager.getByRole('spinbutton').press('Enter');
+await page.getByText('Order #42 · Cancellation before production').click();
+assert.equal(await page.getByLabel('Response for customer').inputValue(),'We reviewed this.');
+const decline=page.getByRole('button',{name:'Decline cancellation and reply'});
+await decline.click();assert.equal(deskActions.length,0);
+await page.getByLabel(/declining this cancellation/).check();
+await decline.click();
 await page.getByText('Response posted on order #42.').waitFor();
 assert.deepEqual(deskActions.map(b=>b.action),['answer_request']);
 assert.equal(buyerRequests.length,0);

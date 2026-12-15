@@ -18,7 +18,7 @@ async function previewBase(color,style){
   return canvas.toDataURL('image/png');
 }
 let generatedFor=null,pending=false,generation=0;
-function mode(ai){const available=generatedFor===signature();const show=ai&&(pending||available);$('aiResult').hidden=!show;tee.hidden=show;$('designView').setAttribute('aria-pressed',String(!show));$('aiView').setAttribute('aria-pressed',String(show));$('preview-kind').textContent=show?(pending?'Creating AI preview':'AI illustration'):'Live design';document.querySelector('.tabs').hidden=show;}
+function mode(ai){const available=generatedFor===signature();const show=ai&&(pending||available);$('aiResult').hidden=!show;tee.hidden=show;$('designView').setAttribute('aria-pressed',String(!show));$('aiView').setAttribute('aria-pressed',String(show));$('preview-kind').textContent=show?(pending?'Creating AI preview':'AI illustration'):'Live design';document.getElementById('mockup-tools').hidden=show;$('mockup-caption').hidden=show;}
 function counts(){$('word-count').textContent=`First line ${Array.from($('l1').value).length}/32 · Second line ${Array.from($('l2').value).length}/32`;}
 $('designView').onclick=()=>mode(false);$('aiView').onclick=()=>mode(true);
 for(const id of ['frontBtn','backBtn'])$(id).addEventListener('click',()=>mode(false));

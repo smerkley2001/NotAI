@@ -21,3 +21,8 @@
   width: 44%;
   height: auto;
 }
+
+/* Garment-only images have a higher neckline and wider printable torso than
+   the representative model photos. Keep visual placement separate from proofs. */
+.shirt-mockup[data-mockup-kind="garment"] .shirt-photo{transform:none}
+.shirt-mockup[data-mockup-kind="garment"] .mockup-art{top:24%;left:50%;width:39%}

@@ -14,7 +14,7 @@ try{
  await context.addInitScript(({user,jwt})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify({access_token:jwt,refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user})),{user,jwt});
  let design={id:id(3),revision_number:1,line1:'My own words',line2:'Made for me',font_key:'modern',icon_key:'soccer',shirt_color:'black',accent_color:'#22b8ff'},giftChoice,checkoutBody;
  const variants=[];
- for(const product of [71,12,438])for(const color of ['black','red','sport-grey'])for(const size of ['M','5XL'])variants.push({id:id(100+variants.length),sku:'PF-'+product+'-'+color+'-'+size,product_name:'Test garment '+product,provider_product_id:product,color_key:color,size_key:size,price_minor:(product===71?2799:2599)+(size==='5XL'?800:0),currency:'USD',active:true,measurements:{'Chest width (in)':size==='M'?20:32},fit_notes:'Test fit',fulfillment_provider:'Printful',provider_variant_id:String(1000+variants.length)});
+ for(const product of [71,12,438])for(const color of ['black','red','royal','forest-green','sport-grey'])for(const size of ['M','5XL'])variants.push({id:id(100+variants.length),sku:'PF-'+product+'-'+color+'-'+size,product_name:'Test garment '+product,provider_product_id:product,color_key:color,size_key:size,price_minor:(product===71?2799:2599)+(size==='5XL'?800:0),currency:'USD',active:true,measurements:{'Chest width (in)':size==='M'?20:32},fit_notes:'Test fit',fulfillment_provider:'Printful',provider_variant_id:String(1000+variants.length)});
  await context.route('https://fonts.googleapis.com/**',r=>r.abort());
  await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async r=>{
    const req=r.request(),u=new URL(req.url()),name=u.pathname.split('/').pop();let body=[];
@@ -35,15 +35,38 @@ try{
  await context.route('**/api/owner-access',r=>r.fulfill({json:{owner:true}}));
  await context.route('**/api/owner?*',r=>r.fulfill({json:{readiness:{database:true},variants}}));
  await context.route('**/api/checkout',r=>{checkoutBody=r.request().postDataJSON();return r.fulfill({status:503,json:{error:'Test checkout stopped before payment'}});});
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
    await page.setViewportSize({width,height:950});await page.goto('http://127.0.0.1:4188/');
    await page.waitForFunction(()=>document.querySelector('#shirt-style option').textContent.includes('from'));
-   await page.locator('#shirt-style').selectOption('12');await page.locator('#shirts [data-color="sport-grey"]').click();
+   await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();await page.locator('#shirts [data-color="sport-grey"]').click();
    await page.locator('#shirt-size').selectOption('5XL');await page.locator('#l1').fill('My own words');
    assert.match(await page.locator('#preview-price').innerText(),/33\.99/);
+   await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model'&&document.getElementById('shirtPhoto').src.endsWith('/assets/garments/sport-grey-front.png'));
+   assert.equal(await page.locator('#shirt-style').inputValue(),'12');
+   await page.locator('#backBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
+   await page.locator('#garment-view').click();assert.equal(await page.locator('.tee').getAttribute('data-mockup-kind'),'garment');
    assert.ok((await page.locator('#shirtPhoto').getAttribute('src')).startsWith('data:image/svg+xml'));
+   await page.locator('#model-view').click();await page.locator('#frontBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
+   assert.equal(await page.locator('#l1').inputValue(),'My own words');
+   for(const color of ['red','royal','forest-green','sport-grey']){
+   await page.locator('#shirts [data-color="'+color+'"]').click();
+   for(const side of ['front','back']){
+     await page.locator('#'+side+'Btn').click();
+     await page.waitForFunction(({color,side})=>document.getElementById('shirtPhoto').src.endsWith('/assets/garments/'+color+'-'+side+'.png'),{color,side});
+     const [r,g,b]=await page.locator('#shirtPhoto').evaluate(async image=>{
+       await image.decode();
+       const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+       const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+       return Array.from(ctx.getImageData(192,240,1,1).data);
+     });
+     assert.ok(color==='red'?r>3*g&&r>3*b:color==='royal'?b>1.5*g&&b>2*r:color==='forest-green'?g>1.4*r&&g>1.3*b:Math.max(r,g,b)-Math.min(r,g,b)<16&&r>100,'Selected '+color+' garment must match its color on '+side);
+   }
+   }
+   await page.locator('#shirts [data-color="sport-grey"]').click();
+   await page.locator('#frontBtn').click();
+   await page.waitForFunction(()=>document.getElementById('shirtPhoto').src.endsWith('/assets/garments/sport-grey-front.png'));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   await page.locator('#shirt-style').scrollIntoViewIfNeeded();await page.screenshot({path:'../garment-'+width+'.png'});
+   await page.locator('#garment-choices').scrollIntoViewIfNeeded();await page.screenshot({path:'../garment-'+width+'.png'});
  }
  let previewBody;
  await context.route('**/api/generate-preview',async route=>{
@@ -97,7 +120,7 @@ try{
  assert.equal(checkoutBody.request_key,initialKey);
  assert.match(initialKey,/^[a-f0-9-]{36}$/);
  await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);await page.locator('select').selectOption(soft.id);await page.getByRole('button',{name:'Share this choice with the giver'}).click();assert.equal(giftChoice.p_variant,soft.id);
- await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/3 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/3 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
+ await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/5 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/5 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
  // The saved Softstyle is no longer sold in this color. A replacement requires a choice.
  await context.route('**/rest/v1/product_variants?*',route=>route.fulfill({json:variants.filter(v=>v.provider_product_id!==12)}));
  await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3));

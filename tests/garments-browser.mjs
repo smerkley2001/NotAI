@@ -139,6 +139,12 @@ try{
  await page.getByText('Test checkout stopped before payment').waitFor();
  assert.equal(checkoutBody.request_key,initialKey);
  assert.match(initialKey,/^[a-f0-9-]{36}$/);
+ await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3)+'&variant='+classic.id+'&quantity=2&credit=true');
+ await page.waitForSelector('#variant');
+ assert.equal(await page.locator('#garment-style').inputValue(),'438');
+ assert.equal(await page.locator('#variant').inputValue(),classic.id);
+ assert.equal(await page.locator('#quantity').inputValue(),'2');
+ assert.equal(await page.locator('#use-credit').isChecked(),true);
  await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);assert.equal(await page.locator('select').inputValue(),soft.id);
  await page.getByRole('link',{name:'Create my design'}).click();
  await page.waitForFunction(()=>document.querySelector('#shirt-style option').textContent.includes('from'));

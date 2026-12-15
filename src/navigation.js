@@ -4,7 +4,7 @@ const demoPage=path==='/try.html';
 let demo=false;try{demo=sessionStorage.getItem('notai-demo')==='true';}catch{}
 const tab=new URLSearchParams(location.search).get('tab')||'account';
 const pageKey=demoPage?tab:document.body.dataset.page||'designer';
-const customerPages=new Set(['designer','account','designs','orders','order','credits','network','shares','gifts','gift','signup','signin','proof','checkout','occasions','sizes','shirt','share','stories','email-preferences','forgot-password','reset-password']);
+const customerPages=new Set(['designer','collection','account','designs','orders','order','credits','network','shares','gifts','gift','signup','signin','proof','checkout','occasions','sizes','shirt','share','stories','email-preferences','forgot-password','reset-password']);
 if(customerPages.has(pageKey)&&!document.querySelector('.owner-layout'))document.body.classList.add('customer-facing');
 const href=(key,url)=>demo&&key!=='sizes'?'/try.html?tab='+key:url;
 function link(label,url,key){const a=document.createElement('a');a.textContent=label;a.href=url;a.className='nav-button';if(key===pageKey){a.setAttribute('aria-current','page');}return a;}
@@ -21,9 +21,9 @@ const host=document.querySelector('main')||document.querySelector('.wrap');
 if(host&&guides[pageKey]&&!demoPage&&!['designer','proof','checkout'].includes(pageKey)){const section=document.createElement('section');section.className='page-guide';const strong=document.createElement('strong');strong.textContent=guides[pageKey][0];const p=document.createElement('p');p.textContent=guides[pageKey][1];section.append(strong,p);host.prepend(section);}
 if(host&&['proof','checkout'].includes(pageKey)){
  const progress=document.createElement('nav');progress.className='purchase-progress';progress.setAttribute('aria-label','Purchase steps');
- for(const [i,label] of ['Personalize','Review print proof','Secure checkout'].entries()){
+ for(const [i,label] of ['Personalize','Review & order','Secure payment'].entries()){
    const span=document.createElement('span');span.textContent=(i+1)+'. '+label;
-   if(i===(pageKey==='proof'?1:2))span.setAttribute('aria-current','step');progress.append(span);
+   if(i===1)span.setAttribute('aria-current','step');progress.append(span);
  }
  host.prepend(progress);
 }
@@ -35,4 +35,4 @@ const actions=document.querySelector('.demo-actions');const demoContent=document
 // Discover owner controls from protected membership, never from editable profile metadata.
 if(!demo)import('./member.js').then(async({client})=>{const {data}=await client.auth.getSession();if(!data.session||data.session.user.is_anonymous)return;const r=await client.from('shop_owners').select('auth_user_id').eq('auth_user_id',data.session.user.id).maybeSingle();if(!r.error&&r.data){const group=document.querySelector('.nav-secondary');if(group)group.append(link('Owner dashboard','/owner.html','owner'));}}).catch(()=>{});
 
-if(!demo&&!demoPage&&['designer','proof','checkout','occasions','shirt','share','stories','sizes'].includes(pageKey))mountMeasurement();
+if(!demo&&!demoPage&&['designer','collection','proof','checkout','occasions','shirt','share','stories','sizes'].includes(pageKey))mountMeasurement();

@@ -1,3 +1,4 @@
+import {shareCard} from './share-card.js';
 import {measure,measuredSession,measureScan} from './growth-client.js';
 import {attachSizeGuide} from './size-guide.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
@@ -30,7 +31,13 @@ async function publicPage(){let keepOnAccount=false;const t=token();const rpc=mo
      if(data.session?.user)await bindShirt(client,data.session.user,scan).catch(()=>{});
      else keepOnAccount=true;
    }}
- if(r.data.design){const d=validateDesign(r.data.design);root.append(proofImage(d),button('Make my own version',()=>draft(d)));}
+ if(r.data.design){
+   const d=validateDesign(r.data.design);
+   const make=button('Make my own version',()=>draft(d));make.className='primary';
+   const proof=el('details',undefined,'exact-proof');
+   proof.append(el('summary','See front artwork'),proofImage(d));
+   root.append(make,shirtPreviewPair(d),proof);
+ }
  const occasion=r.data.occasion||r.data.design?.occasion;
  if(occasion?.slug)root.append(link('Explore '+occasion.name,'/occasions.html?slug='+encodeURIComponent(occasion.slug)));
  root.append(link('Start my own design','/'));
@@ -52,7 +59,7 @@ function reviewCard(d,choice,{proofOpen=false}={}){
   const exact=el('details',undefined,'exact-proof');exact.open=proofOpen;
   exact.append(el('summary','Exact front and back print artwork'),el('p','These are the print proofs. The unique QR is assigned when you order.','meta'),exactProofPair(d));
   card.append(el('h2','Your one-of-a-kind shirt'),selection,pair,el('p','Representative garment mockups; fit and color may vary.','meta'),exact);
-  return {card,selection,pair};
+  return {card,selection,pair,exact};
 }
 function costRows(entries){
   const list=el('dl',undefined,'cost-rows');
@@ -62,6 +69,7 @@ function costRows(entries){
 function revisionUrl(path,revision,choice,design){
   const query=new URLSearchParams({revision});
   if(design)query.set('design',design);
+  if(params.get('surprise')==='1'&&!params.has('gift'))query.set('surprise','1');
   if(choice.preferred_style)query.set('style',String(choice.preferred_style));
   if(choice.preferred_size)query.set('size',choice.preferred_size);
   return path+'?'+query;
@@ -95,8 +103,22 @@ async function checkout(){const account=await member();if(!account){login(locati
    }
    catalog.data=catalog.data.filter(v=>occasion.garment_colors.includes(v.color_key));
  }const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};const review=reviewCard(d,choice);root.append(review.card);
+ const surprise=params.get('surprise')==='1'&&!params.get('gift');
+ let editLink;
  if(!params.get('gift')){
-   const gift=el('details',undefined,'shopping-help gift-option');gift.append(el('summary','Buying for someone else?'),el('p','Let them choose their words and size. You review their design and pay. Their shirt grows their Human Network.'),link('Create a gift invitation','/gifts.html'));root.append(gift);
+   const actions=el('div',undefined,'card-actions');
+   if(uuidPattern.test(r.data.design_id||'')){
+     editLink=link('Edit this design',revisionUrl('/index.html',id,choice,r.data.design_id));
+     actions.append(editLink);
+   }
+   if(r.data.revision_number)actions.append(el('small','Saved version '+r.data.revision_number,'meta'));
+   review.card.append(actions);
+   review.exact.append(button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')));
+ }
+ if(surprise){
+   review.card.append(el('p','A surprise gift · Enter their address at payment or have it sent to you. You can give them the shirt’s QR from Human Network after payment.','gift-instructions'));
+ }else if(!params.get('gift')){
+   const gift=el('details',undefined,'shopping-help gift-option');gift.append(el('summary','Buying for someone else?'),el('p','Let them choose their words and size. You review their design and pay. Their shirt grows their Human Network.'),link('Create a gift invitation','/gifts.html'));review.card.append(gift);
  }
  if(!shop.ordering_open){root.append(el('p',shop.message),link('Back to my saved designs','/designs.html'),shoppingHelp(shop));notify('Your design is saved. Ordering is currently closed.');return;}if(shop.owner_pilot)root.append(el('p','Owner sample checkout. This is a real purchase. Printful production requires your approval.','card'));
  if(!variants.data.length){
@@ -117,7 +139,7 @@ async function checkout(){const account=await member();if(!account){login(locati
          const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,
            p_name:'My '+color+' shirt',p_design:{...validateDesign({...d,shirt_color:color}),...choice}});
          if(saved.error)throw saved.error;
-         location.assign(revisionUrl('/proof.html',saved.data.revision_id,choice));
+         location.assign(revisionUrl('/checkout.html',saved.data.revision_id,choice));
        }));
      }
      colors.append(choices,link('Back to my saved designs','/designs.html'));
@@ -182,8 +204,47 @@ async function checkout(){const account=await member();if(!account){login(locati
  selectStyle();style.disabled=!!params.get('gift');
  const wearers=el('p','Each shirt has its own QR. After payment, you can give an individual shirt to its wearer from Human Network.');
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
- const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(el('h2','Confirm your order'),styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,summary,creditLabel,cl,el('p','Tax and any applied credit are finalized by Stripe. Your order is confirmed only after payment.'+(params.get('gift')?' Enter the recipient’s delivery address in secure checkout.':''),'meta'),feedback,submit,el('p','Secure payment through Stripe.','checkout-secure'),shoppingHelp(shop));if(shop.fulfillment_note)form.insertBefore(el('p',shop.fulfillment_note,'meta'),summary);const layout=el('div',undefined,'purchase-layout');layout.append(review.card,form);root.append(layout);measure('checkout_view');
- attachSizeGuide(form.querySelectorAll('a[href="/sizes.html"]'),style,'Back to checkout');
+ const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(el('h2','Confirm your order'),styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,summary,creditLabel,cl,el('p','Tax and any applied credit are finalized by Stripe. Your order is confirmed only after payment.'+(params.get('gift')?' Enter the recipient’s delivery address in secure checkout.':''),'meta'),feedback,submit,el('p','Secure payment through Stripe.','checkout-secure'),shoppingHelp(shop));if(shop.fulfillment_note)form.insertBefore(el('p',shop.fulfillment_note,'meta'),summary);const layout=el('div',undefined,'purchase-layout');layout.append(review.card,form);root.append(layout);
+ measure('reviewed',{...d,...choice});measure('checkout_view');
+ attachSizeGuide(form.querySelectorAll('a[href="/sizes.html"]'),style,'Back to checkout',{
+   available:v=>!blocked(stock[v.id])&&v.color_key===d.shirt_color&&variants.data.some(row=>row.id===v.id),
+   apply:v=>{
+     if(style.disabled||size.disabled||unlock||params.get('gift')||blocked(stock[v.id]))return false;
+     style.value=String(garmentId(v));style.dispatchEvent(new Event('change'));
+     size.value=v.id;size.dispatchEvent(new Event('change'));return true;
+   }
+ });
+ // A saved revision includes the fabric color. A new color gets its own proof.
+ const colorChoices=el('details',undefined,'shopping-help checkout-colors');
+ const colorOptions=el('div',undefined,'card-actions');
+ colorChoices.append(el('summary','Change color · '+colorLabel(d.shirt_color)),el('p','Choose another color in this style and size to review a new saved copy. Your original stays in My designs. Stock is checked on the new copy.','meta'),colorOptions);
+ if(!params.get('gift')&&!params.get('replaces'))form.insertBefore(colorChoices,ql);
+ function showColors(selected){
+   if(!colorChoices.isConnected)return;
+   const matches=catalog.data.filter(v=>v.color_key!==d.shirt_color&&garmentId(v)===selected.preferred_style&&v.size_key===selected.preferred_size);
+   colorChoices.hidden=!matches.length;
+   const key=selected.preferred_style+'-'+selected.preferred_size;
+   if(colorChoices.dataset.key===key)return;
+   colorChoices.dataset.key=key;
+   colorOptions.replaceChildren();
+   for(const v of matches){
+     const b=button('Save in '+colorLabel(v.color_key)+' · '+money(v.price_minor,v.currency),async()=>{
+       if(unlock)return;
+       requireWrites();
+       lockCheckout();
+       try{
+         const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,
+           p_name:'My '+colorLabel(v.color_key)+' shirt',p_design:{...validateDesign({...d,shirt_color:v.color_key}),...selected}});
+         if(saved.error)throw saved.error;
+         const next=new URL(revisionUrl('/checkout.html',saved.data.revision_id,selected),location.href);
+         if(quantity.validity.valid)next.searchParams.set('quantity',quantity.value);
+         if(credit.checked)next.searchParams.set('credit','true');
+         location.assign(next);
+       }catch(error){unlock?.();throw error;}
+     });
+     b.type='button';colorOptions.append(b);
+   }
+ }
  const replacement=params.get('replaces');
  const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
  // Keep the active request identity even when this browser cannot persist it.
@@ -196,6 +257,8 @@ async function checkout(){const account=await member();if(!account){login(locati
    const chosen=variants.data.find(v=>v.id===size.value);
    const count=Number(quantity.value),validCount=Number.isInteger(count)&&count>=1&&count<=10;
    const selected={preferred_style:chosen?garmentId(chosen):Number(style.value)||null,preferred_size:chosen?.size_key||null};
+   if(editLink)editLink.href=revisionUrl('/index.html',id,selected,r.data.design_id);
+   showColors(selected);
    review.selection.textContent=choiceLabel(selected,d.shirt_color);
    if(selected.preferred_style&&review.pair.dataset.product!==String(selected.preferred_style)){
      review.pair.dataset.product=String(selected.preferred_style);
@@ -230,7 +293,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  // submitted variant, even if the browser restores a different selection.
  let unlock=null;
  function lockCheckout(){
-   const controls=[style,size,quantity,credit,check,submit].filter(input=>!input.disabled);
+   const controls=[style,size,quantity,credit,check,submit,...colorOptions.children].filter(input=>!input.disabled);
    const label=submit.textContent;
    for(const input of controls)input.disabled=true;
    submit.textContent='Opening secure checkout…';
@@ -307,8 +370,8 @@ async function checkout(){const account=await member();if(!account){login(locati
    }
  };
 }
-async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:message.value,p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');root.append(out);notify('Invitation created. Copy the link and share it with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
- const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),el('p',g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
+async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:message.value,p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');root.append(out,button('Make a private gift card',()=>shareCard({gift:true,invite:r.data})));notify('Invitation created. Copy the link and share it with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
+ const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),el('p',g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(g.status==='invited')c.append(button('Make a private gift card',()=>shareCard({gift:true,invite:g.token})));if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
 async function gift(){const t=token();tabWrite('notai-gift-return',t);const r=await client.rpc('read_gift',{p_token:t});if(r.error)throw r.error;if(!r.data)throw new Error('This invitation is unavailable.');root.append(el('p',r.data.message),el('p','Choose a shirt design that feels like you. Your chosen design will be shared with the gift giver. The giver can pay after you choose. Your choice is shared only with the giver.'),link('Create my design','/index.html?gift='+t));if(r.data.status!=='invited'){notify('This invitation has already received a design.');return;}const account=await member();if(!account){const sign=link('Sign in to choose a design','/signin.html?next='+encodeURIComponent('/gift/'+t));root.append(sign);notify('Sign in to keep your design and gift choice in your own account.');return;}
  if(!account.profile){
    root.append(link('Complete my profile to choose a shirt','/account.html?next='+encodeURIComponent('/gift/'+t)));

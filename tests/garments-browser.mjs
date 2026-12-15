@@ -88,8 +88,8 @@ try{
  assert.equal(previewBody.shirtColor,'sport-grey');
  assert.match(previewBody.baseImageDataUrl,/^data:image\/png;base64,iVBOR/);
  await page.locator('#designView').click();
- await page.locator('#review-shirt').click();assert.match(await page.locator('#review-choice').innerText(),/Gildan 64000.*5XL/);
- await page.locator('#continue-shirt').click();await page.waitForURL('**/proof.html?**');assert.equal(new URL(page.url()).searchParams.get('style'),'12');
+ await page.locator('#review-shirt').click();
+ await page.waitForURL('**/checkout.html?**');assert.equal(new URL(page.url()).searchParams.get('style'),'12');
  await context.addInitScript(()=>{
    if(['/checkout.html','/index.html','/gift/'+('a'.repeat(32))].includes(location.pathname)){
      Object.defineProperty(window,'sessionStorage',{get(){throw new DOMException('Storage blocked','SecurityError');}});
@@ -110,7 +110,7 @@ try{
  await page.locator('#save-design').click();
  await page.getByRole('status').filter({hasText:'Design saved as version'}).waitFor();
  await page.locator('#proof-link').click();
- await page.getByRole('link',{name:'Continue to checkout'}).click();await page.waitForSelector('#garment-style');
+ await page.waitForSelector('#garment-style');assert.equal(await page.locator('.exact-proof-pair img').count(),2);
  assert.equal(await page.locator('#garment-style').inputValue(),'12');
  const soft=variants.find(v=>v.provider_product_id===12&&v.color_key==='sport-grey'&&v.size_key==='5XL');assert.equal(await page.locator('#variant').inputValue(),soft.id);
  await page.locator('#confirm-proof').check();await page.locator('#garment-style').selectOption('438');assert.equal(await page.locator('#confirm-proof').isChecked(),false);

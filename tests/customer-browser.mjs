@@ -71,12 +71,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByRole('button',{name:'Review in Black'}).isEnabled(),true);
  assert.equal(savedCopy,null);
  saveUnavailable=false;await page.getByRole('button',{name:'Review in Black'}).click();
- await page.waitForURL('**/proof.html?revision='+alternateRevision+'&size=2XL');
- await page.getByRole('link',{name:'Continue to checkout'}).waitFor();
+ await page.waitForURL('**/checkout.html?revision='+alternateRevision+'&size=2XL');
+ await page.locator('.purchase-form').waitFor();
  assert.deepEqual(savedCopy,{p_design_id:null,p_expected_revision:0,p_name:'My black shirt',
    p_design:{line1:design.line1,line2:design.line2,font_key:design.font_key,icon_key:design.icon_key,
      shirt_color:'black',accent_color:design.accent_color,preferred_size:'2XL'}});
- await page.getByRole('link',{name:'Continue to checkout'}).click();
  await sizePicker.waitFor();assert.equal(await sizePicker.inputValue(),largeVariant);
  // Unavailable gift colors require the recipient's choice, and an empty catalog has a usable return path.
  await page.goto('http://127.0.0.1:4175/checkout.html?revision='+revision+'&gift='+token+'&variant='+variant);
@@ -103,6 +102,8 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.getByRole('button',{name:'Hide connections inspired by @another_human'}).click();assert.equal(await page.getByText('@third_human',{exact:true}).isVisible(),false);await page.getByLabel('The story behind this shirt').fill('My changed story');await page.getByLabel('Show my story').check();await page.getByRole('button',{name:'Save shirt privacy'}).click();await page.getByRole('status').filter({hasText:'privacy settings saved'}).waitFor();assert.equal(settings.p_story_public,true);assert.equal(settings.p_design_public,false);await page.screenshot({path:path.join(tmpdir(),'notai-network-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.goto('http://127.0.0.1:4175/gifts.html');await page.getByLabel('Message for your recipient').fill('Your choice!');await page.getByRole('button',{name:'Create gift invitation'}).click();await page.getByRole('textbox',{name:'Gift invitation link'}).waitFor();
+ await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
+ assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
  await page.goto('http://127.0.0.1:4175/gift/'+token);await page.getByRole('button',{name:'Share this choice with the giver'}).click();await page.getByRole('status').filter({hasText:'giver can now review'}).waitFor();assert.equal(gifted,true);
  await page.goto('http://127.0.0.1:4175/order.html?id='+order);await page.getByText('TRACK123',{exact:false}).waitFor();await page.getByRole('link',{name:'Order another size'}).waitFor();
  const units=page.locator('.handoff-statuses>div');

@@ -65,5 +65,9 @@ export async function resumeShirt(client){
   const query=new URLSearchParams(proof?{revision:data.review_revision}:{design:data.design_id});
   if(shirtSizes.includes(data.size))query.set('size',data.size);
   if(garmentFor(data.style))query.set('style',String(data.style));
-  return (proof?'/proof.html?':'/index.html?')+query;
+  // Surprise is a local presentation hint. Only a real gift token locks a
+  // recipient variant or affects fulfillment and network ownership.
+  const local=read('sessionStorage','notai-unsaved-design');
+  if(local?.surprise===true&&!local.account_id&&!local.design_id)query.set('surprise','1');
+  return (proof?'/checkout.html?':'/index.html?')+query;
 }

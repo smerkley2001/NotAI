@@ -20,8 +20,10 @@ export function safeNext(value) {
  if(typeof value==='string'&&/^\/fulfillment\.html\?payment=all&production=all#[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value))return value;
  if(typeof value==='string'&&/^\/index\.html\?[^#\\]{1,220}$/.test(value)){
    const query=new URLSearchParams(value.slice(value.indexOf('?')+1));
-   if(uuidPattern.test(query.get('design')||'')&&[...query].every(([k,v])=>
+   if(!(query.has('gift')&&query.has('surprise'))&&
+      (uuidPattern.test(query.get('design')||'')||query.size===1&&(query.has('gift')||query.has('surprise')))&&[...query].every(([k,v])=>
      query.getAll(k).length===1&&((['design','revision'].includes(k)&&uuidPattern.test(v))||
+     (k==='surprise'&&v==='1')||(k==='gift'&&/^[a-f0-9]{32}$/.test(v))||
      (k==='size'&&shirtSizes.includes(v))||(k==='style'&&garments.some(g=>String(g.id)===v)))))
      return '/index.html?'+query;
  }
@@ -32,6 +34,8 @@ export function safeNext(value) {
    const allowed = {
      revision: v => uuidPattern.test(v),
      variant: v => uuidPattern.test(v),
+     surprise: v => v==='1'&&!params.has('gift')&&!params.has('replaces'),
+     replaces: v => path.pathname==='/checkout.html'&&uuidPattern.test(v)&&params.has('variant'),
      size: v => shirtSizes.includes(v),
      style: v => garments.some(garment => String(garment.id) === v),
      gift: v => /^[a-f0-9]{32}$/.test(v),

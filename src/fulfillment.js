@@ -1,3 +1,4 @@
+import {packageTrackingUrl} from './shipment-tracking.js';
 import {deskRequests} from './order-help.js';
 import {safeNext} from './profile.js';
 import {fabricColor} from './garments.js';
@@ -310,6 +311,72 @@ function disputeDetails(d){
   box.append(el('p',disputed.format(d.amount_minor/units)+' · '+d.status.replaceAll('_',' ')+(d.evidence_due?' · Evidence due '+new Date(d.evidence_due).toLocaleString():'')),link);
   return box;
 }
+function packageControls(order,pkg,index){
+  const block=el('section',null,'review-note');
+  const label='Package '+(index+1);
+  block.append(el('strong',[label,pkg.carrier,pkg.tracking_number].filter(Boolean).join(' · ')));
+  const link=packageTrackingUrl(pkg);
+  if(link){
+    const a=el('a','Track package','page-link');
+    a.href=link;a.target='_blank';a.rel='noopener noreferrer';
+    const line=el('p');line.append(a);block.append(line);
+  }
+  if(pkg.returned_at)block.append(el('p','Returned to sender'));
+  else if(pkg.delivered_at)block.append(el('p','Delivered '+new Date(pkg.delivered_at).toLocaleDateString()));
+  else if(pkg.id&&pkg.shipped_at&&['paid','partially_refunded'].includes(order.payment_status)&&['shipped','partially_shipped'].includes(order.fulfillment_status)){
+    const details=el('details'),check=el('input'),label=el('label',null,'check');
+    check.type='checkbox';
+    label.append(check,document.createTextNode('I verified delivery of this package with the carrier or recipient.'));
+    const confirm=button('Confirm package delivery','secondary',async()=>{
+      if(!check.checked)return;
+      const result=await post(order,'confirm_delivery',{shipment_id:pkg.id,tracking:pkg.tracking_number||null,confirmed:true});
+      await load();notify(result.state==='delivered'?'All packages delivered for order #'+order.order_number+'.':'Package confirmed. Other shirts are still outstanding.');
+    });
+    confirm.disabled=true;check.onchange=()=>{confirm.disabled=!check.checked;};
+    details.append(el('summary','Record verified delivery'),el('p','The last package completes the order and can notify the customer.','meta'),label,confirm);
+    block.append(details);
+  }
+  return block;
+}
+function refreshStatus(order){
+  return button('Refresh Printful status','secondary',async()=>{
+    const result=await post(order,'refresh_printful');await load();
+    notify(result.delivery_pending?'Shipment refreshed. Delivery tracking is temporarily unavailable.':'Printful status refreshed.');
+  });
+}
+function interruptedPayment(order){
+  const panel=el('div',null,'fulfillment-review'),status=el('p');
+  status.setAttribute('role','status');
+  const review=el('div');
+  async function inspect(decision){
+    review.replaceChildren();status.textContent='Checking Stripe…';
+    try{
+      const result=await post(order,decision?'release_missing_checkout':'inspect_payment',decision);
+      if(result.state==='verify'){
+        status.textContent='No matching checkout or payment was found. Verify the Stripe logs for order '+order.id+' before releasing this reservation. Last request on '+new Date(result.requested).toLocaleString()+'.';
+        const label=el('label',null,'check'),check=el('input');check.type='checkbox';
+        label.append(check,document.createTextNode('I checked Stripe and confirmed there is no payment or active checkout for this attempt.'));
+        const release=button('Release unpaid reservation','secondary',async()=>{
+          if(check.checked)await inspect({confirmed:true,generation:result.generation,requested:result.requested});
+        });
+        release.disabled=true;check.onchange=()=>{release.disabled=!check.checked;};
+        review.append(label,el('p','Releases reserved credit and any gift invitation. The buyer can retry the same order.','meta'),release);
+        check.focus();return;
+      }
+      const message={
+        waiting:'The buyer can check this order again. Release is blocked for at least 25 hours after the last request.',
+        released:'Unpaid reservation released. The customer can retry this order.',
+        processing:'A payment may be in progress. The reservation is protected.',
+        changed:'Payment status changed or checkout is still in progress. Refresh before continuing.',
+        finished:'Payment confirmed by Stripe.',expired:'Stripe confirmed that checkout expired.',
+        unpaid:'Payment link recovered. The buyer can continue on this order.'
+      }[result.state]||'Check this payment again before continuing.';
+      await load();notify(message);
+    }catch(error){status.textContent=error.message;}
+  }
+  panel.append(el('h3','Interrupted payment'),button('Check Stripe payment','secondary',()=>inspect()),status,review);
+  return panel;
+}
 function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),
@@ -341,6 +408,9 @@ function orderCard(order){
       ()=>cancellationReview(order,cancelSection)),cancelSection);
   }
   if(order.order_cancellations)return card;
+  if(order.interrupted_checkout)card.append(interruptedPayment(order));
+  for(const [index,pkg] of (order.shipments||[]).entries())card.append(packageControls(order,pkg,index));
+  if(item?.provider_id&&order.fulfillment_status==='shipped')card.append(refreshStatus(order));
   if(order.payment_status!=='paid'||!openStages.includes(order.fulfillment_status)){
     if(item?.provider_status)card.append(el('p','Printful status · '+item.provider_status));
     if(item)card.append(errorHistory(order));
@@ -366,9 +436,7 @@ function orderCard(order){
       ()=>openReview(section,order,review,reviewAction));
     actions.append(review);
   }
-  if(item?.provider_id)actions.append(button('Refresh Printful status','secondary',async()=>{
-    await post(order,'refresh_printful');await load();notify('Printful status refreshed.');
-  }));
+  if(item?.provider_id)actions.append(refreshStatus(order));
   actions.append(button(ready?'Download saved print files':'Prepare print files','secondary',async()=>{
     await post(order,'prepare_print_files');
     if(!ready){await load();notify('Print files are ready for review.');return;}

@@ -1,12 +1,9 @@
 import {paymentInput} from '../lib/request-input.js';
-import {tryOwnerOrderEmails} from '../lib/owner-order-email.js';
 import {authenticated,checkoutOrigin,db,executionGate,gate,noStore,respondError,stripe} from '../lib/server.js';
 import {settings,readiness,orderAccess} from '../lib/shop.js';
 import {availableSelection} from '../lib/checkout-selection.js';
 import {checkoutSession} from '../lib/checkout-session.js';
-import {inspectCheckout,recoverOrder,unpaidState} from '../lib/unpaid-order.js';
-import {paymentArguments} from '../lib/payment.js';
-import {ensureOrderPrintFiles} from '../lib/order-print-files.js';
+import {inspectCheckout,recoverOrder,unpaidState,reconcilePayment} from '../lib/unpaid-order.js';
 
 const unavailable=(message,status=503)=>Object.assign(new Error(message),{status});
 
@@ -53,16 +50,7 @@ export default async function handler(req,res){
     if(!loaded.data)throw unavailable('This order is unavailable.',404);
     const order=loaded.data,payments=stripe();
     const session=await inspectCheckout(store,payments,order);
-    if(input.action==='refresh'){
-      if(unpaidState(order,session)==='processing'&&session?.status==='complete'&&session.payment_status==='paid'){
-        const args=paymentArguments({type:'checkout.session.completed',data:{object:session}},order);
-        const done=await store.rpc('process_payment',{p_event:'customer_refresh_'+session.id,p_order:order.id,p_currency:session.currency.toUpperCase(),...args});
-        if(done.error)throw unavailable('Payment has been received. Your order confirmation is being updated.');
-        await Promise.all([tryOwnerOrderEmails(store,order.id),ensureOrderPrintFiles(store,order.id)]);
-        return res.status(200).json({state:'finished'});
-      }
-      return res.status(200).json({state:unpaidState(order,session)});
-    }
+    if(input.action==='refresh')return res.status(200).json(await reconcilePayment(store,order,session));
     let selection;
     const state=unpaidState(order,session);
     if(input.action==='replace'&&state==='cancelled'&&order.replacement_checkout){
@@ -71,7 +59,8 @@ export default async function handler(req,res){
       if(linked.data)return res.status(200).json({state:'existing_replacement',id:linked.data.id});
       return res.status(200).json({state:'replacement',path:replacementPath(await selectionFor(store,order),order)});
     }
-    if(['resume','replace'].includes(input.action)&&['unpaid','expired'].includes(state)){
+    if((['resume','replace'].includes(input.action)&&['unpaid','expired'].includes(state))||
+       (input.action==='resume'&&state==='retryable')){
       gate();
       const shop=await settings(store);
       if(await orderAccess(req,shop,readiness(),user)==='closed')throw unavailable('Ordering is currently closed. You can still cancel this unpaid order.');

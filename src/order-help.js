@@ -44,7 +44,7 @@ export function orderHelp(id,order){
       content.replaceChildren(el('p',e.message),retry);
     }
   }
-  function render({cancel,requests}){
+  function render({cancel,requests,previous}){
     const latest=requests[0],waiting=requests.filter(item=>!item.reply),history=requests.filter(item=>item.reply);
     const cancellation=waiting.some(item=>item.reason==='cancel'),question=waiting.some(item=>item.reason!=='cancel');
     heading.textContent=cancellation?'Cancellation requested':question?'Review requested':latest?'Shop response · Request a review':'Request a review';
@@ -73,7 +73,7 @@ export function orderHelp(id,order){
         e.preventDefault();button.disabled=true;status.textContent='Sending…';
         try{
           requireWrites();
-          render(await request(id,{previous:latest?.id||null,reason:reason.value,message:customerText('help',input.value)}));heading.focus();
+          render(await request(id,{previous,reason:reason.value,message:customerText('help',input.value)}));heading.focus();
         }catch(error){status.textContent=error.message;button.disabled=false;}
       };
       content.append(form);

@@ -119,7 +119,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.goto('http://127.0.0.1:4175/gifts.html');await page.getByLabel('Message for your recipient').fill('Your choice!');await page.getByRole('button',{name:'Create gift invitation'}).click();await page.getByRole('textbox',{name:'Gift invitation link'}).waitFor();
  await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
  assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
- await page.goto('http://127.0.0.1:4175/gift/'+token);await page.getByRole('button',{name:'Share this choice with the giver'}).click();await page.getByRole('status').filter({hasText:'giver can now review'}).waitFor();assert.equal(gifted,true);
+ await page.goto('http://127.0.0.1:4175/gift/'+token);
+ const giftSize=page.locator('select').first();
+ await giftSize.waitFor();assert.equal(await giftSize.inputValue(),'');
+ await giftSize.selectOption(variant);
+ await page.getByRole('button',{name:'Share this choice with the giver'}).click();await page.getByRole('status').filter({hasText:'giver can now review'}).waitFor();assert.equal(gifted,true);
  await page.goto('http://127.0.0.1:4175/order.html?id='+order);await page.getByText('TRACK123',{exact:false}).waitFor();await page.getByRole('link',{name:'Order another size'}).waitFor();
  const units=page.locator('.handoff-statuses>div');
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);
@@ -230,7 +234,13 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByRole('button',{name:'Complete payment'}).count(),0);
  abandoned='processing';await page.reload();await page.getByRole('button',{name:'Refresh payment status'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
- abandoned='unpaid';
+ abandoned='retryable';await page.reload();
+ const retryPayment=page.getByRole('button',{name:'Retry this payment link'});
+ await retryPayment.waitFor();
+ assert.equal(await page.getByRole('button',{name:'Cancel unpaid order'}).count(),0);
+ await retryPayment.press('Enter');
+ await page.waitForURL('https://checkout.stripe.com/test-recovery');
+ abandoned='unpaid';await page.goto(detail);
  const changedPrice={old_items:2799,new_items:2999,old_shipping:599,new_shipping:699,currency:'USD'};
  await context.route('**/api/order-payment',route=>{
    const b=route.request().postDataJSON();

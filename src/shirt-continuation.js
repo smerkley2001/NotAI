@@ -17,8 +17,11 @@ function currentScan(userId){
      (scan.owner&&scan.owner!==userId))return null;
   return {token:scan.token,scanned_at:scan.scanned_at??scan.expires-lifetime};
 }
-function guestIdea(userId){
-  const raw=read('sessionStorage','notai-unsaved-design');
+export const draftStorageKey=gift=>'notai-unsaved-design'+(gift?':'+gift:'');
+const receiptKey=gift=>'notai-onboarding-draft'+(gift?':'+gift:'');
+export const draftOwner=gift=>read('sessionStorage',receiptKey(gift))?.owner;
+function guestIdea(userId,gift){
+  const raw=read('sessionStorage',draftStorageKey(gift));
   if(!raw||raw.account_id||raw.design_id)return null;
   try{
     const idea={name:validateName(raw.name),design:validateDesign(raw.design),
@@ -27,29 +30,29 @@ function guestIdea(userId){
     // Published artwork is recovered from the immutable occasion edition.
     if(idea.design.occasion?.symbol)delete idea.design.occasion.symbol.image;
     const signature=JSON.stringify(idea);
-    const previous=read('sessionStorage','notai-onboarding-draft');
+    const previous=read('sessionStorage',receiptKey(gift));
     if(previous?.signature===signature&&previous.owner&&previous.owner!==userId)return null;
     const receipt=previous?.signature===signature&&uuidPattern.test(previous.key)?previous:{key:crypto.randomUUID(),signature,at:Date.now()};
-    sessionStorage.setItem('notai-onboarding-draft',JSON.stringify(receipt));
+    sessionStorage.setItem(receiptKey(gift),JSON.stringify(receipt));
     return {...idea,key:receipt.key,at:receipt.at};
   }catch{return null;}
 }
-export function shirtState(userId=null,withDraft=false){
+export function shirtState(userId=null,withDraft=false,gift=null){
   const scan=currentScan(userId);
-  const draft=withDraft?guestIdea(userId):null;
+  const draft=withDraft?guestIdea(userId,gift):null;
   return scan||draft?{...scan,...(draft?{draft}:{})}:null;
 }
-export async function bindShirt(client,user,state=shirtState(user?.id)){
+export async function bindShirt(client,user,state=shirtState(user?.id),gift=null){
   if(!user||user.is_anonymous||!state)return;
   const {error}=await client.rpc('remember_my_shirt',{p_state:state});
   if(error)throw error;
-  scopeShirt(state,user.id);
+  scopeShirt(state,user.id,gift);
 }
-export function scopeShirt(state,userId){
+export function scopeShirt(state,userId,gift=null){
   if(!state||!userId)return;
-  const draft=read('sessionStorage','notai-onboarding-draft');
+  const draft=read('sessionStorage',receiptKey(gift));
   if(draft?.key&&draft.key===state.draft?.key){
-    try{sessionStorage.setItem('notai-onboarding-draft',JSON.stringify({...draft,owner:userId}));}catch{}
+    try{sessionStorage.setItem(receiptKey(gift),JSON.stringify({...draft,owner:userId}));}catch{}
   }
   const scan=read('localStorage',referralKey);
   if(scan&&scan.token===state.token&&(scan.scanned_at??scan.expires-lifetime)===state.scanned_at){

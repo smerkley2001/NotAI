@@ -331,6 +331,9 @@
     "api/fulfillment.js": {
       "maxDuration": 60
     },
+    "api/customer-mail.js": {
+      "maxDuration": 60
+    },
     "api/printful-tracking.js": {
       "maxDuration": 60
     },
@@ -342,6 +345,10 @@
     {
       "path": "/api/printful-tracking",
       "schedule": "13 9 * * *"
+    },
+    {
+      "path": "/api/customer-mail",
+      "schedule": "*/15 * * * *"
     }
   ],
   "routes": [

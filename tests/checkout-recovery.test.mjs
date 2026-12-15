@@ -54,6 +54,7 @@ test('checkout uses the saved shipping rate and collects a U.S. address even whe
     const f=fixture({shipping});
     await f.run();
     const [[session]]=f.requests;
+    assert.equal(session.cancel_url,'https://example.invalid/order.html?id=order-fixture');
     assert.deepEqual(session.shipping_address_collection.allowed_countries,['US']);
     assert.equal(session.shipping_options.length,1);
     const rate=session.shipping_options[0].shipping_rate_data;

@@ -98,6 +98,11 @@ function init(){
   if($('variant-form')){
     $('variant-form').onsubmit=event=>{
       event.preventDefault();
+      if($('active').checked&&($('supplier').value!=='Printful'||!/^\d+$/.test($('supplier-id').value)||Number($('supplier-id').value)<1)){
+        fail(new Error('Active products need Printful and a numeric variant ID. You can also save this product as inactive.'));
+        $($('supplier').value==='Printful'?'supplier-id':'supplier').focus();
+        return;
+      }
       const saved=catalogData?.variants.filter(v=>v.supplier_cost_minor!=null&&v.fulfillment_provider==='Printful'&&$('supplier').value==='Printful'&&
         v.provider_variant_id===$('supplier-id').value&&Number(v.provider_product_id)===Number($('product-style').value)&&
         v.color_key===$('color').value&&v.size_key===$('size').value).sort((a,b)=>(b.supplier_checked_at||'').localeCompare(a.supplier_checked_at||''))[0];

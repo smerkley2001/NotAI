@@ -139,7 +139,27 @@ try{
  await page.getByText('Test checkout stopped before payment').waitFor();
  assert.equal(checkoutBody.request_key,initialKey);
  assert.match(initialKey,/^[a-f0-9-]{36}$/);
- await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);await page.locator('select').selectOption(soft.id);await page.getByRole('button',{name:'Share this choice with the giver'}).click();assert.equal(giftChoice.p_variant,soft.id);
+ await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3)+'&variant='+classic.id+'&quantity=2&credit=true');
+ await page.waitForSelector('#variant');
+ assert.equal(await page.locator('#garment-style').inputValue(),'438');
+ assert.equal(await page.locator('#variant').inputValue(),classic.id);
+ assert.equal(await page.locator('#quantity').inputValue(),'2');
+ assert.equal(await page.locator('#use-credit').isChecked(),true);
+ await page.goto('http://127.0.0.1:4188/gift/'+'a'.repeat(32));await page.waitForSelector('select');assert.match(await page.locator('select').innerText(),/Gildan 64000/);assert.equal(await page.locator('select').inputValue(),soft.id);
+ await page.getByRole('link',{name:'Create my design'}).click();
+ await page.waitForURL('**/index.html?gift=*');
+ await page.waitForFunction(()=>document.querySelector('#shirt-style option')?.textContent.includes('from'));
+ await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();
+ await page.locator('#shirts [data-color="sport-grey"]').click();
+ await page.locator('#shirt-size').selectOption('5XL');
+ await page.locator('#l1').fill('My gift choice');
+ await page.locator('#review-shirt').click();
+ await page.getByRole('button',{name:'Save & review my gift'}).press('Enter');
+ await page.waitForURL('**/gift/**?revision='+id(3));
+ await page.locator('select').waitFor();
+ assert.equal(await page.locator('select').inputValue(),soft.id);
+ assert.equal(giftChoice,undefined);assert.equal(checkoutBody.request_key,initialKey);
+ await page.locator('select').selectOption(soft.id);await page.getByRole('button',{name:'Share this choice with the giver'}).click();assert.equal(giftChoice.p_variant,soft.id);
  await page.goto('http://127.0.0.1:4188/owner-products.html');await page.locator('#catalog-style').selectOption('12');await page.locator('#catalog-search').fill('5XL');await page.locator('#catalog-count').filter({hasText:/5 variants/}).waitFor();assert.match(await page.locator('#catalog-count').innerText(),/5 variants/);await page.getByRole('button',{name:'Edit product'}).first().click();assert.equal(await page.locator('#product-style').inputValue(),'12');
  // The saved Softstyle is no longer sold in this color. A replacement requires a choice.
  await context.route('**/rest/v1/product_variants?*',route=>route.fulfill({json:variants.filter(v=>v.provider_product_id!==12)}));

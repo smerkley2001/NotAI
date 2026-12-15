@@ -39,6 +39,11 @@ assert.ok((await menu.boundingBox()).x+(await menu.boundingBox()).width<=(await 
 await page.setViewportSize({width:390,height:844});
 await toggle.click();await page.keyboard.press('Escape');assert.equal(await toggle.evaluate(b=>b===document.activeElement),true);
 await page.getByRole('button',{name:'Edit product'}).click();assert.equal(await page.getByLabel('Unique SKU').inputValue(),'BLACK_M');
+await page.locator('#active').check();
+await page.getByRole('button',{name:'Save product',exact:true}).click();
+await page.getByText(/Active products need Printful/).waitFor();
+assert.equal(requests.length,0);
+await page.locator('#active').uncheck();
 await page.getByLabel('Shirt price (USD)').fill('29.99');await page.getByRole('button',{name:'Save product',exact:true}).click();
 await page.getByRole('status').filter({hasText:'Saved.'}).waitFor();assert.equal(requests[0].price_minor,2999);
 await page.goto('http://127.0.0.1:4179/owner-shipping.html');await page.locator('#owner-content').waitFor();
@@ -226,6 +231,40 @@ assert.equal(await page.getByRole('button',{name:'Retry submission'}).count(),0)
 
 
 
+const pack={id:shirt,carrier:'UPS',tracking_number:'TEST123',shipped_at:'2026-12-12T12:00Z'};
+let deliveries=0;
+await context.route('**/api/fulfillment',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{orders:[{...queue,fulfillment_status:deliveries?'delivered':'shipped',shipments:[pack]}]}});
+  assert.deepEqual(route.request().postDataJSON(),{order_id:order,action:'confirm_delivery',shipment_id:shirt,tracking:'TEST123',confirmed:true});
+  deliveries++;pack.delivered_at=new Date().toISOString();
+  return route.fulfill({json:{state:'delivered'}});
+});
+await page.setViewportSize({width:390,height:844});
+await page.goto('http://127.0.0.1:4179/fulfillment.html');
+await page.getByText('Record verified delivery').click();
+const deliver=page.getByRole('button',{name:'Confirm package delivery'});
+assert.ok(await deliver.isDisabled());
+await page.getByLabel(/I verified delivery/).check();
+assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+await deliver.press('Enter');
+await page.getByText('All packages delivered for order #42.').waitFor();
+assert.equal(deliveries,1);assert.equal(await deliver.count(),0);
+let released=false;
+const requested='2026-11-30T15:00:00Z';
+await context.route('**/api/fulfillment',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{orders:released?[]:[{...queue,printful_submissions:null,payment_status:'pending',fulfillment_status:'unfulfilled',interrupted_checkout:true}]}});
+  const data=route.request().postDataJSON();
+  if(data.action==='inspect_payment')return route.fulfill({json:{state:'verify',generation:2,requested}});
+  assert.deepEqual(data,{order_id:order,action:'release_missing_checkout',confirmed:true,generation:2,requested});
+  released=true;return route.fulfill({json:{state:'released'}});
+});
+await page.goto('http://127.0.0.1:4179/fulfillment.html');
+await page.getByRole('button',{name:'Check Stripe payment'}).click();
+const release=page.getByRole('button',{name:'Release unpaid reservation'});
+await release.waitFor();assert.ok(await release.isDisabled());
+await page.getByLabel(/I checked Stripe/).check();
+await release.click();await page.getByText(/Unpaid reservation released/).waitFor();
+assert.equal(released,true);
 let cancelled=false,cancellationAttempts=0;
 await context.route('**/api/fulfillment',async route=>{
   if(route.request().method()==='GET')return route.fulfill({json:{orders:cancelled?[]:[{...queue,payment_status:'paid',fulfillment_status:'unfulfilled'}],cancellations:[]}});

@@ -22,11 +22,12 @@ try{
  for(const [width,height] of [[1280,720],[320,640],[390,844]]){
    await page.setViewportSize({width,height});
    await page.locator(width>800?'#shirtPhoto':'#mobile-preview-image .shirt-photo').waitFor();
-   assert.ok(await page.evaluate(()=>{
+   const entry=await page.evaluate(()=>{
      const rect=selector=>document.querySelector(selector).getBoundingClientRect();
      const shirt=rect(innerWidth>800?'#shirtPhoto':'#mobile-preview-image .shirt-photo');
-     return rect('#l1').bottom<=innerHeight&&shirt.top+shirt.height*.7<=innerHeight&&document.documentElement.scrollWidth<=innerWidth;
-   }),String(width));
+     return {field:rect('#l1').bottom,shirt:shirt.top+shirt.height*.7,page:document.documentElement.scrollWidth,width:innerWidth,height:innerHeight};
+   });
+   assert.ok(entry.field<=entry.height&&entry.shirt<=entry.height&&entry.page<=entry.width,JSON.stringify(entry));
    await page.locator('#browse-inspiration').click();
    await page.locator('.inspiration-card').first().waitFor();
    assert.ok(await page.evaluate(()=>{

@@ -317,3 +317,19 @@ dialog.fit-dialog.inspiration-dialog{width:min(900px,calc(100% - 20px));max-widt
 @media(max-width:800px){
  .editor-page .preview-tools{margin-top:10px}
 }
+
+/* Leave room for the first input when the system font wraps differently. */
+@media(max-width:400px){
+ .editor-page .hero h1{font-size:clamp(24px,7.8vw,31px);letter-spacing:-1.1px}
+ .editor-page .hero .network-intro{font-size:14px;line-height:1.35;text-wrap:balance}
+ .editor-page .wrap{margin-top:10px}
+ .editor-page .hero{margin-bottom:10px}
+ .editor-page .editor-steps{margin-top:6px}
+ .editor-page .editor-steps a{min-width:0;overflow-wrap:anywhere}
+ .editor-page #occasion-controls{margin-bottom:10px}
+ .editor-page .section-heading h2{font-size:18px}
+ .editor-page .panel .editor-section{padding:14px}
+ .editor-page #personalize-controls>label:first-of-type{margin-top:10px}
+ .editor-page .mobile-preview-copy,.editor-page .mobile-preview-actions{min-width:0;overflow-wrap:anywhere}
+ .editor-page .mobile-preview-actions .secondary{white-space:normal}
+}

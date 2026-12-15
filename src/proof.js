@@ -1,4 +1,5 @@
-import {printInk,fabricColor,blankImage} from './garments.js';
+import {printInk,fabricColor} from './garments.js';
+import {setGarmentMockup} from './garment-mockup.js';
 import {iconGroup} from './icons-svg.js';
 import {icons,fonts,validateDesign} from './design-model.js';
 import {lettering,textWidth} from './print-lettering.js';
@@ -25,12 +26,13 @@ export function shirtPreview(design){
   wrap.className='design-preview shirt-mockup';
   const photo=new Image(384,479);
   photo.className='shirt-photo';
-  photo.src=blankImage(d.shirt_color,'front',design.preferred_style??71);
-  photo.alt=`${d.shirt_color} shirt design`;
+
   const art=new Image();
   art.className='mockup-art';
   art.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));
   art.alt=`Not AI, Just I. ${d.line1}. ${d.line2}.`;
   wrap.append(photo,art);
+  setGarmentMockup(photo,{color:d.shirt_color,product:design.preferred_style??71});
+  wrap.setAttribute('aria-label','Illustrative shirt design mockup');
   return wrap;
 }

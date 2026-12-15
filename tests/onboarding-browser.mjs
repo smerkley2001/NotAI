@@ -61,7 +61,7 @@ try{
   await page.getByRole('link',{name:'Sign in to keep this connection'}).waitFor();
   await page.getByRole('link',{name:'Start my own design'}).click();
   await page.locator('#l1').fill('Carried across devices');
-  await page.locator('#shirt-style').selectOption('12');
+  await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();
   await page.locator('#shirt-size').selectOption('5XL');
   await page.locator('#save-design').click();
   await page.getByRole('link',{name:'Create an account'}).click();

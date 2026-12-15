@@ -38,12 +38,18 @@ try{
  for(const width of [390,1440]){
    await page.setViewportSize({width,height:950});await page.goto('http://127.0.0.1:4188/');
    await page.waitForFunction(()=>document.querySelector('#shirt-style option').textContent.includes('from'));
-   await page.locator('#shirt-style').selectOption('12');await page.locator('#shirts [data-color="sport-grey"]').click();
+   await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();await page.locator('#shirts [data-color="sport-grey"]').click();
    await page.locator('#shirt-size').selectOption('5XL');await page.locator('#l1').fill('My own words');
    assert.match(await page.locator('#preview-price').innerText(),/33\.99/);
+   await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model'&&document.getElementById('shirtPhoto').src.startsWith('data:image/png'));
+   assert.equal(await page.locator('#shirt-style').inputValue(),'12');
+   await page.locator('#backBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
+   await page.locator('#garment-view').click();assert.equal(await page.locator('.tee').getAttribute('data-mockup-kind'),'garment');
    assert.ok((await page.locator('#shirtPhoto').getAttribute('src')).startsWith('data:image/svg+xml'));
+   await page.locator('#model-view').click();await page.locator('#frontBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
+   assert.equal(await page.locator('#l1').inputValue(),'My own words');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   await page.locator('#shirt-style').scrollIntoViewIfNeeded();await page.screenshot({path:'../garment-'+width+'.png'});
+   await page.locator('#garment-choices').scrollIntoViewIfNeeded();await page.screenshot({path:'../garment-'+width+'.png'});
  }
  let previewBody;
  await context.route('**/api/generate-preview',async route=>{

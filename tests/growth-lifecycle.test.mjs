@@ -52,7 +52,7 @@ test('additive growth SQL isolates data, deduplicates milestones, respects priva
  create table public.credit_ledger(id uuid primary key,user_id uuid,currency text,amount_minor bigint,kind text,order_id uuid,reverses_entry_id uuid);
  create table notai_private.network_people(profile_id uuid primary key,parent_id uuid);
  `);
- for(const file of ['20261215090000_growth_measurement_and_showcase.sql','20261215090100_customer_email_lifecycle.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
+ for(const file of ['20261215132220_growth_measurement_and_showcase.sql','20261215132227_customer_email_lifecycle.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'));
  const q=async(sql,params=[]) => (await db.query(sql,params)).rows;
  const one=async(sql,params=[]) => (await q(sql,params))[0];
  const [u,p,child,grand,great,order,shirt,session,story,entry]=Array.from({length:10},randomUUID);

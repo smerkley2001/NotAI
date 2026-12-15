@@ -41,13 +41,28 @@ try{
    await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();await page.locator('#shirts [data-color="sport-grey"]').click();
    await page.locator('#shirt-size').selectOption('5XL');await page.locator('#l1').fill('My own words');
    assert.match(await page.locator('#preview-price').innerText(),/33\.99/);
-   await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model'&&document.getElementById('shirtPhoto').src.startsWith('data:image/png'));
+   await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model'&&document.getElementById('shirtPhoto').src.endsWith('/assets/garments/sport-grey-front.png'));
    assert.equal(await page.locator('#shirt-style').inputValue(),'12');
    await page.locator('#backBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
    await page.locator('#garment-view').click();assert.equal(await page.locator('.tee').getAttribute('data-mockup-kind'),'garment');
    assert.ok((await page.locator('#shirtPhoto').getAttribute('src')).startsWith('data:image/svg+xml'));
    await page.locator('#model-view').click();await page.locator('#frontBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
    assert.equal(await page.locator('#l1').inputValue(),'My own words');
+   await page.locator('#shirts [data-color="red"]').click();
+   for(const side of ['front','back']){
+     await page.locator('#'+side+'Btn').click();
+     await page.waitForFunction(side=>document.getElementById('shirtPhoto').src.endsWith('/assets/garments/red-'+side+'.png'),side);
+     const [r,g,b]=await page.locator('#shirtPhoto').evaluate(async image=>{
+       await image.decode();
+       const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+       const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+       return Array.from(ctx.getImageData(192,240,1,1).data);
+     });
+     assert.ok(r>3*g&&r>3*b,'Selected red garment must actually appear red on '+side);
+   }
+   await page.locator('#shirts [data-color="sport-grey"]').click();
+   await page.locator('#frontBtn').click();
+   await page.waitForFunction(()=>document.getElementById('shirtPhoto').src.endsWith('/assets/garments/sport-grey-front.png'));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.locator('#garment-choices').scrollIntoViewIfNeeded();await page.screenshot({path:'../garment-'+width+'.png'});
  }

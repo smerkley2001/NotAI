@@ -3,6 +3,8 @@ const demoPage=path==='/try.html';
 let demo=false;try{demo=sessionStorage.getItem('notai-demo')==='true';}catch{}
 const tab=new URLSearchParams(location.search).get('tab')||'account';
 const pageKey=demoPage?tab:document.body.dataset.page||'designer';
+const customerPages=new Set(['designer','account','designs','orders','order','credits','network','shares','gifts','gift','signup','signin','proof','checkout','occasions','sizes','shirt','share','forgot-password','reset-password']);
+if(customerPages.has(pageKey)&&!document.querySelector('.owner-layout'))document.body.classList.add('customer-facing');
 const href=(key,url)=>demo&&key!=='sizes'?'/try.html?tab='+key:url;
 function link(label,url,key){const a=document.createElement('a');a.textContent=label;a.href=url;a.className='nav-button';if(key===pageKey){a.setAttribute('aria-current','page');}return a;}
 const old=document.querySelector('header')||document.querySelector('.top');
@@ -15,9 +17,17 @@ header.addEventListener('keydown',e=>{if(e.key==='Escape'&&header.classList.cont
 header.append(brand,toggle,nav);old.replaceWith(header);}
 const guides={designer:['Create your shirt','1. Choose your words and style. 2. Save your design. 3. Review the proof before ordering.'],account:['Your account','Manage your profile here. Use My designs to find saved ideas, or Create a shirt to start a new one.'],designs:['Your saved ideas','Edit a design, make a copy, or restore an earlier version. Review and order when you are ready.'],orders:['Purchases & delivery','Find your orders here. Open an order to see its payment, shipment and tracking details.'],credits:['Referral rewards','Your earned credits and referral history appear here. Sample credits in the demo cannot be spent.'],network:['Your Human Network','Explore the connections inspired by your shirts. Manage your shirt stories and QR privacy here.'],shares:['Links you control','Find your shared designs here and revoke links you no longer want to share.'],gifts:['Give someone a shirt','Create an invitation, let the recipient choose a design, then review their choice before purchasing.'],signup:['Save your ideas to an account','Create an account, confirm your email, then import your browser drafts from My account.'],signin:['Welcome back','Sign in to open your account and saved designs. You can also explore using Try without sign-in.'],proof:['Review before ordering','Check the words, icon and layout carefully, then continue to choose an available size.'],checkout:['Choose size & checkout','Review the design, select a size and quantity, then continue to secure payment when ordering is open.']};
 const host=document.querySelector('main')||document.querySelector('.wrap');
-if(host&&guides[pageKey]&&!demoPage&&pageKey!=='designer'){const section=document.createElement('section');section.className='page-guide';const strong=document.createElement('strong');strong.textContent=guides[pageKey][0];const p=document.createElement('p');p.textContent=guides[pageKey][1];section.append(strong,p);host.prepend(section);}
+if(host&&guides[pageKey]&&!demoPage&&!['designer','proof','checkout'].includes(pageKey)){const section=document.createElement('section');section.className='page-guide';const strong=document.createElement('strong');strong.textContent=guides[pageKey][0];const p=document.createElement('p');p.textContent=guides[pageKey][1];section.append(strong,p);host.prepend(section);}
+if(host&&['proof','checkout'].includes(pageKey)){
+ const progress=document.createElement('nav');progress.className='purchase-progress';progress.setAttribute('aria-label','Purchase steps');
+ for(const [i,label] of ['Personalize','Review print proof','Secure checkout'].entries()){
+   const span=document.createElement('span');span.textContent=(i+1)+'. '+label;
+   if(i===(pageKey==='proof'?1:2))span.setAttribute('aria-current','step');progress.append(span);
+ }
+ host.prepend(progress);
+}
 // Links keep their native link semantics while receiving a consistent touch target.
-for(const a of document.querySelectorAll('main a,.wrap a')){if(a.id==='proof-link'||a.querySelector('img'))continue;a.classList.add('page-link');}
+for(const a of document.querySelectorAll('main a,.wrap a')){if(a.id==='proof-link'||a.querySelector('img')||a.closest('.editor-steps')||a.classList.contains('primary')||a.classList.contains('secondary')||a.closest('.review-row'))continue;a.classList.add('page-link');}
 
 const actions=document.querySelector('.demo-actions');const demoContent=document.getElementById('demo-content');if(actions&&demoContent)demoContent.after(actions);
 

@@ -1,5 +1,6 @@
 import {printInk,fabricColor} from './garments.js';
 import {setGarmentMockup} from './garment-mockup.js';
+import {backArtwork} from './back-artwork.js';
 import {iconGroup} from './icons-svg.js';
 import {icons,fonts,validateDesign} from './design-model.js';
 import {lettering,textWidth} from './print-lettering.js';
@@ -20,19 +21,32 @@ export function artwork(design,{legacy=false,legacySymbols=legacy}={}){
 }
 export function proofImage(d){const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));img.alt=`Print proof: Not AI, Just I. ${d.line1}. ${d.line2}.`;img.className='proof-art';img.style.background=fabricColor(d.shirt_color);return img;}
 
-export function shirtPreview(design){
+// Reusable display-only mockup. The proof and production artwork remain canonical.
+export function updateShirtPreview(wrap,design,{side=wrap.dataset.side||'front',view='model',artSrc}={}){
   const d=validateDesign(design);
-  const wrap=document.createElement('div');
-  wrap.className='design-preview shirt-mockup';
-  const photo=new Image(384,479);
-  photo.className='shirt-photo';
-
-  const art=new Image();
-  art.className='mockup-art';
-  art.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));
-  art.alt=`Not AI, Just I. ${d.line1}. ${d.line2}.`;
-  wrap.append(photo,art);
-  setGarmentMockup(photo,{color:d.shirt_color,product:design.preferred_style??71});
-  wrap.setAttribute('aria-label','Illustrative shirt design mockup');
+  side=side==='back'?'back':'front';
+  wrap.dataset.side=side;
+  const photo=wrap.querySelector('.shirt-photo'),art=wrap.querySelector('.mockup-art');
+  const source=artSrc||'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(side==='front'?artwork(d):backArtwork(d));
+  if(art.getAttribute('src')!==source)art.src=source;
+  art.alt=side==='front'?('Not AI, Just I. '+d.line1+'. '+d.line2):'Back artwork. A unique QR is assigned when ordered.';
+  setGarmentMockup(photo,{color:d.shirt_color,side,product:design.preferred_style??71,view});
+  wrap.setAttribute('aria-label','Illustrative shirt design mockup, '+side);
   return wrap;
+}
+export function shirtPreview(design,options={}){
+  const wrap=document.createElement('div');wrap.className='design-preview shirt-mockup';
+  const photo=new Image(384,479);photo.className='shirt-photo';photo.decoding='async';
+  const art=new Image();art.className='mockup-art';art.decoding='async';
+  wrap.append(photo,art);
+  return updateShirtPreview(wrap,design,options);
+}
+export function shirtPreviewPair(design){
+  const pair=document.createElement('div');pair.className='garment-pair';
+  for(const side of ['front','back']){
+    const figure=document.createElement('figure'),caption=document.createElement('figcaption');
+    caption.textContent=side==='front'?'Front':'Back';
+    figure.append(shirtPreview(design,{side}),caption);pair.append(figure);
+  }
+  return pair;
 }

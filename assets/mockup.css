@@ -26,3 +26,11 @@
    the representative model photos. Keep visual placement separate from proofs. */
 .shirt-mockup[data-mockup-kind="garment"] .shirt-photo{transform:none}
 .shirt-mockup[data-mockup-kind="garment"] .mockup-art{top:24%;left:50%;width:39%}
+
+/* A rear mockup uses the back-specific print placement; artwork itself is unchanged. */
+.shirt-mockup[data-side="back"] .mockup-art{top:32%;left:49%;width:46%}
+.shirt-mockup[data-side="back"][data-mockup-kind="garment"] .mockup-art{top:23%;left:50%;width:42%}
+.garment-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.garment-pair figure{margin:0;min-width:0}
+.garment-pair .shirt-mockup{width:100%;max-width:320px;margin:auto}
+.garment-pair figcaption{text-align:center;font-size:13px;color:var(--muted,#56666d);padding:6px 0}

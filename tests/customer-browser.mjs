@@ -34,6 +34,9 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.getByText('Test fit',{exact:true}).count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.goto('http://127.0.0.1:4175/proof.html?revision='+revision+'&size=2XL');
+ await page.locator('.purchase-artwork .garment-pair').waitFor();
+ assert.equal(await page.locator('.purchase-artwork .garment-pair .shirt-mockup').count(),2);
+ assert.equal(await page.locator('.purchase-artwork .exact-proof-pair img').count(),2);
  await page.getByRole('link',{name:'Continue to checkout'}).click();
  const sizePicker=page.getByLabel('Shirt size',{exact:true});await sizePicker.waitFor();
  assert.equal(await sizePicker.inputValue(),largeVariant);
@@ -146,7 +149,8 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('heading',{name:'Order #25',exact:true}).waitFor();
  assert.deepEqual(orderOffsets,[0,24,24]);
  await page.getByRole('link',{name:'View order'}).first().click();
- for(const text of ['Original total: $32.99','Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();
+ const originalTotal=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Original total',{exact:true})});await originalTotal.locator('dd').getByText('$32.99',{exact:true}).waitFor();
+ for(const text of ['Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();
  refunded=3299;await page.reload();
  await page.getByText('Net paid: $0.00',{exact:true}).waitFor();
  let abandoned='unpaid',cancelCount=0;
@@ -214,6 +218,6 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  trackingOffline=true;await page.reload();
  await trackingSection.getByText(/Tracking is temporarily unavailable/).waitFor();
  await page.getByRole('heading',{name:'Order summary'}).waitFor();
- await page.getByText('Total: $32.99',{exact:true}).waitFor();
+ const totalRow=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Total',{exact:true})});await totalRow.locator('dd').getByText('$32.99',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

@@ -41,6 +41,15 @@ try{
    await page.locator('.garment-card').filter({hasText:'The Soft Everyday'}).click();await page.locator('#shirts [data-color="sport-grey"]').click();
    await page.locator('#shirt-size').selectOption('5XL');await page.locator('#l1').fill('My own words');
    assert.match(await page.locator('#preview-price').innerText(),/33\.99/);
+   assert.equal(await page.locator('#shirts [data-color="sport-grey"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('#shirt-color-selection').innerText(),'Sport Grey');
+   if(width<=800){
+     await page.locator('#mobile-preview').waitFor();
+     assert.match(await page.locator('#mobile-price').innerText(),/33\.99/);
+     await page.locator('#expand-preview').click();await page.locator('#expanded-preview[open]').waitFor();
+     await page.locator('#expanded-return').click();assert.equal(await page.locator('#expanded-preview').isVisible(),false);
+     assert.equal(await page.locator('#shirt-size').inputValue(),'5XL');
+   }else assert.equal(await page.locator('#mobile-preview').isVisible(),false);
    await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model'&&document.getElementById('shirtPhoto').src.endsWith('/assets/garments/sport-grey-front.png'));
    assert.equal(await page.locator('#shirt-style').inputValue(),'12');
    await page.locator('#backBtn').click();await page.waitForFunction(()=>document.querySelector('.tee').dataset.mockupKind==='model');
@@ -107,13 +116,17 @@ try{
  await page.locator('#confirm-proof').check();await page.locator('#garment-style').selectOption('438');assert.equal(await page.locator('#confirm-proof').isChecked(),false);
  const classic=variants.find(v=>v.provider_product_id===438&&v.color_key==='sport-grey'&&v.size_key==='5XL');assert.equal(await page.locator('#variant').inputValue(),classic.id);
  await page.locator('#quantity').fill('2');await page.locator('#use-credit').check();
+ assert.match(await page.locator('.purchase-costs').innerText(),/67\.98/);
+ assert.match(await page.locator('.purchase-costs').innerText(),/73\.97/);
+ assert.equal(await page.locator('.purchase-artwork .garment-pair .shirt-mockup').count(),2);
+ assert.match(await page.locator('.purchase-artwork .proof-selection').innerText(),/Gildan 5000.*5XL/);
  await page.getByRole('link',{name:'Size and fit guide'}).click();
  await page.getByRole('dialog').getByRole('table').waitFor();
  assert.equal(await page.locator('#size-guide-style').inputValue(),'438');
  await page.getByRole('button',{name:'Back to checkout'}).click();
  assert.equal(await page.locator('#quantity').inputValue(),'2');assert.equal(await page.locator('#use-credit').isChecked(),true);
  assert.equal(await page.locator('#variant').inputValue(),classic.id);
- await page.locator('#confirm-proof').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByText('Test checkout stopped before payment').waitFor();assert.equal(checkoutBody.variant_id,classic.id);
+ await page.locator('#confirm-proof').check();await page.getByRole('button',{name:'Continue to secure checkout'}).click();await page.getByText('Test checkout stopped before payment').waitFor();assert.equal(checkoutBody.variant_id,classic.id);assert.equal(checkoutBody.quantity,2);assert.equal(checkoutBody.displayed_price_minor,3399);assert.equal(checkoutBody.displayed_shipping_minor,599);assert.equal(checkoutBody.proof_confirmed,true);assert.equal(checkoutBody.use_credit,true);
  const initialKey=checkoutBody.request_key;
  await page.getByRole('button',{name:'Continue to secure checkout'}).click();
  await page.getByText('Test checkout stopped before payment').waitFor();

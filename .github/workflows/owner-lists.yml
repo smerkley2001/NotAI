@@ -28,6 +28,8 @@ jobs:
           node tests/occasion-editor-browser.mjs
           node tests/garments-browser.mjs
           node tests/editor-browser.mjs
+          node tests/storefront-browser.mjs
+          node tests/wording-browser.mjs
           node tests/owner-filters-browser.mjs
           node tests/onboarding-browser.mjs
           node tests/customer-browser.mjs

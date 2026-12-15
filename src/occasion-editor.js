@@ -61,7 +61,7 @@ export function occasionEditor({read,change,edited,customWords}){
     const d=read(),saved=d.occasion,o=details.get(saved?.id);
     const active=document.activeElement;
     const focusKey=(ideas.contains(active)||style.contains(active))&&active.dataset.choice;
-    if(saved?.symbol?.image)document.querySelector('#icons .selected')?.classList.remove('selected');
+    if(saved?.symbol?.image){const selected=document.querySelector('#icons .selected');selected?.classList.remove('selected');selected?.setAttribute('aria-pressed','false');}
     select.querySelector('[data-historical]')?.remove();
     if(saved&&!published.some(p=>p.id===saved.id)){
       const old=new Option(saved.name+' (saved design)',saved.id);old.dataset.historical='';select.add(old);
@@ -122,13 +122,14 @@ export function occasionEditor({read,change,edited,customWords}){
             byId('occasion-controls').scrollIntoView({block:'start'});
             select.focus({preventScroll:true});
         }),'occasion-feature');
+        seasonal.setAttribute('aria-label','Design for '+featured.name);
         const symbolKey=featured.starters[0]?.icon_key;
         if(Object.hasOwn(icons,symbolKey)){
           const mark=element('span',undefined,'occasion-feature-symbol');mark.setAttribute('aria-hidden','true');
           mark.innerHTML=iconSvg(symbolKey);
           seasonal.append(mark);
         }
-        seasonal.append(element('span','Design for '+featured.name));features.append(seasonal);
+        const copy=element('span',undefined,'occasion-feature-copy');copy.append(element('strong',featured.name),element('small','Featured collection · make it yours'));seasonal.append(copy);features.append(seasonal);
       }
       render();
       const slug=incoming.get('occasion');

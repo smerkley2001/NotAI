@@ -3,6 +3,7 @@ import {attachSizeGuide} from './size-guide.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
 import {tabRead,tabRemove} from './tab-storage.js';
 import {shirtCodePattern,shirtTokenPattern} from './qr.js';
+import {draftStorageKey} from './shirt-continuation.js';
 import {giftPath} from './profile.js';
 import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,illustratedBlank} from './garments.js';
 import {setGarmentMockup} from './garment-mockup.js';
@@ -19,8 +20,10 @@ import {backArtwork} from './back-artwork.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
 import {icons,fonts,validateDesign,validateName,validateWording,lineProblem,uuidPattern,shirtSizes,money} from './design-model.js';
 
-const isGift=()=>document.getElementById('gift-for-them').checked;
+const giftReturn=giftPath('/gift/'+new URLSearchParams(location.search).get('gift'));
+const isGift= ()=>document.getElementById('gift-for-them').checked;
 function giftMode(enabled){
+  if(giftReturn)enabled=false;
   document.querySelector('input[name="purpose"][value="'+(enabled?'gift':'self')+'"]').checked=true;
   document.getElementById('gift-intent').hidden=!enabled;
 }
@@ -43,7 +46,7 @@ const history=document.getElementById('design-history');
 const revisionSelect=document.getElementById('revision-select');
 const proofLink=document.getElementById('proof-link');
 const sizeInput=document.getElementById('shirt-size');
-const draftKey='notai-unsaved-design';
+const draftKey=draftStorageKey(giftReturn);
 let selectedOccasion=null;
 const originalRead=window.notaiDesigner.read;
 window.notaiDesigner.read=()=>({...originalRead(),...(selectedOccasion?{occasion:selectedOccasion}:{})});
@@ -260,6 +263,11 @@ function apply(d){
 }
 function updateProofLink(){
   proofLink.hidden=!proofHref;
+  if(giftReturn){
+    proofLink.href=dirty||!proofHref?'#':giftReturn+'?revision='+revisionSelect.options[0].value;
+    proofLink.textContent=dirty?'Save and review my gift':'Review my gift choice';
+    return;
+  }
   proofLink.href=dirty||!proofHref?'#':proofHref+'&size='+encodeURIComponent(sizeInput.value)+'&style='+styleInput.value+(isGift()?'&surprise=1':'');
   proofLink.textContent=dirty?'Save and review order':'Review and order';
 }
@@ -268,7 +276,7 @@ function rememberDraft(){
   try{
     sessionStorage.setItem(draftKey,JSON.stringify({
       name:name.value,design:payload(),preferred_size:sizeInput.value,preferred_style:Number(styleInput.value),design_id:current,expected_revision:revision,
-      account_id:account?.user.id||null,review:reviewRequested,surprise:isGift()
+      account_id:account?.user.id||null,review:reviewRequested&&!giftReturn,surprise:isGift()
     }));
     return true;
   }catch{return false;}
@@ -375,7 +383,7 @@ async function saveCurrent(asCopy,draft){
   return !dirty;
 }
 function profileLink(newTab=false){
-  const link=document.createElement('a');link.href='/account.html';link.textContent='Complete my profile';
+  const link=document.createElement('a');link.href=giftReturn?'/account.html?next='+encodeURIComponent(giftReturn):'/account.html';link.textContent='Complete my profile';
   if(newTab){link.target='_blank';link.rel='noopener';link.textContent+=' in a new tab';}
   return link;
 }
@@ -575,7 +583,7 @@ document.getElementById('review-shirt').onclick=()=>{
     const image=document.getElementById(id);image.src=asImage(svg);image.style.background=fabricColor(d.shirt_color);
   }
   document.getElementById('review-status').textContent='';
-  document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?'Save & review order':'Sign in & continue';
+  document.getElementById('continue-shirt').textContent=demoActive()?'Save in this browser':account?(giftReturn?'Save & review my gift':'Save & review order'):'Sign in & continue';
   showReviewGuidance(document.getElementById('review-choice'),d);
   reviewDialog.showModal();
   measure('reviewed',{...d,...selection()});
@@ -633,7 +641,14 @@ document.getElementById('network-example').addEventListener('toggle',e=>{
 window.addEventListener('notai:design-changed',refreshProof);
 window.notaiDesigner.artworkPng=async()=>{const image=new Image();image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(payload()));await image.decode();const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=1200;canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png');};refreshProof();
 
-const giftReturn=giftPath('/gift/'+(new URLSearchParams(location.search).get('gift')||tabRead('notai-gift-return')));
+if(giftReturn){
+  document.querySelector('.order-purpose').hidden=true;
+  document.querySelector('#review-controls h2').textContent='Review your gift';
+  document.querySelector('#review-controls .field-hint').textContent='Confirm your design and size on the invitation. The giver pays for the shirt.';
+  document.getElementById('review-title').textContent='Review your gift';
+  document.querySelector('#shirt-review .proof-pair + p').textContent='Next, choose whether to share this design with the giver. No payment is needed.';
+  for(const id of ['review-shirt','review-from-editor'])document.getElementById(id).textContent='Review my gift';
+}
 if(giftReturn){const a=document.createElement('a');a.href=giftReturn;a.textContent='Return to my gift invitation →';document.getElementById('save-design').after(a);}
 
 for(const id of ['l1','l2','font','shirt-size'])document.getElementById(id)?.addEventListener('input',()=>{measure('design_started');if(document.getElementById('l1').value.trim()&&document.getElementById('l2').value.trim()&&['l1','l2'].some(k=>document.getElementById(k).value!==document.getElementById(k).defaultValue))measure('personalized');});

@@ -17,8 +17,9 @@ function currentScan(userId){
      (scan.owner&&scan.owner!==userId))return null;
   return {token:scan.token,scanned_at:scan.scanned_at??scan.expires-lifetime};
 }
-function guestIdea(userId){
-  const raw=read('sessionStorage','notai-unsaved-design');
+export const draftStorageKey=gift=>'notai-unsaved-design'+(gift?':'+gift:'');
+function guestIdea(userId,gift){
+  const raw=read('sessionStorage',draftStorageKey(gift));
   if(!raw||raw.account_id||raw.design_id)return null;
   try{
     const idea={name:validateName(raw.name),design:validateDesign(raw.design),
@@ -34,9 +35,9 @@ function guestIdea(userId){
     return {...idea,key:receipt.key,at:receipt.at};
   }catch{return null;}
 }
-export function shirtState(userId=null,withDraft=false){
+export function shirtState(userId=null,withDraft=false,gift=null){
   const scan=currentScan(userId);
-  const draft=withDraft?guestIdea(userId):null;
+  const draft=withDraft?guestIdea(userId,gift):null;
   return scan||draft?{...scan,...(draft?{draft}:{})}:null;
 }
 export async function bindShirt(client,user,state=shirtState(user?.id)){

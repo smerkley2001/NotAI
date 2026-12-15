@@ -119,7 +119,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.goto('http://127.0.0.1:4175/gifts.html');await page.getByLabel('Message for your recipient').fill('Your choice!');await page.getByRole('button',{name:'Create gift invitation'}).click();await page.getByRole('textbox',{name:'Gift invitation link'}).waitFor();
  await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
  assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
- await page.goto('http://127.0.0.1:4175/gift/'+token);await page.getByRole('button',{name:'Share this choice with the giver'}).click();await page.getByRole('status').filter({hasText:'giver can now review'}).waitFor();assert.equal(gifted,true);
+ await page.goto('http://127.0.0.1:4175/gift/'+token);
+ const giftSize=page.locator('select').first();
+ await giftSize.waitFor();assert.equal(await giftSize.inputValue(),'');
+ await giftSize.selectOption(variant);
+ await page.getByRole('button',{name:'Share this choice with the giver'}).click();await page.getByRole('status').filter({hasText:'giver can now review'}).waitFor();assert.equal(gifted,true);
  await page.goto('http://127.0.0.1:4175/order.html?id='+order);await page.getByText('TRACK123',{exact:false}).waitFor();await page.getByRole('link',{name:'Order another size'}).waitFor();
  const units=page.locator('.handoff-statuses>div');
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);

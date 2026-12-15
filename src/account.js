@@ -2,9 +2,9 @@ import {setupSignin} from './email-signin.js';
 import {rememberMeasurement,resumeMeasurement,clearMeasurementSession} from './growth-client.js';
 import {mountEmailPreferences} from './customer-email-ui.js';
 import {giftPath} from './profile.js';
-import {tabRead} from './tab-storage.js';
+import {tabRead,tabRemove} from './tab-storage.js';
 import {garmentChoice} from './garment-choice.js';
-import {bindShirt,shirtState,resumeShirt,scopeShirt} from './shirt-continuation.js';
+import {draftStorageKey,bindShirt,shirtState,resumeShirt,scopeShirt} from './shirt-continuation.js';
 import {demoActive,demoEntry,readDrafts,storeDrafts,stopDemo} from './guest.js';
 import {validateDesign,validateName} from './design-model.js';
 import {createClient} from '@supabase/supabase-js';
@@ -69,7 +69,7 @@ async function loadProfile(){
 bind('signup-form',async f=>{
  const password=validatePassword(f.get('password'),f.get('confirm'));
  const name=validateProfile({full_name:f.get('name'),handle:'',network_visibility:'private'}).full_name;
- const continuation=shirtState(null,true);
+ const continuation=shirtState(null,true,giftDestination);
  const quick=signupReview&&f.has('quick-profile');
  const {data,error}=await client.auth.signUp({email:String(f.get('email')).trim(),password,options:{data:{full_name:name,...(quick?{notai_quick_profile:true}:{}),...(giftDestination?{gift_return:giftDestination}:{}),...(continuation?{notai_resume:continuation}:{})},emailRedirectTo:redirect('/account.html')}});
  if(error)throw error;
@@ -83,10 +83,10 @@ bind('signup-form',async f=>{
 if(page==='signin')setupSignin({client,bind,message,currentUser,purchase:purchaseContinuation()&&!giftDestination,continueSignin});
 async function continueSignin(signedIn){
  await resumeMeasurement(signedIn);
- const state=shirtState(signedIn?.id,true);
+ const state=shirtState(signedIn?.id,true,giftDestination);
  await bindShirt(client,signedIn,state);
  if(giftDestination&&state?.draft){
-   try{await resumeShirt(client);}catch(e){if(e.code!=='42501')throw e;}
+   try{if(await resumeShirt(client))tabRemove(draftStorageKey(giftDestination));}catch(e){if(e.code!=='42501')throw e;}
  }
  if(state?.draft&&['/index.html','/','/account.html'].includes(next)){
    try{location.assign(await resumeShirt(client)||next);}
@@ -112,7 +112,14 @@ bind('profile-form',async f=>{
  await loadProfile();
  if(firstProfile){
    const gift=giftDestination||giftPath(user.user_metadata?.gift_return);
-   if(gift){await resumeShirt(client);location.assign(gift);return;}
+   if(gift){
+      const key=draftStorageKey(gift);
+      let draft;
+      try{draft=JSON.parse(tabRead(key));}catch{}
+      if(draft?.account_id===user.id){location.assign('/index.html?gift='+gift.slice(6));return;}
+      if(await resumeShirt(client))tabRemove(key);
+      location.assign(gift);return;
+    }
  }
  if(firstProfile&&tabRead('notai-private-shirt-handoff')){location.assign('/wearer.html');return;}
  if(firstProfile){
@@ -169,7 +176,7 @@ async function initialize(){
   if(writesEnabled){
     // Only a verified user who explicitly requested quick setup can create their own private profile.
     // This uses the existing profile insert policy and never overwrites an existing profile.
-    if(!profile&&user.email_confirmed_at&&user.user_metadata?.notai_quick_profile===true&&!giftPath(user.user_metadata?.gift_return)){
+    if(!profile&&!giftDestination&&user.email_confirmed_at&&user.user_metadata?.notai_quick_profile===true&&!giftPath(user.user_metadata?.gift_return)){
       try{
         const fields=validateProfile({full_name:user.user_metadata.full_name,handle:'',network_visibility:'private'});
         const created=await client.from('profiles').insert({...fields,auth_user_id:user.id}).select('id').single();
@@ -178,7 +185,7 @@ async function initialize(){
         if(profile){await bindShirt(client,user,shirtState(user.id,true));const dest=await resumeShirt(client);if(dest){location.assign(dest);return;}}
       }catch{message('Your email is confirmed. Continue by saving your name below.');}
     }
-    await bindShirt(client,user,shirtState(user.id,!profile));
+    await bindShirt(client,user,shirtState(user.id,!profile,giftDestination||(!profile&&giftPath(user.user_metadata?.gift_return))));
     if(profile){
       const destination=await resumeShirt(client);
       if(destination){

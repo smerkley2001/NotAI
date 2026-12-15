@@ -1,3 +1,4 @@
+import {landingOccasion,publicCatalog} from '../lib/landing-occasion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -38,4 +39,24 @@ test('only campaign pages and curated ideas can become measurement identifiers',
  assert.equal((await measuredValues({...event,idea_key:'idea-1'},store)).idea_key,'idea-1');
  assert.equal((await measuredValues({...event,idea_key:'c:unpublished:1:1'},store)).idea_key,undefined);
  assert.equal((await measuredValues({...event,idea_key:'private-draft'},store)).idea_key,undefined);
+});
+
+test('locked previews request only public collections without forwarded credentials',async t=>{
+ const previous={...process.env},calls=[];
+ t.after(()=>{for(const k of ['VERCEL_ENV','SUPABASE_SERVICE_ROLE_KEY'])if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];});
+ process.env.VERCEL_ENV='preview';delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls.push(url.href);assert.equal(options.redirect,'error');assert.equal(options.headers,undefined);
+  const slug=url.searchParams.get('slug');
+  if(slug==='teachers')return new Response(null,{status:404});
+  return Response.json(slug?{occasion:{slug,status:slug==='christmas'?'published':'draft'}}:{occasions:[{status:'draft'},{status:'published'}]});
+ });
+ assert.equal((await landingOccasion('christmas')).slug,'christmas');
+ assert.equal(await landingOccasion('teachers'),undefined);
+ assert.equal(await landingOccasion('draft'),undefined);
+ assert.equal((await publicCatalog()).occasions.length,1);
+ await assert.rejects(publicCatalog('test&manage=1'),/Invalid/);
+ assert.equal(calls.length,4);
+ assert.equal(calls[0],'https://www.notaijusti.com/api/occasions?slug=christmas');
+ process.env.VERCEL_ENV='production';await assert.rejects(publicCatalog(),/disabled/);
 });

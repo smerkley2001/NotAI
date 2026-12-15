@@ -29,7 +29,7 @@ test('owner-only campaign, cost, referral and abandonment reporting',async t=>{
  insert into order_items values(1,'{"provider_product_id":71}',1,2),(1,'{}',1,1),(2,'{}',1,2),(3,'{}',2,1);
  insert into product_variants values(1,71),(2,438);
  insert into referral_attributions values(1,1,'qualified',300,'USD'),(2,3,'awaiting_shipment',300,'USD');
- insert into credit_ledger values (1,300,'earn','USD'),(1,-300,'reversal','USD'),(1,300,'earn','USD');
+ insert into credit_ledger values (1,300,'earn','USD'),(1,-300,'reversal','USD'),(1,300,'adjustment','USD');
  insert into growth_order_sessions values(1,1),(2,1),(99,2);
  insert into notai_private.finance_entries values
   (1,null,'[campaign:soccer] invoice',800,'2026-12-02','opex_marketing','USD','actual'),
@@ -47,7 +47,12 @@ test('owner-only campaign, cost, referral and abandonment reporting',async t=>{
    (3,'visit','mobile','qr','2026-12-02 05:59Z',null,null),
    (4,'visit','mobile','direct','2026-12-02 18:00Z',null,null),
    (4,'personalized','mobile','direct','2026-12-02 18:01Z',null,null);
- set role anon;`);
+ alter table growth_events add column first_session_id int;`);
+ const migration=await readFile(new URL('../supabase/migrations/20261215232000_order_continuity.sql',import.meta.url),'utf8');
+ const performance=migration.match(/CREATE OR REPLACE FUNCTION notai_private\.shopping_performance[\s\S]+?\$function\$;/);
+ assert.ok(performance);
+ await db.exec(performance[0]);
+ await db.exec('set role anon');
  const query=async(device=null,until='2026-12-02')=>(await db.query("select public.shopping_performance('2026-12-02',$1,$2,null) r",[until,device])).rows[0].r;
  await assert.rejects(query(),/permission denied/i);
  await db.exec("set role authenticated;set test.actor='11111111-1111-4111-8111-111111111112'");

@@ -1,7 +1,6 @@
 import {measure} from './growth-client.js';
 import {blankImage} from './garments.js';
 import {client} from './member.js';
-import {choiceLabel} from './garment-choice.js';
 import {shoppingHelp} from './shopping-help.js';
 const $=id=>document.getElementById(id);
 const stage=document.querySelector('.stage'),tee=document.querySelector('.tee');
@@ -53,7 +52,7 @@ function updateCompact(){
   const opts={side:'front',artSrc};
   if(!mini){mini=window.notaiDesigner.createMockup(d,opts);$('mobile-preview-image').append(mini);}
   else window.notaiDesigner.updateMockup(mini,d,opts);
-  $('mobile-choice').textContent=choiceLabel(d,d.shirt_color);
+  $('mobile-choice').textContent=$('preview-choice').textContent;
   $('mobile-price').textContent=$('preview-price').textContent;
   if(expanded.open){
     const settings={side:largeSide,...(largeSide==='front'?{artSrc}:{})};
@@ -85,7 +84,7 @@ window.addEventListener('scroll',()=>{
   progressFrame=requestAnimationFrame(()=>{
     progressFrame=0;
     if($('shirt-review').open||expanded.open)return;
-    const panel=$('edit-controls').getBoundingClientRect(),marker=narrow.matches?110:80;
+    const panel=$('edit-controls').getBoundingClientRect(),marker=narrow.matches?compact.offsetHeight+16:80;
     if(panel.top>marker||panel.bottom<marker)return;
     const review=$('review-controls').getBoundingClientRect(),style=$('style-controls').getBoundingClientRect();
     activateStep(review.top<=marker?3:style.top<=marker?2:1);

@@ -231,6 +231,24 @@ assert.equal(await page.getByRole('button',{name:'Retry submission'}).count(),0)
 
 
 
+const pack={id:shirt,carrier:'UPS',tracking_number:'TEST123',shipped_at:'2026-12-12T12:00Z'};
+let deliveries=0;
+await context.route('**/api/fulfillment',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{orders:[{...queue,fulfillment_status:deliveries?'delivered':'shipped',shipments:[pack]}]}});
+  assert.deepEqual(route.request().postDataJSON(),{order_id:order,action:'confirm_delivery',shipment_id:shirt,tracking:'TEST123',confirmed:true});
+  deliveries++;pack.delivered_at=new Date().toISOString();
+  return route.fulfill({json:{state:'delivered'}});
+});
+await page.setViewportSize({width:390,height:844});
+await page.goto('http://127.0.0.1:4179/fulfillment.html');
+await page.getByText('Record verified delivery').click();
+const deliver=page.getByRole('button',{name:'Confirm package delivery'});
+assert.ok(await deliver.isDisabled());
+await page.getByLabel(/I verified delivery/).check();
+assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+await deliver.press('Enter');
+await page.getByText('All packages delivered for order #42.').waitFor();
+assert.equal(deliveries,1);assert.equal(await deliver.count(),0);
 let cancelled=false,cancellationAttempts=0;
 await context.route('**/api/fulfillment',async route=>{
   if(route.request().method()==='GET')return route.fulfill({json:{orders:cancelled?[]:[{...queue,payment_status:'paid',fulfillment_status:'unfulfilled'}],cancellations:[]}});

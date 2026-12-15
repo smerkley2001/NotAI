@@ -36,6 +36,14 @@ export default async function handler(req,res){
         await tryCustomerEmails(store,b.order_id);return res.status(200).json(approved);
       }
       if(b.action==='refresh_printful'){const refreshed=await refreshPrintful(store,printfulClient(),b.order_id,order=>checkStripePayment(stripe(),order));await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);return res.status(200).json(refreshed);}
+      if(b.action==='confirm_delivery'){
+        if(!validUuid(b.shipment_id)||b.confirmed!==true||!(b.tracking==null||typeof b.tracking==='string'))throw issue('Verify this package was delivered first.',400);
+        const result=await store.rpc('confirm_package_delivery',{p_order:b.order_id,p_shipment:b.shipment_id,
+          p_provider_key:null,p_delivered_at:null,p_owner:user.id,p_tracking:b.tracking||null});
+        if(result.error||!['package_confirmed','delivered'].includes(result.data))throw issue('Delivery could not be confirmed. Refresh the order and check its tracking, returns and payment status.',409);
+        if(result.data==='delivered')await tryCustomerEmails(store,b.order_id);
+        return res.status(200).json({state:result.data});
+      }
       if(b.action==='retry_shipping_email')return res.status(200).json(await dispatchQuietly(store,b.order_id));
       if(b.action==='prepare_print_files'){
         const files=await requireOrderPrintFiles(store,b.order_id);
@@ -60,7 +68,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,shipments(carrier,tracking_number,shipped_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);

@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const collection=templates.find(t=>'/'+t.slug===path);
- if(collection){res.setHeader('Content-Type','text/html');res.end(collectionHtml(collection));return;}
+ if(collection){res.setHeader('Content-Type','text/html');res.end(collectionHtml(collection,{price:2599,shipping:0}));return;}
  try{const f='dist'+(path==='/'?'/index.html':path);res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css','png':'image/png'})[f.split('.').at(-1)]||'application/octet-stream');res.end(await readFile(f));}catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -33,11 +33,37 @@ try{
    await page.goto(origin+'/dog-lovers?utm_medium=paid&utm_campaign=dog-lovers.ad1');
    await page.locator('.campaign-hero .mockup-art').waitFor();
    assert.equal(await page.locator('.campaign .shirt-mockup').count(),3);
+   assert.match(await page.locator('.campaign-offer').innerText(),/From \$25\.99/);
+   assert.match(await page.locator('.campaign-offer').innerText(),/U.S. shipping included/);
    const action=await page.getByRole('link',{name:'Make this shirt yours'}).boundingBox();
    assert.ok(action.y+action.height<=850,'The campaign action is visible at entry');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }
  assert.equal(events.length,0);
+ // A shopper may choose a design before deciding whether to opt in.
+ await page.setViewportSize({width:390,height:844});
+ await page.goto(origin+'/dog-lovers?utm_medium=paid&utm_campaign=dog-lovers.ad2&email=ignore');
+ const customize=page.getByRole('link',{name:'Make this shirt yours'});
+ await page.locator('.campaign-hero .mockup-art').waitFor();
+ assert.doesNotMatch(await customize.getAttribute('href'),/email|ignore/);
+ await customize.click();
+ await page.locator('#mobile-preview').getByText('Shipping included').waitFor();
+ assert.equal(events.length,0);
+ const delayed=page.waitForRequest(r=>r.url().endsWith('action=event')&&r.postDataJSON().event==='visit');
+ await page.getByRole('button',{name:'Allow measurement'}).click();
+ const ad=(await delayed).postDataJSON();
+ assert.equal(ad.campaign,'dog-lovers.ad2');assert.equal(ad.source,'paid');
+ await page.getByRole('button',{name:'Turn off measurement'}).click();
+ await page.goto(origin+'/teachers?utm_medium=paid&utm_campaign=teachers.ad1');
+ await page.locator('.campaign-hero .mockup-art').waitFor();
+ assert.doesNotMatch(await customize.getAttribute('href'),/utm_/);
+ await page.getByRole('button',{name:'Allow measurement'}).click();
+ assert.match(await customize.getAttribute('href'),/utm_campaign=teachers.ad1/);
+ await page.getByRole('button',{name:'Turn off measurement'}).click();
+ assert.doesNotMatch(await customize.getAttribute('href'),/utm_/);
+ await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('notai-measurement-consent');});
+ await page.setViewportSize({width:1280,height:850});
+ await page.goto(origin+'/dog-lovers?utm_medium=paid&utm_campaign=dog-lovers.ad1');
  const visit=page.waitForRequest(r=>r.url().endsWith('action=event')&&r.postDataJSON().event==='visit');
  await page.getByRole('button',{name:'Allow measurement'}).click();
  assert.equal((await visit).postDataJSON().campaign,'dog-lovers.ad1');
@@ -85,10 +111,26 @@ try{
  await page.locator('#review-shirt').click();
  await page.locator('#shirt-review').getByText('U.S. shipping included').waitFor();
  await page.locator('#continue-shirt').click();await page.waitForURL('**/signin.html?**');
+ await page.getByRole('link',{name:'Create an account'}).waitFor();
+ const signup=await page.getByRole('link',{name:'Create an account'}).boundingBox();
+ assert.ok(signup.y+signup.height<=690,'Registration visible before scrolling');
  const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('notai-unsaved-design')));
  assert.equal(saved.surprise,true);assert.equal(saved.preferred_size,'L');
  assert.equal(saved.design.line1,'Walking for biscuits');
  assert.ok(!JSON.stringify(events).includes('biscuits')&&!JSON.stringify(events).includes('family only'));
+ const helpLink=page.getByRole('navigation',{name:'Customer help'}).getByRole('link',{name:'Delivery & returns'});
+ assert.equal(await helpLink.getAttribute('target'),'_blank');
+ await page.goto(origin+await helpLink.getAttribute('href'));
+ await page.getByText('U.S. shipping is included',{exact:false}).waitFor();
+ assert.match(await page.locator('#delivery').innerText(),/business days/);
+ const orderHelp=page.getByRole('link',{name:'Order help',exact:true});
+ await orderHelp.focus();await page.keyboard.press('Enter');
+ await page.waitForURL('**/help.html#order-help');
+ assert.equal(await page.getByRole('link',{name:'Open my orders'}).getAttribute('href'),'/orders.html');
+ assert.equal(await page.locator('a[href^="mailto:"]').count(),0);
+ assert.match(await page.locator('#returns').innerText(),/before production begins/);
+ assert.match(await page.locator('#returns').innerText(),/size you selected incorrectly/);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
  console.log('PASS: landing, opt-in attribution, scan demo, alternate garments, fit, image sharing and surprise gifts.');
 }finally{await browser.close();server.close();}

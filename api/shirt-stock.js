@@ -1,5 +1,5 @@
 import {db,noStore,respondError} from '../lib/server.js';
-import {checkStock,stockFields} from '../lib/shirt-stock.js';
+import {reviewStock,stockFields} from '../lib/shirt-stock.js';
 
 export default async function handler(req,res){
   noStore(res);
@@ -12,9 +12,10 @@ export default async function handler(req,res){
     if(!req.query?.color)query=query.eq('color_key','black');
     const {data,error}=await query;
     if(error)throw error;
-    const stock=data.length?await checkStock(data):{};
+    const selected=data.find(row=>row.id===req.query?.variant);
+    const stock=data.length?await reviewStock(data,selected?.id):{};
     if(Object.values(stock).every(state=>state!=='unknown')){
-      res.setHeader('Cache-Control','public, max-age=0, s-maxage=60');
+      res.setHeader('Cache-Control','public, max-age=0, s-maxage=15');
     }
     return res.status(200).json({stock});
   }catch{

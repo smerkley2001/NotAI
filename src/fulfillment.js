@@ -1,3 +1,4 @@
+import {deskRequests} from './order-help.js';
 import {safeNext} from './profile.js';
 import {fabricColor} from './garments.js';
 import {orderList} from './order-list.js';
@@ -382,6 +383,15 @@ function orderCard(order){
 function renderQueue(data){
   mountOwnerMenu();root.replaceChildren();
   alerts.replaceChildren();
+  if(data.requests?.length)alerts.append(deskRequests(data.requests,
+    async(item,reply)=>{
+      await post({id:item.order_id},'answer_request',{request_id:item.id,reply});
+      notify('Response posted on order #'+item.order_number+'.');
+    },
+    async(item,section,control)=>{
+      control.disabled=true;
+      try{await cancellationReview({id:item.order_id},section);}catch(error){fail(error);}finally{control.disabled=false;}
+    }));
   if(data.disputes?.length){
     const panel=el('section',null,'card');panel.append(el('h2','Payment disputes needing attention'));
     for(const d of data.disputes){

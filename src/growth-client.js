@@ -2,6 +2,8 @@
 import {shortSlugs} from './collections.js';
 const key='notai-measurement-consent',sessionKey='notai-measurement-session';
 const global=window;
+const pendingKey='notai-confirmation-measurement';
+const lifetime=24*60*60*1000;
 const blocked=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack==='1'||navigator.doNotTrack==='yes';
 function choice(){try{return localStorage.getItem(key);}catch{return 'no';}}
 function demo(){try{return sessionStorage.getItem('notai-demo')==='true';}catch{return true;}}
@@ -9,27 +11,86 @@ export function growthStatus(){
  if(!global.notaiGrowthStatus)global.notaiGrowthStatus=fetch('/api/growth?action=status',{cache:'no-store',signal:AbortSignal.timeout(1800)}).then(r=>r.ok?r.json():null).then(x=>global.notaiGrowthReady=x?.enabled===true).catch(()=>global.notaiGrowthReady=false);
  return global.notaiGrowthStatus;
 }
+const entry=new URLSearchParams(location.search);
+const paidMedia=['cpc','ppc','paid','paid_social','display'];
+const socialMedia=['social','social_media'];
 function coarseSource(){
  if(document.body.dataset.page==='shirt'||location.pathname.startsWith('/s/'))return 'qr';
- const params=new URLSearchParams(location.search),medium=(params.get('utm_medium')||'').toLowerCase();
- if(['cpc','ppc','paid','paid_social','display'].includes(medium))return 'paid';
- if(['social','social_media'].includes(medium))return 'social';
+ const medium=(entry.get('utm_medium')||'').toLowerCase();
+ if(paidMedia.includes(medium))return 'paid';
+ if(socialMedia.includes(medium))return 'social';
  try{const host=new URL(document.referrer).hostname.toLowerCase();if(/(^|\.)(google|bing|duckduckgo|yahoo)\./.test(host)||host==='duckduckgo.com')return 'search';if(/(^|\.)(facebook|instagram|tiktok|pinterest|reddit|youtube|linkedin)\.com$/.test(host))return 'social';if(host&&host!==location.hostname)return 'other';}catch{}
  return 'direct';
 }
 // Record only a known collection identifier and an optional numbered ad.
 function campaign(){
- const slug=document.body.dataset.collection;
- const code=new URLSearchParams(location.search).get('utm_campaign')||slug;
+ const slug=document.body.dataset.collection||entry.get('collection')||entry.get('occasion')||entry.get('from_collection');
+ const code=entry.get('utm_campaign')||slug;
  if(!code||!/^([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.ad\d{1,3})?$/.test(code)||code.length>70)return;
  const [base]=code.split('.');
  if(base===slug||shortSlugs.includes(base))return code;
+}
+// Carry only the public collection and a validated ad label in the links.
+// No visitor ID, storage or telemetry is required before a choice.
+export function connectCollectionLinks(){
+ const slug=document.body.dataset.collection;
+ if(!slug||demo()||blocked())return;
+ const links=Array.from(document.querySelectorAll('a[data-customize]'),a=>[a,a.getAttribute('href')]);
+ const medium=(entry.get('utm_medium')||'').toLowerCase();
+ const campaignCode=campaign();
+ function update(){
+   for(const [a,href] of links){
+     if(choice()==='no'||blocked()){a.setAttribute('href',href);continue;}
+     const link=new URL(href,location.href);
+     if(link.origin!==location.origin)continue;
+     if(!link.searchParams.has('occasion')&&!link.searchParams.has('collection'))link.searchParams.set('from_collection',slug);
+     if(paidMedia.includes(medium)||socialMedia.includes(medium))link.searchParams.set('utm_medium',medium);
+     link.searchParams.set('utm_campaign',campaignCode?.split('.')[0]===slug?campaignCode:slug);
+     a.href=link.pathname+link.search;
+   }
+ }
+ update();
+ window.addEventListener('notai:measurement-choice',update);
+ window.addEventListener('pageshow',update);
+}
+function current(s){
+ return !!s&&typeof s.id==='string'&&Number.isFinite(s.at)&&Date.now()>=s.at&&Date.now()-s.at<lifetime;
+}
+export function clearMeasurementSession(){
+ try{sessionStorage.removeItem(sessionKey);localStorage.removeItem(pendingKey);}catch{}
+}
+// Only a verified signup in this browser may resume this opt-in visit.
+// Keep identity out of the measurement API, the URL and the email itself.
+async function confirmationKey(userId){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('notai-signup/'+userId));
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function rememberMeasurement(userId){
+ try{
+  const visit=JSON.parse(sessionStorage.getItem(sessionKey));
+  if(!userId||!current(visit)||blocked()||choice()!=='yes'||demo())return;
+  const key=await confirmationKey(userId);
+  if(choice()==='yes')localStorage.setItem(pendingKey,JSON.stringify({key,visit}));
+ }catch{} // Optional measurement must never interrupt signup.
+}
+export async function resumeMeasurement(user){
+ try{
+  const pending=JSON.parse(localStorage.getItem(pendingKey));
+  if(!pending)return;
+  if(!current(pending.visit)||blocked()||choice()!=='yes'){
+   localStorage.removeItem(pendingKey);return;
+  }
+  if(!user?.email_confirmed_at||demo()||pending.key!==await confirmationKey(user.id))return;
+  if(choice()!=='yes'||blocked())return;
+  sessionStorage.setItem(sessionKey,JSON.stringify(pending.visit));
+  localStorage.removeItem(pendingKey);
+ }catch{}
 }
 function session(){
  if(blocked()||choice()!=='yes'||demo())return null;
  try{
   let s=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
-  if(!s||Date.now()-s.at>=86400000||Date.now()<s.at){
+  if(!current(s)){
    s={id:crypto.randomUUID(),at:Date.now(),device:matchMedia('(max-width:800px)').matches?'mobile':'desktop',source:coarseSource(),campaign:campaign()};
    sessionStorage.setItem(sessionKey,JSON.stringify(s));
   }
@@ -63,6 +124,11 @@ export function measureScan(token){
  attempt();window.addEventListener('notai:measurement-choice',attempt);
 }
 export async function mountMeasurement(){
+ if(blocked()||choice()==='no')clearMeasurementSession();
+ else try{
+   const pending=localStorage.getItem(pendingKey);
+   if(pending&&!current(JSON.parse(pending)?.visit))localStorage.removeItem(pendingKey);
+ }catch{}
  if(!await growthStatus()||demo())return;
  const foot=document.createElement('aside');foot.className='measurement-choice';foot.setAttribute('aria-label','Optional usage measurement');
  const message=document.createElement('p'),actions=document.createElement('div');actions.className='card-actions';
@@ -73,10 +139,16 @@ export async function mountMeasurement(){
   yes.hidden=blocked()||value==='yes';no.hidden=blocked()||value==='no';no.textContent=value==='yes'?'Turn off measurement':'No thanks';
  }
  function choose(value){
-  try{localStorage.setItem(key,value);if(value!=='yes')sessionStorage.removeItem(sessionKey);}catch{}
+  try{localStorage.setItem(key,value);}catch{}
+  if(value!=='yes')clearMeasurementSession();
   draw();window.dispatchEvent(new Event('notai:measurement-choice'));if(value==='yes')measure('visit');
  }
  yes.onclick=()=>choose('yes');no.onclick=()=>choose('no');
+ window.addEventListener('storage',e=>{
+   if(e.key&&e.key!==key)return;
+   if(choice()!=='yes')clearMeasurementSession();
+   draw();window.dispatchEvent(new Event('notai:measurement-choice'));
+ });
  (document.querySelector('footer')||document.querySelector('main')||document.querySelector('.wrap')||document.body).append(foot);
  draw();measure('visit');
 }

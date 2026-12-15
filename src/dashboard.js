@@ -1,3 +1,4 @@
+import {orderHelp} from './order-help.js';
 import {mountImpact,mountShowcase} from './growth-ui.js';
 import {packageTrackingUrl} from './shipment-tracking.js';
 import {paymentLabel,paymentPanel,unpaidOrder} from './order-payment.js';
@@ -126,6 +127,7 @@ async function order(){
    details.append(el('p','Refunded: '+money(o.data.refunded_minor,o.data.currency)),
      el('p','Net paid: '+money(o.data.total_minor-o.data.refunded_minor,o.data.currency)));
  }
+ if(['paid','partially_refunded','refunded'].includes(o.data.payment_status))details.append(orderHelp(id,o.data));
  details.append(shoppingHelp(null,{orderNumber:o.data.order_number}));list.append(details);
  if(handoffs.error&&['paid','partially_refunded'].includes(o.data.payment_status))details.append(el('p','Shirt handoff status is temporarily unavailable.','meta'));
  for(const item of i.data){

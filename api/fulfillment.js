@@ -1,3 +1,4 @@
+import {answerRequest,checkCancellationRequests,openRequests} from '../lib/order-help.js';
 import {tryCustomerEmails} from '../lib/customer-email.js';
 import {ownerOrderPage} from '../lib/owner-order-page.js';
 import {reviewCancellation,cancelAndRefund} from '../lib/order-cancellation.js';
@@ -17,6 +18,8 @@ export default async function handler(req,res){
     if(req.method==='POST'){
       const b=typeof req.body==='string'?JSON.parse(req.body):req.body;
       if(!validUuid(b?.order_id))throw Object.assign(new Error('Invalid order.'),{status:400});
+      if(b.action==='answer_request')return res.status(200).json(await answerRequest(store,user.id,b));
+      if(['approve_printful','approve_printful_retry'].includes(b.action))await checkCancellationRequests(store,b.order_id);
       if(b.action==='review_cancellation')return res.status(200).json(await reviewCancellation(store,stripe(),b.order_id));
       if(b.action==='cancel_refund')return res.status(200).json(await cancelAndRefund(store,stripe(),printfulClient,b.order_id,user.id,b));
       if(b.action==='preview_print_files')return res.status(200).json(await previewPrintFiles(store,b.order_id));
@@ -83,7 +86,8 @@ export default async function handler(req,res){
         if(ownerMail.error)throw ownerMail.error;ownerEmailReviews=ownerMail.data;
         returns=packages.data;notices=mail.data;disputes=disputeRows.data;
       }
-      return res.status(200).json({returns,notices,disputes,ownerEmailReviews,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
+      const requests=await openRequests(store);
+      return res.status(200).json({requests,returns,notices,disputes,ownerEmailReviews,cancellations:cancellations.data,...page,next:page.pagination.page<page.pagination.pages?page.orders.at(-1)?.order_number:null});
     }
     if(!validUuid(req.query.order))throw Object.assign(new Error('Invalid order.'),{status:400});
     const order=await store.from('orders').select('id,order_number,shipping_address,contact_email,payment_status,fulfillment_status').eq('id',req.query.order).eq('payment_status','paid').neq('fulfillment_status','cancelled').single();

@@ -23,7 +23,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    if(handoffOffline)return route.fulfill({status:503,contentType:'application/json',body:'{"message":"Unavailable"}'});
    body=[{order_item_id:shirt,unit_number:1,state:'accepted'},{order_item_id:shirt,unit_number:2,state:'pending'}];
  }else if(name==='order_items')body=[{id:shirt,revision_id:revision,quantity:2,unit_price_minor:2799,product_snapshot:{product_name:'Test shirt',color:'black',size:'M'},personalization_snapshot:design}];else if(name==='shipments')body=[{carrier:'Test carrier',tracking_number:'TRACK123',shipped_at:design.created_at}];else if(name==='design_shares')body=[{token,created_at:design.created_at,revoked_at:null}];await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});});
- await context.route('**/api/shirt-stock',r=>r.fulfill({json:{stock:Object.fromEntries(catalog.map(v=>[v.id,'available']))}}));
+ await context.route('**/api/shirt-stock*',r=>r.fulfill({json:{stock:Object.fromEntries(catalog.map(v=>[v.id,'available']))}}));
  await context.route('**/api/shop-status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ordering_open:true,shipping_minor:0,fulfillment_note:'Made after payment.'})}));
  await context.route('**/api/checkout',async r=>{checkoutRequest=r.request().postDataJSON();await r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Ordering is not open yet.'})});});
  await page.goto('http://127.0.0.1:4175/d/'+token);await page.getByRole('button',{name:'Make my own version'}).waitFor();assert.equal(await page.locator('img.proof-art').count(),1);await page.screenshot({path:path.join(tmpdir(),'notai-shared-design-mobile.png'),fullPage:true});
@@ -253,6 +253,15 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  // The paid shipment belongs to a different order than the abandoned checkout above.
  const shippedOrder='40000000-0000-4000-8000-000000000042';
  handoffOffline=false;
+ let requestHistory=[];
+ await context.route('**/api/order-help*',route=>{
+   if(route.request().method()==='POST'){
+     const data=route.request().postDataJSON();
+     assert.equal(data.order_id,shippedOrder);assert.equal(data.reason,'damaged');
+     requestHistory=[{...data,created_at:design.created_at,id:shippedOrder}];
+   }
+   return route.fulfill({json:{cancel:false,requests:requestHistory}});
+ });
  await page.goto('http://127.0.0.1:4175/order.html?id='+shippedOrder+'#shipments');
  const trackingSection=page.getByRole('region',{name:'Shipment tracking'});
  await trackingSection.getByText(/Your order is in production/).waitFor();
@@ -264,6 +273,16 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  const singleTracking=trackingSection.getByRole('link',{name:'Track package',exact:true});
  await singleTracking.waitFor();
  assert.equal(await singleTracking.getAttribute('href'),'https://www.ups.com/track?tracknum=1Z-TEST');
+ await page.getByText('Request a review',{exact:true}).click();
+ assert.equal(await page.locator('option[value="cancel"]').count(),0);
+ await page.getByLabel('What can we help with?').selectOption('damaged');
+ await page.getByLabel('Describe the issue').fill('Seam torn at delivery');
+ await page.getByRole('button',{name:'Submit request'}).click();
+ await page.getByText('Review requested',{exact:true}).waitFor();
+ assert.equal(requestHistory[0].message,'Seam torn at delivery');
+ requestHistory[0].reply='We will review the seam.';
+ await page.reload();await page.getByText('Shop response · Request a review').click();
+ await page.getByText('We will review the seam.').waitFor();
  shippingRows.push({carrier:'Test carrier',tracking_url:'https://carrier.example/track/second',returned_at:design.created_at});
  await page.reload();
  await trackingSection.getByRole('heading',{name:'Package 2'}).waitFor();

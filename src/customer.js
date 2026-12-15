@@ -10,7 +10,7 @@ import {demoActive,demoEntry} from './guest.js';
 import {backArtwork} from './back-artwork.js';
 import {validatePrintText} from './print-lettering.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork,shirtPreviewPair,updateShirtPreview} from './proof.js';import {shoppingHelp,shippingAmount} from './shopping-help.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
+import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork,shirtPreviewPair,updateShirtPreview} from './proof.js';import {shoppingHelp,shippingAmount,deliveryEstimate} from './shopping-help.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
 const mode=document.body.dataset.page;const params=new URLSearchParams(location.search);const root=document.getElementById('items');
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function link(text,href){const a=el('a',text,'secondary');a.href=href;return a;}
@@ -148,18 +148,22 @@ async function checkout(){const account=await member();if(!account){login(locati
    notify('This shirt color is currently unavailable. Your design is saved.');
    return;
  }
+ const variantId=params.get('variant'),preferredSize=choice.preferred_size;
+ const sorted=variants.data.sort(compareVariantSizes);
+ const chosen=variantId?sorted.find(v=>v.id===variantId):shirtSizes.includes(preferredSize)?
+   sorted.find(v=>v.size_key===preferredSize&&garmentId(v)===(choice.preferred_style||71)):
+   sorted.find(v=>v.size_key==='M')||sorted[0];
+ const query=new URLSearchParams({color:d.shirt_color});
+ if(chosen)query.set('variant',chosen.id);
  let stock={};
  try{
-   const response=await fetch('/api/shirt-stock?color='+encodeURIComponent(d.shirt_color));
+   const response=await fetch('/api/shirt-stock?'+query,{signal:AbortSignal.timeout(3500)});
    if(response.ok)stock=(await response.json()).stock||{};
- }catch{}
+ }catch{} // A slow preview must not block checkout. The server rechecks the submitted variant.
  const blocked=state=>state==='unavailable'||state==='unsupported';
  const stockLabel=state=>state==='unavailable'?'Out of stock':state==='unsupported'?'Unavailable for this print':state==='available'?'In stock':'Stock checked at checkout';
- const form=el('form',undefined,'card purchase-form');const summary=el('section',undefined,'purchase-costs');summary.setAttribute('aria-live','polite');const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of variants.data.sort(compareVariantSizes)){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';const variantId=params.get('variant');
- const preferredSize=choice.preferred_size;
- if(variantId)size.value=variantId;
- else if(shirtSizes.includes(preferredSize))size.value=variants.data.find(v=>v.size_key===preferredSize&&garmentId(v)===(choice.preferred_style||71))?.id||'';
- else size.value=(variants.data.find(v=>v.size_key==='M')||variants.data[0]).id;
+ const form=el('form',undefined,'card purchase-form');const summary=el('section',undefined,'purchase-costs');summary.setAttribute('aria-live','polite');const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of sorted){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';
+ size.value=chosen?.id||'';
  const requestedStyle=choice.preferred_style;
  const missingStyle=requestedStyle&&!variants.data.some(v=>garmentId(v)===requestedStyle);
  const preferredUnavailable=blocked(stock[size.value])||(!params.get('gift')&&(missingStyle||preferredSize&&!size.value));
@@ -204,7 +208,11 @@ async function checkout(){const account=await member();if(!account){login(locati
  selectStyle();style.disabled=!!params.get('gift');
  const wearers=el('p','Each shirt has its own QR. After payment, you can give an individual shirt to its wearer from Human Network.');
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
- const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(el('h2','Confirm your order'),styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,summary,creditLabel,cl,el('p','Tax and any applied credit are finalized by Stripe. Your order is confirmed only after payment.'+(params.get('gift')?' Enter the recipient’s delivery address in secure checkout.':''),'meta'),feedback,submit,el('p','Secure payment through Stripe.','checkout-secure'),shoppingHelp(shop));if(shop.fulfillment_note)form.insertBefore(el('p',shop.fulfillment_note,'meta'),summary);const layout=el('div',undefined,'purchase-layout');layout.append(review.card,form);root.append(layout);
+ const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(el('h2','Confirm your order'),styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,summary,creditLabel,cl,el('p','Tax and any applied credit are finalized by Stripe. Your order is confirmed only after payment.'+(params.get('gift')?' Enter the recipient’s delivery address in secure checkout.':''),'meta'),feedback,submit,el('p','Secure payment through Stripe.','checkout-secure'),shoppingHelp(shop));if(shop.fulfillment_note)form.insertBefore(el('p',shop.fulfillment_note,'meta'),summary);
+ const delivery=el('p',deliveryEstimate+' ','meta');
+ const policies=link('Delivery & returns','/help.html#delivery');policies.className='page-link';policies.target='_blank';policies.rel='noopener';
+ delivery.append(policies);form.insertBefore(delivery,creditLabel);
+ const layout=el('div',undefined,'purchase-layout');layout.append(review.card,form);root.append(layout);
  measure('reviewed',{...d,...choice});measure('checkout_view');
  attachSizeGuide(form.querySelectorAll('a[href="/sizes.html"]'),style,'Back to checkout',{
    available:v=>!blocked(stock[v.id])&&v.color_key===d.shirt_color&&variants.data.some(row=>row.id===v.id),

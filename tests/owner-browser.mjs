@@ -91,6 +91,7 @@ const preparing={payment_status:'paid',fulfillment_status:'unfulfilled',id:shirt
 const quote={quote_id:revision,paid_minor:5598,cost:{total:3500,breakdown:{subtotal:3000,shipping:500,tax:0}},
  recipient:{name:'Test Human',address1:'123 Test Way',city:'Austin',state_code:'TX',zip:'78701',country_code:'US'},
  units:[1,2].map(n=>({id:String(n),product:'Bella+Canvas 3001',variant:4020,size:'2XL',color:'Black',front:'/shirt-black-front.png',back:'/shirt-black-back.png?shirt='+n}))};
+let buyerRequests=[{id:shirt,order_id:order,order_number:42,reason:'cancel',message:'Please stop printing.',created_at:new Date().toISOString()}];
 const deskActions=[];let priceChanged=true,priceFails=true,pending=true,layoutFails=true;
 await context.route('**/api/fulfillment?errors=*',route=>route.fulfill({json:{errors:[{
   occurred_at:'2026-12-01T18:00:00Z',stage:'confirm',http_status:400,code:'BadRequest',
@@ -99,8 +100,12 @@ await context.route('**/api/fulfillment?errors=*',route=>route.fulfill({json:{er
 
 const layout={image:'/shirt-black-front.png',background:null,color:'#fff',aspect:0.8,overlay:false,left:25,top:30,width:50,height:45};
 await context.route('**/api/fulfillment',async route=>{
- if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue,preparing]}});
+ if(route.request().method()==='GET')return route.fulfill({json:{orders:[queue,preparing],requests:buyerRequests}});
  const b=route.request().postDataJSON();deskActions.push(b);
+ if(b.action==='answer_request'){
+   assert.equal(b.request_id,shirt);assert.equal(b.order_id,order);assert.equal(b.reply,'We reviewed this.');
+   buyerRequests=[];return route.fulfill({json:{answered:true}});
+ }
  if(b.action==='preview_print_files')return route.fulfill({json:{units:quote.units}});
  if(b.action==='preview_garments'){
    if(layoutFails){layoutFails=false;return route.fulfill({status:503,json:{error:'Layout unavailable'}});}
@@ -133,6 +138,13 @@ assert.deepEqual(await otherShirts.nth(0).locator('dd').allTextContents(),['Navy
 assert.deepEqual(await otherShirts.nth(1).locator('dd').allTextContents(),['White','M','1']);
 assert.deepEqual(await otherShirts.nth(2).locator('dd').allTextContents(),['Not recorded','Not recorded','1']);
 assert.equal(deskActions.length,0);
+await page.getByText('Order #42 · Cancellation before production').click();
+await page.getByText('Please stop printing.').waitFor();
+await page.getByLabel('Response for customer').fill('We reviewed this.');
+await page.getByRole('button',{name:'Post response and close request'}).click();
+await page.getByText('Response posted on order #42.').waitFor();
+assert.deepEqual(deskActions.map(b=>b.action),['answer_request']);
+assert.equal(buyerRequests.length,0);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 assert.equal(await page.getByRole('button',{name:'Record shipment'}).count(),0);

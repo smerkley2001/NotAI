@@ -30,7 +30,12 @@ try{
    await r.fulfill({json:body});
  });
  await context.route('**/api/occasions*',r=>r.fulfill({json:{occasions:[]}}));
- await context.route('**/api/shirt-stock*',r=>r.fulfill({json:{stock:Object.fromEntries(variants.map(v=>[v.id,'available']))}}));
+ const stockRequests=[];
+ await context.route('**/api/shirt-stock*',r=>{
+   const selected=new URL(r.request().url()).searchParams.get('variant');
+   stockRequests.push(selected);
+   return r.fulfill({json:{stock:Object.fromEntries(variants.map(v=>[v.id,v.id===selected?'available':'unchecked']))}});
+ });
  await context.route('**/api/shop-status',r=>r.fulfill({json:{ordering_open:true,shipping_minor:599}}));
  await context.route('**/api/owner-access',r=>r.fulfill({json:{owner:true}}));
  await context.route('**/api/owner?*',r=>r.fulfill({json:{readiness:{database:true},variants}}));
@@ -170,6 +175,8 @@ try{
  await page.goto('http://127.0.0.1:4188/checkout.html?revision='+id(3)+'&gift='+'a'.repeat(32)+'&variant='+variants.find(v=>v.provider_product_id===438&&v.color_key==='red'&&v.size_key==='5XL').id);
  await page.locator('#variant').waitFor();
  assert.equal(await page.locator('#variant').isDisabled(),true);
+ assert.equal(stockRequests.at(-1),new URL(page.url()).searchParams.get('variant'));
+ assert.ok(stockRequests.includes(soft.id));
  assert.equal(await page.locator('.checkout-colors').count(),0);
  await page.getByRole('link',{name:'Size and fit guide'}).click();
  await page.locator('.fit-measures input').first().fill('20');await page.locator('.fit-measures input').last().fill('29');

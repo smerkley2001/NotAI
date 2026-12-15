@@ -28,12 +28,13 @@ test('customer photos require consent and are decoded, bounded and re-encoded',(
 });
 test('customer mail uses order-specific links, excludes another buyer from credit mail, and requires optional-mail prerequisites',async()=>{
  const c={eligible:true,kind:'payment_confirmed',email:'customer@example.invalid',order_id:randomUUID(),order_number:837,amount_minor:2499,currency:'USD',quantity:1,unsubscribe_token:randomUUID()};
- const mail=customerMessage(c,'support@example.invalid');
+ const mail=customerMessage(c);
+ assert.equal(mail.reply_to,undefined);assert.doesNotMatch(mail.text,/reply to/i);
  assert.match(mail.text,/Order #837/);assert.ok(mail.text.includes(c.order_id));assert.match(mail.text,/\$24\.99 paid/);
- const credit=customerMessage({...c,kind:'credit_earned',amount_minor:300},'support@example.invalid');
+ const credit=customerMessage({...c,kind:'credit_earned',amount_minor:300});
  assert.match(credit.text,/\$3\.00/);assert.ok(!credit.text.includes(c.order_id));assert.ok(!credit.text.includes('837'));
- assert.throws(()=>customerMessage({...c,kind:'checkout_reminder'},'support@example.invalid'));
- const optional=customerMessage({...c,kind:'story_invite'},'support@example.invalid','Test postal address <example>');
+ assert.throws(()=>customerMessage({...c,kind:'checkout_reminder'}));
+ const optional=customerMessage({...c,kind:'story_invite'},'Test postal address <example>');
  assert.match(optional.text,/Unsubscribe:/);assert.ok(optional.text.includes(c.unsubscribe_token));assert.match(optional.html,/&lt;example&gt;/);
  assert.equal(customerEmailEnabled({VERCEL_ENV:'preview',NOTAI_CUSTOMER_EMAIL_ENABLED:'true',RESEND_API_KEY:'test',NOTAI_SUPPORT_EMAIL:'support@example.invalid'}),false);
  let called=false;assert.equal((await dispatchCustomerEmails(null,null,{env:{},send:()=>{called=true;}})).state,'disabled');assert.equal(called,false);

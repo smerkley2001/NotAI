@@ -2,6 +2,7 @@ import {blankImage} from './garments.js';
 import {client} from './member.js';
 import {shirtPreview,updateShirtPreview} from './proof.js';
 import {choiceLabel} from './garment-choice.js';
+import {shoppingHelp} from './shopping-help.js';
 const $=id=>document.getElementById(id);
 const stage=document.querySelector('.stage'),tee=document.querySelector('.tee');
 let personalPhoto=null,photoVersion=0,photoLoading=false;
@@ -74,5 +75,6 @@ queueCompact();
 const steps=[...document.querySelectorAll('.editor-steps a')];
 function activateStep(index){for(const a of steps){if(Number(a.dataset.step)===index)a.setAttribute('aria-current','step');else a.removeAttribute('aria-current');}}
 for(const a of steps)a.addEventListener('click',()=>activateStep(Number(a.dataset.step)));
-for(const [id,step] of [['personalize-controls',1],['style-controls',2],['review-controls',3]])$(id).addEventListener('focusin',()=>activateStep(step));
+$('edit-controls').addEventListener('focusin',e=>{if(e.target.closest('#review-controls'))activateStep(3);else if(e.target.closest('#style-controls'))activateStep(2);else if(e.target.closest('#personalize-controls'))activateStep(1);});
+$('shopping-help').append(shoppingHelp());
 $('review-shirt').addEventListener('click',()=>{if($('shirt-review').open)activateStep(3);});

@@ -8,7 +8,7 @@ import {demoActive,demoEntry} from './guest.js';
 import {backArtwork} from './back-artwork.js';
 import {validatePrintText} from './print-lettering.js';
 import {client,member,requireWrites,notify,login,fail,writesEnabled} from './member.js';
-import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork} from './proof.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
+import {validateDesign,uuidPattern,money,shirtSizes,compareVariantSizes} from './design-model.js';import {proofImage,artwork,shirtPreviewPair,updateShirtPreview} from './proof.js';import {shoppingHelp} from './shopping-help.js';import {download,qrSvg,qrPng,shirtUrl,shirtCodePattern,shirtTokenPattern,canonicalOrigin} from './qr.js';
 const mode=document.body.dataset.page;const params=new URLSearchParams(location.search);const root=document.getElementById('items');
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function link(text,href){const a=el('a',text,'secondary');a.href=href;return a;}
@@ -35,6 +35,29 @@ async function publicPage(){let keepOnAccount=false;const t=token();const rpc=mo
  root.append(link('Start my own design','/'));
  if(keepOnAccount){const p=el('p','Continuing on another device? ');p.append(link('Sign in to keep this connection','/signin.html?next=/index.html'));root.append(p);}
  notify(mode==='shirt'?'A qualifying purchase from this link can earn the wearer $3 credit.':'This is a shared snapshot. Your edits create your own design.');}
+function exactProofPair(d){
+  const pair=el('div',undefined,'proof-pair exact-proof-pair');
+  const back=new Image();back.className='proof-art';back.alt='Back print proof. Unique QR assigned after ordering.';
+  back.style.background=fabricColor(d.shirt_color);back.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(d));
+  for(const [side,image] of [['Front',proofImage(d)],['Back',back]]){
+    const figure=el('figure');figure.append(el('figcaption',side+' print proof'),image);pair.append(figure);
+  }
+  return pair;
+}
+function reviewCard(d,choice,{proofOpen=false}={}){
+  const card=el('section',undefined,'card purchase-artwork');
+  const selection=el('p',choiceLabel(choice,d.shirt_color),'proof-selection');
+  const pair=shirtPreviewPair({...d,...choice});
+  const exact=el('details',undefined,'exact-proof');exact.open=proofOpen;
+  exact.append(el('summary','Exact front and back print artwork'),el('p','These are the print proofs. The unique QR is assigned when you order.','meta'),exactProofPair(d));
+  card.append(el('h2','Your one-of-a-kind shirt'),selection,pair,el('p','Representative garment mockups; fit and color may vary.','meta'),exact);
+  return {card,selection,pair};
+}
+function costRows(entries){
+  const list=el('dl',undefined,'cost-rows');
+  for(const [label,value,emphasis] of entries){const row=el('div',undefined,emphasis?'cost-total':'');row.append(el('dt',label),el('dd',value));list.append(row);}
+  return list;
+}
 function revisionUrl(path,revision,choice,design){
   const query=new URLSearchParams({revision});
   if(design)query.set('design',design);
@@ -51,15 +74,13 @@ async function proof(){
   const row=r.data,d=validateDesign(row),choice=garmentChoice(row,params);
   validatePrintText(d);
   if(d.occasion)root.append(el('p',d.occasion.name,'eyebrow'));
-  root.append(el('p',choiceLabel(choice,d.shirt_color),'proof-selection'));
-  if(!choice.preferred_style||!choice.preferred_size)root.append(el('p','Choose the remaining shirt options at checkout.'));
-  const back=new Image();back.className='proof-art';back.alt='Back print proof. Unique QR assigned after ordering.';
-  back.style.background=fabricColor(d.shirt_color);back.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(backArtwork(d));
-  root.append(el('h2','Front'),proofImage(d),el('h2','Back'),back,el('p','Saved version '+row.revision_number+'.'));
+  const {card}=reviewCard(d,choice,{proofOpen:true});root.append(card);
+  if(!choice.preferred_style||!choice.preferred_size)root.append(el('p','Choose the remaining shirt options at checkout.','meta'));
+  root.append(el('p','Saved version '+row.revision_number+'.','meta'));
   const actions=el('div',undefined,'card-actions');
   if(uuidPattern.test(row.design_id||''))actions.append(link('Edit this design',revisionUrl('/index.html',id,choice,row.design_id)));
   const order=link('Continue to checkout',revisionUrl('/checkout.html',id,choice));order.className='primary';
-  actions.append(order);root.append(actions,button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')));
+  actions.classList.add('purchase-actions');actions.append(order);root.append(actions,button('Download artwork SVG',()=>download(artwork(d),'notai-front-artwork.svg')),shoppingHelp());
   notify('Review both sides. You can confirm your shirt and size at checkout.');
 }
 async function checkout(){const account=await member();if(!account){login(location.pathname+location.search);return;}if(!account.profile)throw new Error('Complete your account profile before ordering.');const id=params.get('revision');if(!uuidPattern.test(id||''))throw new Error('Choose a saved design to order.');const r=await client.from('design_revisions').select('*').eq('id',id).single();if(r.error)throw new Error('Design unavailable.');const d=validateDesign(r.data),choice=garmentChoice(r.data,params);validatePrintText(d);const {data:auth}=await client.auth.getSession();const response=await fetch('/api/shop-status',{headers:{Authorization:'Bearer '+auth.session.access_token}});const shop=await response.json();if(!response.ok)throw new Error(shop.error||'Ordering is temporarily unavailable.');const catalog=await client.from('product_variants').select('id,product_name,size_key,color_key,price_minor,currency,provider_product_id').eq('active',true);if(catalog.error)throw catalog.error;if(d.occasion){
@@ -71,11 +92,11 @@ async function checkout(){const account=await member();if(!account){login(locati
      root.append(proofImage(d),link('My saved designs','/designs.html'));notify('Ordering is closed for this occasion. Your design is saved.');return;
    }
    catalog.data=catalog.data.filter(v=>occasion.garment_colors.includes(v.color_key));
- }const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};root.append(proofImage(d));
+ }const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};const review=reviewCard(d,choice);root.append(review.card);
  if(!params.get('gift')){
-   const gift=el('aside',undefined,'card');gift.append(el('strong','Buying for someone else?'),el('p','Let them choose their words and size. You review their design and pay. Their shirt grows their Human Network.'),link('Create a gift invitation','/gifts.html'));root.append(gift);
+   const gift=el('details',undefined,'shopping-help gift-option');gift.append(el('summary','Buying for someone else?'),el('p','Let them choose their words and size. You review their design and pay. Their shirt grows their Human Network.'),link('Create a gift invitation','/gifts.html'));root.append(gift);
  }
- if(!shop.ordering_open){root.append(el('p',shop.message),link('Back to my saved designs','/designs.html'));notify('Your design is saved. Ordering is currently closed.');return;}if(shop.owner_pilot)root.append(el('p','Owner sample checkout. This is a real purchase. Printful production requires your approval.','card'));
+ if(!shop.ordering_open){root.append(el('p',shop.message),link('Back to my saved designs','/designs.html'),shoppingHelp(shop));notify('Your design is saved. Ordering is currently closed.');return;}if(shop.owner_pilot)root.append(el('p','Owner sample checkout. This is a real purchase. Printful production requires your approval.','card'));
  if(!variants.data.length){
    const available=[...new Set(catalog.data.map(v=>v.color_key))].sort();
    const colors=el('section',undefined,'card');
@@ -110,7 +131,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  }catch{}
  const blocked=state=>state==='unavailable'||state==='unsupported';
  const stockLabel=state=>state==='unavailable'?'Out of stock':state==='unsupported'?'Unavailable for this print':state==='available'?'In stock':'Stock checked at checkout';
- const form=el('form');const summary=el('p');summary.className='message';const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of variants.data.sort(compareVariantSizes)){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';const variantId=params.get('variant');
+ const form=el('form',undefined,'card purchase-form');const summary=el('section',undefined,'purchase-costs');summary.setAttribute('aria-live','polite');const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of variants.data.sort(compareVariantSizes)){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';const variantId=params.get('variant');
  const preferredSize=choice.preferred_size;
  if(variantId)size.value=variantId;
  else if(shirtSizes.includes(preferredSize))size.value=variants.data.find(v=>v.size_key===preferredSize&&garmentId(v)===(choice.preferred_style||71))?.id||'';
@@ -159,7 +180,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  selectStyle();style.disabled=!!params.get('gift');
  const wearers=el('p','Each shirt has its own QR. After payment, you can give an individual shirt to its wearer from Human Network.');
  const showWearers=()=>{wearers.hidden=!!params.get('gift')||Number(quantity.value)<2;};quantity.addEventListener('input',showWearers);showWearers();
- const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(summary,el('p',shop.fulfillment_note||''),creditLabel,styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,cl,el('p','Shipping and tax are confirmed in checkout. Your order is confirmed only after payment. For a gift, enter the recipient’s delivery address in secure checkout.'),feedback,submit);root.append(form);
+ const ql=el('label','Quantity');ql.htmlFor=quantity.id;const check=el('input');check.type='checkbox';check.required=true;check.id='confirm-proof';const cl=el('label');cl.className='check';cl.append(check,el('span','I have reviewed the wording, color, and size of this saved design.'));const submit=el('button','Continue to secure checkout','primary');submit.type='submit';const credit=el('input');credit.type='checkbox';credit.checked=params.get('credit')==='true';credit.id='use-credit';const creditLabel=el('label');creditLabel.className='check';creditLabel.append(credit,el('span','Apply available store credit'));const feedback=el('p');feedback.setAttribute('role','alert');feedback.tabIndex=-1;feedback.hidden=true;form.append(el('h2','Confirm your order'),styleLabel,style,fit,label,size,link('Size and fit guide','/sizes.html'),ql,quantity,wearers,summary,creditLabel,cl,el('p','Tax and any applied credit are finalized by Stripe. Your order is confirmed only after payment.'+(params.get('gift')?' Enter the recipient’s delivery address in secure checkout.':''),'meta'),feedback,submit,el('p','Secure payment through Stripe.','checkout-secure'),shoppingHelp(shop));if(shop.fulfillment_note)form.insertBefore(el('p',shop.fulfillment_note,'meta'),summary);const layout=el('div',undefined,'purchase-layout');layout.append(review.card,form);root.append(layout);
  attachSizeGuide([form.querySelector('a[href="/sizes.html"]')],style,'Back to checkout');
  const replacement=params.get('replaces');
  const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
@@ -171,7 +192,20 @@ async function checkout(){const account=await member();if(!account){login(locati
  let key;
  function requestKey({restart=false}={}){
    const chosen=variants.data.find(v=>v.id===size.value);
-   summary.textContent=chosen?'Shirts: '+money(chosen.price_minor*Number(quantity.value),chosen.currency)+' + shipping: '+money(shop.shipping_minor,chosen.currency)+'. Prices are held for 24 hours. Tax and any store credit are confirmed by Stripe.':'';
+   const count=Number(quantity.value),validCount=Number.isInteger(count)&&count>=1&&count<=10;
+   const selected={preferred_style:chosen?garmentId(chosen):Number(style.value)||null,preferred_size:chosen?.size_key||null};
+   review.selection.textContent=choiceLabel(selected,d.shirt_color);
+   if(selected.preferred_style&&review.pair.dataset.product!==String(selected.preferred_style)){
+     review.pair.dataset.product=String(selected.preferred_style);
+     for(const mockup of review.pair.querySelectorAll('.shirt-mockup'))updateShirtPreview(mockup,{...d,...selected});
+   }
+   summary.replaceChildren(el('h3','Order estimate'));
+   if(chosen&&validCount){
+     const shirts=chosen.price_minor*count,shipping=shop.shipping_minor,hasShipping=Number.isInteger(shipping)&&shipping>=0;
+     const entries=[['Shirts ('+count+' × '+money(chosen.price_minor,chosen.currency)+')',money(shirts,chosen.currency)],['Shipping',hasShipping?money(shipping,chosen.currency):'Confirmed at checkout']];
+     if(hasShipping)entries.push(['Subtotal before tax & credit',money(shirts+shipping,chosen.currency),true]);
+     summary.append(costRows(entries),el('p','Prices are held for 24 hours after checkout is created.','meta'));
+   }else summary.append(el('p','Choose an available shirt size and a quantity of 1–10.','meta'));
    const signature=[size.value,quantity.value,credit.checked].join(':');
    if(!restart&&attempt?.signature===signature&&uuidPattern.test(attempt.key)){
      key=attempt.key;
@@ -182,6 +216,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
+ quantity.addEventListener('input',()=>{check.checked=false;requestKey();});
  requestKey();style.onchange=()=>{selectStyle();submit.hidden=false;check.checked=false;requestKey();};credit.onchange=requestKey;size.onchange=quantity.onchange=()=>{check.checked=false;requestKey();};form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;feedback.hidden=true;try{requireWrites();const session=await client.auth.getSession();await bindShirt(client,session.data.session.user);
  const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.data.session.access_token},body:JSON.stringify({revision_id:id,variant_id:size.value,quantity:Number(quantity.value),proof_confirmed:check.checked,displayed_price_minor:variants.data.find(v=>v.id===size.value)?.price_minor,displayed_shipping_minor:shop.shipping_minor,use_credit:credit.checked,request_key:key,gift:params.get('gift'),...(uuidPattern.test(replacement||'')?{replaces:replacement}:{})})});const result=await response.json();if(!response.ok){if(blocked(result.stock_state)){
    stock[size.value]=result.stock_state;

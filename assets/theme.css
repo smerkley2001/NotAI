@@ -45,8 +45,63 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #shirt-review{width:min(620px,93vw);max-height:88dvh;overflow:auto;padding:0;border:0;border-radius:14px;color:#172c28}#shirt-review::backdrop{background:rgba(12,29,25,.58)}
 .review-inner{padding:clamp(16px,4vw,30px)}.review-inner h2{margin-top:0}.proof-pair figure,.sample-pair figure{margin:0;min-width:0}.proof-pair img{display:block;width:100%;border:1px solid #aabbb2;border-radius:8px}.proof-pair figcaption,.sample-pair figcaption{padding:.35em 0;font-weight:650}
 .network-sample{margin:12px 0}.network-sample summary{cursor:pointer;font-weight:650;min-height:44px;display:list-item;align-content:center}.sample-pair .shirt-mockup{width:100%}
-@media(max-width:700px){.editor-page .preview-actions{margin-top:0}.editor-page .editor-steps a:first-child{border-color:#257567;color:#164a41;background:#e0f0e8}.editor-page .review-row{scroll-margin:1rem}}
+@media(max-width:700px){.editor-page .preview-actions{margin-top:0} .editor-page .editor-steps a[aria-current=step]{border-color:#257567;color:#164a41;background:#e0f0e8}.editor-page .review-row{scroll-margin:1rem}}
 
 dialog.fit-dialog{box-sizing:border-box;width:min(36rem,calc(100% - 2rem));max-height:85dvh;overflow:auto;padding:clamp(1rem,4vw,2rem);border:1px solid #bac9c4;border-radius:1rem;color:#163137;background:#fff}
 .fit-dialog::backdrop{background:rgb(13 35 40 / .55)}
 .fit-dialog h2{margin-top:0}.fit-dialog table{width:100%;border-collapse:collapse}.fit-dialog th,.fit-dialog td{padding:.4rem;text-align:start;border-bottom:1px solid #dbe3df}.fit-dialog label,.fit-dialog select{display:block;margin-block:.5rem}
+
+/* Consistent customer-facing surfaces; owner workspace retains its existing layout. */
+.customer-facing{--action:#214d3b;--action-hover:#2c634f;--quiet-surface:#f5f8f3;--soft-border:#d7e2d9}
+.customer-facing :is(button.primary,a.primary,.buy){background:var(--action);border-color:var(--action);color:#fff}
+.customer-facing :is(button.primary,a.primary,.buy):hover{background:var(--action-hover)}
+.customer-facing a.secondary,.customer-facing a.primary{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;box-sizing:border-box;min-height:44px}
+.customer-facing a.primary::after,.customer-facing a.secondary::after{content:none}
+.customer-facing button:disabled{cursor:not-allowed}
+.customer-facing main :is(input,select,textarea){max-width:100%;box-sizing:border-box}
+.customer-facing .dashboard-grid{gap:16px}
+.customer-facing .card{min-width:0}
+.customer-facing .card-actions{align-items:stretch}
+.customer-facing .card-actions :is(a,button){margin:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;line-height:1.4;text-align:center;overflow-wrap:anywhere}
+.customer-facing .design-card{display:flex;flex-direction:column;gap:8px;padding:clamp(16px,2vw,22px)}
+.customer-facing .design-card h2,.customer-facing .design-card p{margin:0}
+.customer-facing .design-card .card-actions{margin-top:auto}
+.customer-facing .page-guide{background:#edf3ed;border-color:#d2e0d6;color:#315e53}
+.customer-facing .empty{padding:20px;border:1px dashed var(--border);border-radius:12px;color:var(--muted);background:#fafbf8}
+.customer-facing .message.error{border:1px solid #e8c9c2}
+.customer-facing .message:not(.error):not(:empty){border:1px solid #c9ded2}
+.customer-facing .message:empty{display:none}
+.purchase-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 22px;padding:0;max-width:660px}
+.purchase-progress span{padding:9px 6px;border:1px solid var(--border);border-radius:8px;color:var(--muted);font-size:12px;font-weight:650;text-align:center}
+.purchase-progress [aria-current=step]{background:#e5efe7;color:#214d3b;border-color:#8cb7a2}
+.purchase-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:18px;align-items:start}
+.purchase-layout>.purchase-artwork{position:sticky;top:16px}
+.purchase-artwork,.purchase-form{padding:clamp(14px,3vw,26px);min-width:0}
+.purchase-artwork h2,.purchase-form h2{margin-top:0}
+.proof-selection{font-weight:650;color:#315e53;margin:8px 0 14px;overflow-wrap:anywhere}
+.exact-proof{margin:14px 0 0;padding:12px;border:1px solid #d8e3dd;border-radius:12px;background:#fafbf9}
+.exact-proof summary,.shopping-help summary{cursor:pointer;min-height:44px;align-content:center;color:#214d3b;font-weight:700;line-height:1.4}
+.exact-proof .proof-pair img{width:100%;max-width:360px;margin:auto;border-radius:8px}
+.exact-proof .proof-pair figcaption{font-size:12px;text-align:center}
+.exact-proof .meta{margin:5px 0 10px}
+.purchase-form label{margin:16px 0 6px}
+.purchase-form select,.purchase-form input[type=number]{display:block;width:100%;min-width:0}
+.purchase-form .check{padding:12px;border:1px solid var(--soft-border,#d7e2d9);border-radius:9px;background:#f8faf7;margin:12px 0}
+.purchase-form .check input{flex-shrink:0}
+.purchase-form .primary{width:100%;margin-top:14px}
+.purchase-form .checkout-secure{text-align:center;font-size:12px;color:var(--muted);margin:8px 0}
+.purchase-costs{background:#f5f8f3;border:1px solid #d7e2d9;border-radius:12px;padding:14px;margin:18px 0}
+.purchase-costs h3{margin:0 0 10px;font-size:16px}
+.cost-rows{margin:0;display:grid;gap:8px}
+.cost-rows>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline;font-size:14px}
+.cost-rows dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.cost-rows dt{color:var(--muted);overflow-wrap:anywhere}
+.cost-rows .cost-total{padding-top:10px;border-top:1px solid #c8d7cd;font-weight:700}
+.cost-rows .cost-total dt,.cost-rows .cost-total dd{color:var(--ink)}
+.shopping-help{padding:6px 14px;margin:14px 0 0;border:1px solid #cbdcd0;border-radius:12px;background:#f8faf7;font-size:14px;min-width:0}
+.shopping-help p{font-size:13px;line-height:1.55;margin:10px 0;color:var(--muted)}
+.shopping-help-copy a{margin:5px 0}
+.shopping-help-copy p:last-child{margin-bottom:12px}
+.purchase-actions{justify-content:flex-end}.purchase-actions .primary{width:auto}
+@media(max-width:800px){.purchase-layout{grid-template-columns:minmax(0,1fr)}.purchase-layout>.purchase-artwork{position:static}.purchase-actions .primary{flex:1 1 100%;width:100%}.purchase-progress span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.customer-facing *, .editor-page *{scroll-behavior:auto!important}}

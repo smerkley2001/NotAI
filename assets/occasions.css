@@ -17,3 +17,16 @@
 .occasion-feature-symbol{width:42px;height:42px;flex-shrink:0}
 .occasion-feature-symbol :is(svg,img){width:28px;height:28px}
 .occasion-feature-copy{display:grid;gap:3px}.occasion-feature-copy strong{font-size:16px}.occasion-feature-copy small{font-size:11px;color:#456458;font-weight:500}
+
+/* Collection cards are sourced only from published owner-configured occasions. */
+.occasion-gallery .occasion-card{display:flex;flex-direction:column;min-width:0;box-shadow:0 6px 20px #183d320a}
+.occasion-card .shirt-mockup{border-radius:0;max-width:none}
+.occasion-card-copy{display:flex;flex:1;flex-direction:column;gap:8px;padding:20px}
+.occasion-card-copy h2,.occasion-card-copy p{margin:0}
+.occasion-card-copy .occasion-eyebrow{color:#427163;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.occasion-card-copy .occasion-order-note{font-size:12px;color:var(--muted);padding:8px;border:1px solid #d7e2d9;border-radius:8px;background:#f5f8f3}
+.occasion-card-palette{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:4px 0}
+.occasion-card-palette span{width:21px;height:21px;border:1px solid #9baba5;border-radius:50%}
+.occasion-card-copy a{margin-top:auto;align-self:stretch;text-align:center;justify-content:center}
+.occasion-cover{aspect-ratio:384/479;display:grid;align-content:center;justify-items:center;text-align:center;gap:10px;background:#e5eee7;padding:20px;color:#214d3b}
+.occasion-cover span,.occasion-cover small{font-size:13px}.occasion-cover strong{font-size:24px;overflow-wrap:anywhere}

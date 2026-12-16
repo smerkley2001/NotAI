@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {shareActions} from './share-actions.js';
 import {customerText,messageParagraph} from './customer-text.js';
 import {showReviewGuidance} from './design-guidance-ui.js';
@@ -350,7 +351,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{
      requireWrites();
      const {data:{session}}=await client.auth.getSession();
-     if(!session||session.user.id!==account.user.id)throw Error('Sign in to the same account and review your order again.');
+     if(!session||session.user.id!==account.user.id||!await sameAccount())throw Error('Sign in to the same account and review your order again.');
      await bindShirt(client,session.user);
      const analyticsSession=measuredSession();
      const response=await fetch('/api/checkout',{
@@ -358,6 +359,7 @@ async function checkout(){const account=await member();if(!account){login(locati
        body:JSON.stringify({...submitted,...(analyticsSession?{analytics_session:analyticsSession}:{})})
      });
      const result=await response.json();
+     if(!await sameAccount())return;
      if(!response.ok){
        if(blocked(result.stock_state)){
          const variant=submitted.variant_id;
@@ -501,8 +503,10 @@ async function gift(){
   root.append(more);
   let offset=0;
   async function loadDesigns(){
+    if(sameAccount&&!await sameAccount())return;
     const designs=await client.rpc('list_my_designs',{p_archived:false,p_offset:offset});
     if(designs.error)throw designs.error;
+    if(sameAccount&&!await sameAccount())return;
     await showDesigns(designs.data);
     offset+=designs.data.length;
     more.hidden=designs.data.length<24;
@@ -556,4 +560,6 @@ async function gift(){
 }
 
 async function shares(){const account=await member();if(!account){login('/shares.html');return;}const r=await client.from('design_shares').select('token,created_at,revoked_at').order('created_at',{ascending:false});if(r.error)throw r.error;if(!r.data.length)root.append(el('p','No shared links yet. Save a design, then choose Share saved design in the editor.'));for(const share of r.data){const c=el('section',undefined,'card');c.append(el('h2',share.revoked_at?'Revoked link':'Shared design link'));const out=el('input');out.readOnly=true;out.value=canonicalOrigin+'/d/'+share.token;out.setAttribute('aria-label','Share link');c.append(out);if(!share.revoked_at)c.append(button('Revoke link',async()=>{requireWrites();const done=await client.rpc('share_design',{p_revision:null,p_revoke:share.token});if(done.error)throw done.error;location.reload();}));root.append(c);}}
-demoEntry();if(demoActive()&&['shares','gifts','checkout','proof'].includes(mode)){location.replace('/try.html?tab='+(['proof','checkout'].includes(mode)?'designs':mode));}else ({shares,share:publicPage,shirt:publicPage,proof,checkout,gifts,gift}[mode])().catch(fail);
+demoEntry();
+const sameAccount=!demoActive()&&!['share','shirt'].includes(mode)?protectView(client):null;
+if(demoActive()&&['shares','gifts','checkout','proof'].includes(mode)){location.replace('/try.html?tab='+(['proof','checkout'].includes(mode)?'designs':mode));}else ({shares,share:publicPage,shirt:publicPage,proof,checkout,gifts,gift}[mode])().catch(fail);

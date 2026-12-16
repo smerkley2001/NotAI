@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {localOwnerList} from './owner-list.js';
 import {garmentId,garmentFor,colorLabel} from './garments.js';
 import {orderList,appendOrderAge} from './order-list.js';
@@ -109,6 +110,7 @@ async function action(button,body){
   button.disabled=true;try{requireWrites();await call(body);notify('Saved.');await load();}catch(error){fail(error);}finally{button.disabled=false;}
 }
 function init(){
+  protectView(client);
   if(page==='orders')list=orderList({root:$('owner-orders'),onError:orderReadError,fetchPage:query=>{query.set('list','orders');return call(null,query.toString());},render:renderOrders});
   if($('settings-form'))$('settings-form').onsubmit=event=>{
     event.preventDefault();action(event.submitter,{action:'settings',shipping_minor:Math.round(Number($('shipping').value)*100),fulfillment_note:$('fulfillment-note').value,ordering_open:$('ordering-open').checked});

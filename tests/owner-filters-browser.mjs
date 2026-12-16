@@ -173,6 +173,16 @@ await page.getByText('Showing 1–25 of 30 occasions.',{exact:true}).waitFor();
 await page.getByRole('form',{name:'Filter occasions'}).getByRole('searchbox').fill('Holiday 60');
 await page.getByText('Showing 1–1 of 1 occasions.',{exact:true}).waitFor();
 assert.equal(await page.locator('#occasion-list article').count(),1);
+await page.goto('http://127.0.0.1:4189/owner-orders.html?number=45');
+await page.getByText('Showing order #45.',{exact:true}).waitFor();
+const otherTab=await context.newPage();
+await otherTab.route('**/fixture',r=>r.fulfill({contentType:'text/html',body:'Session fixture'}));
+await otherTab.goto('http://127.0.0.1:4189/fixture');
+await otherTab.evaluate(()=>localStorage.removeItem('sb-dompwdardnqvmoncawrk-auth-token'));
+await page.getByRole('heading',{name:'You’re signed out'}).waitFor();
+assert.equal(await page.locator('#owner-content,.owner-menu,.owner-filters').count(),0);
+assert.equal(new URL(page.url()).search,'');
+await otherTab.close();
 const guest=await browser.newContext();
 const loggedOut=await guest.newPage();
 for(const bookmark of ['/owner-orders.html?number=45','/fulfillment.html?payment=all&production=all&range=7d#'+order]){

@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {setupSignin} from './email-signin.js';
 import {rememberMeasurement,resumeMeasurement,clearMeasurementSession} from './growth-client.js';
 import {mountEmailPreferences} from './customer-email-ui.js';
@@ -155,14 +156,11 @@ $('signout')?.addEventListener('click',async()=>{
 client.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT')clearMeasurementSession();
  if(event==='PASSWORD_RECOVERY') {recovery=true;if(page==='reset'){$('password-form').hidden=false;status.textContent='Choose a new password.';}}
- if(page==='account'&&(event==='SIGNED_OUT'||user&&session?.user&&session.user.id!==user.id)){
-   $('account-content').hidden=true;
-   $('email-preferences')?.remove();
- }
  // No awaited Supabase calls inside this callback (avoids auth lock deadlocks).
 });
 async function initialize(){
  demoEntry();if(page==='account'&&demoActive()){location.replace('/try.html?tab=account');return;}
+ if(page==='account')protectView(client);
  if(['signup','signin'].includes(page))stopDemo();
 
  if(!writesEnabled)message('This preview is for reviewing the pages. Account changes are disabled.');

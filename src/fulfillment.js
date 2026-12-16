@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {packageTrackingUrl} from './shipment-tracking.js';
 import {deskRequests} from './order-help.js';
 import {safeNext} from './profile.js';
@@ -8,6 +9,7 @@ import {mountOwnerMenu} from './owner-menu.js';
 import {client,member,requireWrites,notify,fail,login} from './member.js';
 import {printfulCostRows} from './printful-costs.js';
 
+protectView(client);
 const root=document.getElementById('items');
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 function el(tag,text,className){

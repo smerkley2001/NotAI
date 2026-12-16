@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {shareActions} from './share-actions.js';
 import {customerText} from './customer-text.js';
 import {orderHelp} from './order-help.js';
@@ -15,13 +16,15 @@ import {client,member,requireWrites,notify,login,fail,writesEnabled} from './mem
 import {money,uuidPattern,validateDesign,shirtSizes} from './design-model.js';
 const mode=document.body.dataset.page;const list=document.getElementById('items');let archived=false,nextOffset=0,listRequest=0;
 const more=document.getElementById('load-more');
+const sameAccount=protectView(client,()=>{listRequest++;});
 async function loadPage(start){
  const request=++listRequest;
  const fragment=document.createDocumentFragment();
  more.disabled=true;
  try{
+   if(!await sameAccount()||request!==listRequest)return;
    const count=await ({designs,orders,network}[mode])(start,fragment);
-   if(request!==listRequest)return;
+   if(!await sameAccount()||request!==listRequest)return;
    if(start===0)list.replaceChildren(fragment);else list.append(fragment);
    nextOffset=start+count;more.hidden=count<24;more.textContent='Load more';
  }catch(error){
@@ -91,6 +94,7 @@ function purchasedShirt(item,version){
 async function orders(offset,target){
  const r=await client.from('orders').select('id,order_number,created_at,payment_status,fulfillment_status,total_minor,refunded_minor,currency,order_items(id,revision_id,quantity,product_snapshot,personalization_snapshot)').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
  if(!r.data.length&&offset===0)target.append(el('p','Your order history will appear here after your first purchase.','empty'));
+ if(!await sameAccount())return 0;
  const versions=await historyVersions(r.data);
  for(const o of r.data){
    const c=el('article',undefined,'card');

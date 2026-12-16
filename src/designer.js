@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {shareCard} from './share-card.js';
 import {attachSizeGuide} from './size-guide.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
@@ -37,6 +38,8 @@ document.querySelector('.order-purpose').onchange=()=>{
 };
 let draftId=null;
 let current=null,revision=0,dirty=false,loading=false,account=null;
+// Each edit is already saved to this tab with the original user's ID.
+const sameAccount=demoActive()?null:protectView(client,()=>{dirty=false;});
 let editVersion=0,pendingSave=null,proofHref=null,initialization;
 const name=document.getElementById('design-name');
 const save=document.getElementById('save-design');
@@ -399,7 +402,9 @@ async function saveCurrent(asCopy,draft){
   }
   requireWrites();
   const d={...selection(),...(draft||payload())},n=validateName(name.value),atVersion=editVersion;
-  account=await member();
+  const active=await member();
+  if(sameAccount&&!await sameAccount())return false;
+  account=active;
   if(!account){
     if(!rememberDraft()){
       const message='Leaving this page will lose your edits. Sign in in a separate tab, then return here to save.';

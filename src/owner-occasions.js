@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {templates,collectionPath} from './collections.js';
 import {localOwnerList} from './owner-list.js';
 import {shirtColors,colorLabel} from './garments.js';
@@ -7,6 +8,7 @@ import {icons} from './design-model.js';
 import {iconSvg} from './icons-svg.js';
 import {proofImage} from './proof.js';
 
+protectView(client);
 const byId=id=>document.getElementById(id);
 const form=byId('occasion-form'),fields=form.elements;
 const builtins=[...new Set([...Object.keys(icons),'tree'])];

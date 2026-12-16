@@ -100,7 +100,7 @@ export function orderList({desk=false,root,fetchPage,render,onError,canRollDates
     if(locate&&!navigate)q.set('focus',locate);
     try{
       const data=await fetchPage(q,full);
-      if(seq!==version)return false;
+      if(seq!==version||!root.isConnected)return false;
       render(data);
       const info=data.pagination||{total:data.orders.length,page:1,pages:1,page_size:pageSize};
       state={...next,page:info.page};
@@ -117,7 +117,7 @@ export function orderList({desk=false,root,fetchPage,render,onError,canRollDates
       locate='';
       return true;
     }catch(error){
-      if(seq===version){
+      if(seq===version&&root.isConnected){
         const retry=()=>load(state,{full});
         paging.error(retry);onError(error,retry);
       }

@@ -168,6 +168,28 @@ async function checkout(){const account=await member();if(!account){login(locati
  }catch{} // A slow preview must not block checkout. The server rechecks the submitted variant.
  const blocked=state=>state==='unavailable'||state==='unsupported';
  const stockLabel=state=>state==='unavailable'?'Out of stock':state==='unsupported'?'Unavailable for this print':state==='available'?'In stock':'Stock checked at checkout';
+ const replacement=params.get('replaces');
+ const scope=reorder?'reorder:'+reorder:(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
+ const storageKey='notai-checkout:'+id+':'+scope;
+ // Keep the active request identity even when this browser cannot persist it.
+ let attempt=history.state?.checkoutAttempt;
+ if(attempt?.storageKey!==storageKey){
+   try{attempt=JSON.parse(sessionStorage.getItem(storageKey));}catch{attempt=null;}
+   // A new visit from history may start another purchase. A refresh or Back
+   // always keeps the original attempt for that particular history entry.
+   if(reorder&&uuidPattern.test(attempt?.key||'')){
+     try{
+       const {data:previous,error}=await client.from('orders').select('payment_status,fulfillment_status')
+         .eq('user_id',account.profile.id).eq('idempotency_key',attempt.key)
+         .abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+       if(!error&&previous&&(['paid','partially_refunded','refunded'].includes(previous.payment_status)||
+          (previous.payment_status==='failed'&&previous.fulfillment_status==='cancelled'))){
+         attempt=null;
+       }
+     }catch{/* Retain the same key whenever payment status is uncertain. */}
+   }
+ }
+ let key;
  const form=el('form',undefined,'card purchase-form');const summary=el('section',undefined,'purchase-costs');summary.setAttribute('aria-live','polite');const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of sorted){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';
  size.value=chosen?.id||'';
  // Existing return links can name a different variant from the original saved preference.
@@ -260,15 +282,6 @@ async function checkout(){const account=await member();if(!account){login(locati
      b.type='button';colorOptions.append(b);
    }
  }
- const replacement=params.get('replaces');
- const scope=reorder?'reorder:'+reorder:(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
- const storageKey='notai-checkout:'+id+':'+scope;
- // Keep the active request identity even when this browser cannot persist it.
- let attempt=history.state?.checkoutAttempt;
- if(attempt?.storageKey!==storageKey){
-   try{attempt=JSON.parse(sessionStorage.getItem(storageKey));}catch{attempt=null;}
- }
- let key;
  function refreshOrderEstimate(){
    const chosen=variants.data.find(v=>v.id===size.value);
    const count=Number(quantity.value),validCount=Number.isInteger(count)&&count>=1&&count<=10;
@@ -293,11 +306,11 @@ async function checkout(){const account=await member();if(!account){login(locati
    const signature=[size.value,quantity.value,credit.checked].join(':');
    if(!restart&&attempt?.signature===signature&&uuidPattern.test(attempt.key)){
      key=attempt.key;
-     return;
+   }else{
+     key=crypto.randomUUID();
+     attempt={storageKey,signature,key};
+     try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    }
-   key=crypto.randomUUID();
-   attempt={storageKey,signature,key};
-   try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
  quantity.addEventListener('input',()=>{check.checked=false;refreshOrderEstimate();});

@@ -271,9 +271,17 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    assert.equal(new URL(route.request().url()).searchParams.get('ids'),order);
    return historyOnline?route.fulfill({json:{versions:{[order]:'notai-print-v3'}}}):route.fulfill({status:503,json:{}});
  });
+ let previousRepeat=null;
+ const lookups=[];
  const orderOffsets=[];let failed=false,refunded=1200;
  await context.route('**/rest/v1/orders?*',async route=>{
    const url=new URL(route.request().url()),start=Number(url.searchParams.get('offset')||0);
+   if(url.searchParams.has('idempotency_key')){
+     assert.equal(url.searchParams.get('user_id'),'eq.'+profile);
+     lookups.push(url.searchParams.get('idempotency_key'));
+     if(previousRepeat==='offline')return route.fulfill({status:400,json:{message:'Unavailable'}});
+     return route.fulfill({json:previousRepeat?[previousRepeat]:[]});
+   }
    const row={id:order,order_number:1,payment_status:'partially_refunded',fulfillment_status:'shipped',
      total_minor:3299,refunded_minor:refunded,currency:'USD',created_at:design.created_at};
    if(url.searchParams.has('id'))return route.fulfill({json:{...row,subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0}});
@@ -314,6 +322,38 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.reload();await page.locator('#variant').waitFor();
  assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
  const repeatUrl=page.url();
+ const visitAgain=async()=>{
+   await page.goto(repeatUrl);
+   await page.locator('#variant').waitFor();
+   assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+   return page.evaluate(()=>history.state.checkoutAttempt.key);
+ };
+ const previousSubmission=terminalKey;
+ for(const status of [null,'offline',{payment_status:'pending',fulfillment_status:'unfulfilled'},
+   {payment_status:'failed',fulfillment_status:'unfulfilled'}]){
+   previousRepeat=status;
+   assert.equal(await visitAgain(),repeatKey);
+   assert.equal(lookups.at(-1),'eq.'+repeatKey);
+ }
+ previousRepeat={payment_status:'paid',fulfillment_status:'shipped'};
+ await page.reload();await page.locator('#variant').waitFor();
+ assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
+ let lastKey=repeatKey;
+ for(const [payment_status,fulfillment_status] of [['paid','unfulfilled'],['partially_refunded','shipped'],['refunded','cancelled'],['failed','cancelled']]){
+   previousRepeat={payment_status,fulfillment_status};
+   const fresh=await visitAgain();
+   assert.equal(lookups.at(-1),'eq.'+lastKey);
+   assert.notEqual(fresh,lastKey);
+   await page.reload();await page.locator('#variant').waitFor();
+   assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),fresh);
+   lastKey=fresh;
+ }
+ assert.equal(terminalKey,previousSubmission,'A fresh reorder must never submit itself');
+ await page.locator('#confirm-proof').check();
+ await page.getByRole('button',{name:'Continue to secure checkout'}).click();
+ await page.getByRole('link',{name:'View existing order'}).waitFor();
+ assert.equal(terminalKey,lastKey);
+ previousRepeat=null;
  const soldOut=r=>r.fulfill({json:{stock:{[largeVariant]:'unavailable',[variant]:'available'}}});
  await context.route('**/api/shirt-stock*',soldOut);
  await page.goto(repeatUrl);await page.locator('#variant').waitFor();

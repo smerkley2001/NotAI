@@ -5,6 +5,7 @@ import {placedDate} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {client,login,notify,fail,requireWrites} from './member.js';
 import {money} from './design-model.js';
+import {safeNext} from './profile.js';
 
 const $=id=>document.getElementById(id);
 const page=document.body.dataset.ownerPage;
@@ -14,12 +15,16 @@ let catalogList,catalogData;
 function legacyDestination(){
   if(page!=='dashboard')return '';
   const sections={'#orders':'orders','#products-and-sizes':'products','#shipping-settings':'shipping','#payments':'payments'};
-  const target=sections[location.hash]||(['number','from','to','payment','production','occasion','page'].some(k=>new URLSearchParams(location.search).has(k))?'orders':'');
+  const target=sections[location.hash]||(['number','from','to','payment','production','occasion','page','range'].some(k=>new URLSearchParams(location.search).has(k))?'orders':'');
   return target?'/owner-'+target+'.html'+(target==='orders'?location.search:''):'';
 }
 async function call(body,query=''){
   const {data:s}=await client.auth.getSession();
-  if(!s.session){login(location.pathname);throw new Error('Sign in with your owner account.');}
+  if(!s.session){
+    const target=safeNext(location.pathname+location.search);
+    login(page==='orders'&&target.startsWith('/owner-orders.html')?target:location.pathname);
+    throw new Error('Sign in with your owner account.');
+  }
   const response=await fetch('/api/owner'+(query?'?'+query:''),{
     method:body?'POST':'GET',headers:{Authorization:'Bearer '+s.session.access_token,'Content-Type':'application/json'},
     ...(body?{body:JSON.stringify(body)}:{})

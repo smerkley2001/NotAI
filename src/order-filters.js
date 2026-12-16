@@ -16,6 +16,11 @@ export function placedDate(value){
   return value?new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric'}).format(new Date(value)):'';
 }
 
+export function validOrderDate(value){
+  if(typeof value!=='string'||value<'2000-01-01'||value>'2100-01-01')return false;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value;
+}
 export function orderNumber(input){
   if(typeof input!=='string')return null;
   const digits=/^(?:order\s*)?#?\s*([1-9]\d{0,15})$/i.exec(input.trim())?.[1];

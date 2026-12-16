@@ -1,6 +1,6 @@
 import {ownerPager,autoFilters} from './owner-list.js';
 import {client} from './member.js';
-import {defaults,paymentChoices,productionChoices,pageSize,orderNumber,orderAge,orderDateRanges} from './order-filters.js';
+import {defaults,paymentChoices,productionChoices,pageSize,orderNumber,validOrderDate,orderAge,orderDateRanges} from './order-filters.js';
 
 const paidDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 function showAge(time){
@@ -25,10 +25,7 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
   if(!Object.hasOwn(paymentChoices,state.payment))state.payment=initial.payment;
   if(!Object.hasOwn(productionChoices,state.production))state.production=initial.production;
   if(!/^[1-9]\d{0,7}$/.test(state.page))state.page=1;
-  for(const k of ['from','to']){
-    const date=new Date(state[k]+'T00:00:00Z');
-    if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==state[k]||state[k]<'2000-01-01'||state[k]>'2100-01-01')state[k]='';
-  }
+  for(const k of ['from','to'])if(!validOrderDate(state[k]))state[k]='';
   if(state.from&&state.to&&state.from>state.to)state.to='';
   let preset=orderDateRanges().find(r=>r.key===state.range)?.key||'';
   state.range=preset;

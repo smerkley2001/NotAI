@@ -173,6 +173,14 @@ await page.getByText('Showing 1–25 of 30 occasions.',{exact:true}).waitFor();
 await page.getByRole('form',{name:'Filter occasions'}).getByRole('searchbox').fill('Holiday 60');
 await page.getByText('Showing 1–1 of 1 occasions.',{exact:true}).waitFor();
 assert.equal(await page.locator('#occasion-list article').count(),1);
+const guest=await browser.newContext();
+const loggedOut=await guest.newPage();
+for(const bookmark of ['/owner-orders.html?number=45','/fulfillment.html?payment=all&production=all&range=7d#'+order]){
+  await loggedOut.goto('http://127.0.0.1:4189'+bookmark);
+  await loggedOut.waitForURL('**/signin.html?next=*');
+  assert.equal(new URL(loggedOut.url()).searchParams.get('next'),bookmark);
+}
+await guest.close();
 assert.deepEqual(errors,[]);
 console.log('PASS shared owner filters: immediate changes, debounce focus, stale requests, retry, dates, URL restore, 25-row pages and responsive layouts');
 }finally{await browser.close();server.close();}

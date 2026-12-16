@@ -63,3 +63,13 @@ test('sign-in resumes only a complete, standalone repeat checkout',()=>{
    path+'&reorder='+id,path+'&gift='+'c'.repeat(32),path+'&quantity=5',path+'&replaces='+id,path+'x'])
    assert.equal(safeNext(other),'/account.html');
 });
+test('owner order views survive sign-in only with a valid bookmark',()=>{
+ const id='80000000-0000-4000-8000-000000000042';
+ for(const path of ['/owner-orders.html?number=43','/owner-orders.html?from=2026-02-01&to=2026-02-28&payment=sales&production=produced&page=2&occasion='+id,
+   '/fulfillment.html?range=7d&payment=all&production=all#'+id,'/fulfillment.html#'+id])assert.equal(safeNext(path),path);
+ for(const tail of ['number=0','payment=all&payment=paid','from=2026-02-30','from=2026-01-02&to=2026-01-01','occasion=no',
+   'page=-2','range=forever','production=__proto__','next=//example.invalid','number=1%26next%3Dfoo','number=1#'+id]){
+   assert.equal(safeNext('/owner-orders.html?'+tail),'/account.html');
+ }
+ assert.equal(safeNext('/fulfillment.html?payment=all#bad'),'/account.html');
+});

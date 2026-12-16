@@ -1,6 +1,7 @@
 import {customerText} from './customer-text.js';
 import {shirtSizes,uuidPattern} from './design-model.js';
 import {garments} from './garments.js';
+import {orderDateRanges,orderNumber,paymentChoices,productionChoices,validOrderDate} from './order-filters.js';
 
 export function validateProfile({full_name,handle,network_visibility}) {
  const name=customerText('profile',full_name);
@@ -15,9 +16,29 @@ export function giftPath(value){
  return typeof value==='string'&&/^\/gift\/[a-f0-9]{32}$/.test(value)?value:null;
 }
 
+function ownerOrderDestination(value){
+ if(typeof value!=='string'||value.length>512)return null;
+ const parts=/^(\/(?:owner-orders|fulfillment)\.html)(?:\?([^#\\\s]+))?(?:#([a-f0-9-]+))?$/.exec(value);
+ if(!parts)return null;
+ const [,path,search,anchor]=parts;
+ if(anchor&&(path!=='/fulfillment.html'||!uuidPattern.test(anchor)))return null;
+ const params=new URLSearchParams(search);
+ const allowed={
+   number:v=>!!orderNumber(v),from:validOrderDate,to:validOrderDate,
+   range:v=>orderDateRanges().some(r=>r.key===v),occasion:v=>uuidPattern.test(v),
+   payment:v=>Object.hasOwn(paymentChoices,v),production:v=>Object.hasOwn(productionChoices,v),
+   page:v=>/^[1-9]\d{0,7}$/.test(v)
+ };
+ for(const [key,v] of params){
+   if(!Object.hasOwn(allowed,key)||params.getAll(key).length!==1||!allowed[key](v))return null;
+ }
+ if(params.has('from')&&params.has('to')&&params.get('from')>params.get('to'))return null;
+ return path+(params.size?'?'+params:'')+(anchor?'#'+anchor:'');
+}
 export function safeNext(value) {
  if(giftPath(value))return value;
- if(typeof value==='string'&&/^\/fulfillment\.html\?payment=all&production=all#[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value))return value;
+ const ownerPath=ownerOrderDestination(value);
+ if(ownerPath)return ownerPath;
  if(typeof value==='string'&&/^\/index\.html\?[^#\\]{1,220}$/.test(value)){
    const query=new URLSearchParams(value.slice(value.indexOf('?')+1));
    if(!(query.has('gift')&&query.has('surprise'))&&

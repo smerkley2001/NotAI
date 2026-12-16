@@ -150,6 +150,8 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  const fallback=page.getByLabel('Copy tracking number manually');
  assert.equal(await fallback.inputValue(),'TRACK123');
  assert.ok(await fallback.evaluate(n=>n.readOnly&&n.selectionEnd===n.value.length));
+ const buyAgain=new URL(await page.getByRole('link',{name:'Buy this shirt again'}).getAttribute('href'),page.url());
+ assert.deepEqual(Object.fromEntries(buyAgain.searchParams),{revision,style:'71',size:'M',reorder:shirt});
  const units=page.locator('.handoff-statuses>div');
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);
  handoffOffline=true;await page.reload();await page.getByText('Shirt handoff status is temporarily unavailable.').waitFor();
@@ -224,9 +226,15 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    const row={id:order,order_number:1,payment_status:'partially_refunded',fulfillment_status:'shipped',
      total_minor:3299,refunded_minor:refunded,currency:'USD',created_at:design.created_at};
    if(url.searchParams.has('id'))return route.fulfill({json:{...row,subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0}});
+   assert.match(url.searchParams.get('select'),/order_items\(.*personalization_snapshot/);
    orderOffsets.push(start);
+   if(!start)row.order_items=[{id:shirt,revision_id:revision,quantity:2,
+     product_snapshot:{product_name:'Purchased shirt',size:'2XL',color:'black'},
+     personalization_snapshot:design}];
    if(start===24&&!failed){failed=true;return route.fulfill({status:400,json:{message:'Simulated page failure'}});}
-   return route.fulfill({json:Array.from({length:start===0?24:1},(_,i)=>({...row,order_number:start+i+1}))});
+   return route.fulfill({json:Array.from({length:start===0?24:1},(_,i)=>({
+     ...row,order_number:start+i+1,...(i===1?{order_items:[{product_snapshot:{size:'L',color:'navy',product_name:'Retired shirt'}}]}:i?{order_items:[]}:{} )
+   }))});
  });
  await page.goto('http://127.0.0.1:4175/orders.html');
  await page.getByRole('button',{name:'Load more'}).click();
@@ -235,6 +243,23 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('button',{name:'Try again'}).click();
  await page.getByRole('heading',{name:'Order #25',exact:true}).waitFor();
  assert.deepEqual(orderOffsets,[0,24,24]);
+ const historyItem=page.locator('#items article').first();
+ await historyItem.getByText('Black · Size 2XL · Qty 2').waitFor();
+ assert.match(await historyItem.locator('.mockup-art').getAttribute('alt'),/A real human/);
+ await page.getByText('Retired shirt',{exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.getByRole('link',{name:'Buy this shirt again'}).click();
+ await page.locator('#variant').waitFor();
+ assert.equal(await page.locator('#variant').inputValue(),largeVariant);
+ assert.equal(await page.locator('#quantity').inputValue(),'1');
+ assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+ assert.equal(await page.locator('#use-credit').isChecked(),false);
+ assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.storageKey),'notai-checkout:'+revision+'::reorder:'+shirt);
+ const repeatKey=await page.evaluate(()=>history.state.checkoutAttempt.key);
+ assert.notEqual(repeatKey,terminalKey);
+ await page.reload();await page.locator('#variant').waitFor();
+ assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
+ await page.goto('http://127.0.0.1:4175/orders.html');
  await page.getByRole('link',{name:'View order'}).first().click();
  const originalTotal=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Original total',{exact:true})});await originalTotal.locator('dd').getByText('$32.99',{exact:true}).waitFor();
  for(const text of ['Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();

@@ -77,3 +77,8 @@
 .share-actions button{max-width:100%;overflow-wrap:anywhere}
 .gift-sharing{margin-block:12px}
 .gift-sharing p{overflow-wrap:anywhere}
+
+.purchased-shirt{display:flex;gap:12px;align-items:center;margin-block:12px;overflow-wrap:anywhere}
+.purchased-shirt .design-preview{flex:0 0 32%;max-width:112px;min-width:0;margin:0}
+.purchased-shirt .meta{margin:4px 0}
+.purchased-shirt+.purchased-shirt{border-top:1px solid var(--border);padding-top:12px}

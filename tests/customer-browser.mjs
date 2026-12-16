@@ -107,7 +107,16 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('button',{name:'Review in Black'}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  revisionColor='black';await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>{
+   Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.shared=data;}});
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
+ });
  await page.goto('http://127.0.0.1:4175/network.html');await page.getByText('Private human',{exact:true}).waitFor();await page.getByText('@first_human',{exact:true}).waitFor();await page.getByRole('button',{name:'Show connections inspired by @another_human'}).click();await page.getByText('@third_human',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Share my shirt'}).press('Enter');
+ assert.deepEqual(await page.evaluate(()=>window.shared),{url:'https://notaijusti.com/s/'+token});
+ await page.getByRole('button',{name:'Copy shirt link'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),'https://notaijusti.com/s/'+token);
+ assert.equal(settings,null);
  assert.equal(await page.getByText('Inspired by you',{exact:true}).count(),2);
  await page.getByText('2 connections away',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Show connections inspired by @third_human'}).click();
@@ -117,6 +126,14 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.getByRole('button',{name:'Hide connections inspired by @another_human'}).click();assert.equal(await page.getByText('@third_human',{exact:true}).isVisible(),false);await page.getByLabel('The story behind this shirt').fill('My changed story');await page.getByLabel('Show my story').check();await page.getByRole('button',{name:'Save shirt privacy'}).click();await page.getByRole('status').filter({hasText:'privacy settings saved'}).waitFor();assert.equal(settings.p_story_public,true);assert.equal(settings.p_design_public,false);await page.screenshot({path:path.join(tmpdir(),'notai-network-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.goto('http://127.0.0.1:4175/gifts.html');await page.getByLabel('Message for your recipient').fill('Your choice!');await page.getByRole('button',{name:'Create gift invitation'}).click();await page.getByRole('textbox',{name:'Gift invitation link'}).waitFor();
+ await page.getByRole('button',{name:'Share gift invitation'}).click();
+ const invitation=await page.evaluate(()=>window.shared);
+ assert.equal(invitation.url,'https://notaijusti.com/gift/'+token);
+ assert.match(invitation.text,/review it and pay/);
+ assert.ok(!invitation.text.includes('Your choice!'));
+ await page.getByRole('button',{name:'Copy invitation message'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),invitation.text+' '+invitation.url);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
  assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
  await page.goto('http://127.0.0.1:4175/gift/'+token);
@@ -125,6 +142,14 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await giftSize.selectOption(variant);
  await page.getByRole('button',{name:'Share this choice with the giver'}).click();await page.getByRole('status').filter({hasText:'giver can now review'}).waitFor();assert.equal(gifted,true);
  await page.goto('http://127.0.0.1:4175/order.html?id='+order);await page.getByText('TRACK123',{exact:false}).waitFor();await page.getByRole('link',{name:'Order another size'}).waitFor();
+ const copyTracking=page.getByRole('button',{name:'Copy tracking number'});
+ await copyTracking.click();
+ assert.equal(await page.evaluate(()=>window.copied),'TRACK123');
+ await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('Clipboard denied');};});
+ await copyTracking.click();
+ const fallback=page.getByLabel('Copy tracking number manually');
+ assert.equal(await fallback.inputValue(),'TRACK123');
+ assert.ok(await fallback.evaluate(n=>n.readOnly&&n.selectionEnd===n.value.length));
  const units=page.locator('.handoff-statuses>div');
  assert.deepEqual(await units.allTextContents(),['Shirt 1Accepted','Shirt 2Invitation pending']);
  handoffOffline=true;await page.reload();await page.getByText('Shirt handoff status is temporarily unavailable.').waitFor();

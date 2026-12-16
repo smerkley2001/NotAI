@@ -26,6 +26,9 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://*.supabase.co/**',r=>r.fulfill({json:[]}));
+  await page.route('**/rest/v1/product_variants?*',r=>r.fulfill({json:['black','charcoal','white'].map(color_key=>({
+    color_key,size_key:'M',provider_product_id:71,price_minor:2299,currency:'USD'
+  }))}));
   const {symbols,starters,...summary}=christmas;
   await page.route('**/api/occasions*',r=>r.fulfill({json:r.request().url().includes('?slug=')?{occasion:christmas}:{occasions:[{...summary,starters:starters.slice(0,1)}]}}));
   const base='http://127.0.0.1:'+server.address().port;
@@ -60,6 +63,15 @@ try{
   assert.equal(await page.locator('#icons .selected').count(),0);
   assert.equal(await page.getByRole('button',{name:'Ribbon',exact:true}).evaluate(x=>x===document.activeElement),true);
   assert.ok(decodeURIComponent(await page.locator('#canonical-art').getAttribute('src')).includes(png));
+  const compare=page.locator('#compare-colors');
+  await compare.locator('summary').click();
+  await compare.locator('[data-color=charcoal]').waitFor();
+  assert.equal(await compare.getByRole('button').count(),2);
+  assert.equal(await compare.locator('[data-color=white]').isVisible(),false);
+  assert.ok(decodeURIComponent(await compare.locator('[data-color=charcoal] .mockup-art').getAttribute('src')).includes(png));
+  await compare.locator('[data-color=charcoal]').click();
+  assert.equal(await page.evaluate(()=>window.notaiDesigner.read().occasion.symbol.image),png);
+  await compare.locator('[data-color=black]').click();
   await page.locator('#l1').fill('My personal words');
   consent=false;
   await page.goto(base+'/?ref=keep&occasion=christmas&idea=0');

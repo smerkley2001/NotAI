@@ -54,3 +54,12 @@ test('switching between a personal draft and two invitations keeps each sign-in 
  assert.equal(shirtState('other',true,a),null);
  assert.equal(shirtState('first',true,a).draft.key,state.draft.key);
 });
+
+test('sign-in resumes only a complete, standalone repeat checkout',()=>{
+ const id='00000000-0000-4000-8000-000000000123';
+ const path='/checkout.html?revision='+id+'&style=438&size=2XL&reorder='+id;
+ assert.equal(safeNext(path),path);
+ for(const other of [path.replace('checkout','proof'),path.replace('&size=2XL',''),path.replace('&style=438',''),
+   path+'&reorder='+id,path+'&gift='+'c'.repeat(32),path+'&quantity=5',path+'&replaces='+id,path+'x'])
+   assert.equal(safeNext(other),'/account.html');
+});

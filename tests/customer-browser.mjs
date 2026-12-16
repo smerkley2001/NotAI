@@ -125,6 +125,15 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByText('4 connections away',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.getByRole('button',{name:'Hide connections inspired by @another_human'}).click();assert.equal(await page.getByText('@third_human',{exact:true}).isVisible(),false);await page.getByLabel('The story behind this shirt').fill('My changed story');await page.getByLabel('Show my story').check();await page.getByRole('button',{name:'Save shirt privacy'}).click();await page.getByRole('status').filter({hasText:'privacy settings saved'}).waitFor();assert.equal(settings.p_story_public,true);assert.equal(settings.p_design_public,false);await page.screenshot({path:path.join(tmpdir(),'notai-network-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const privateShirts=route=>route.fulfill({json:['pending','disabled','active'].map((qr_state,i)=>({
+   id:shirt,user_id:profile,wearer_id:i===2?order:null,qr_state,qr_token:String(i+1).repeat(32),
+   unit_number:i+1,created_at:design.created_at,story:'',story_public:false,design_public:false
+ }))});
+ await context.route('**/rest/v1/shirts?*',privateShirts);
+ await page.reload();
+ await page.getByText(/This shirt belongs to its wearer/).waitFor();
+ assert.equal(await page.getByRole('button',{name:/Share my shirt|Copy shirt link/}).count(),0);
+ await context.unroute('**/rest/v1/shirts?*',privateShirts);
  await page.goto('http://127.0.0.1:4175/gifts.html');await page.getByLabel('Message for your recipient').fill('Your choice!');await page.getByRole('button',{name:'Create gift invitation'}).click();await page.getByRole('textbox',{name:'Gift invitation link'}).waitFor();
  await page.getByRole('button',{name:'Share gift invitation'}).click();
  const invitation=await page.evaluate(()=>window.shared);
@@ -136,6 +145,17 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
  assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
+ const existingGifts=route=>route.fulfill({json:[
+   {status:'invited',token,message:'For you'},{status:'closed',token:'b'.repeat(32),message:'Closed'},
+   {status:'submitted',token:'c'.repeat(32),message:'Submitted'}
+ ]});
+ await context.route('**/rest/v1/rpc/gift_submissions*',existingGifts);
+ await page.reload();
+ const activeGift=page.getByRole('button',{name:'Copy invitation message'});
+ await activeGift.click();
+ assert.equal(await activeGift.count(),1);
+ assert.equal(await page.evaluate(()=>window.copied),invitation.text+' '+invitation.url);
+ await context.unroute('**/rest/v1/rpc/gift_submissions*',existingGifts);
  await page.goto('http://127.0.0.1:4175/gift/'+token);
  const giftSize=page.locator('select').first();
  await giftSize.waitFor();assert.equal(await giftSize.inputValue(),'');
@@ -254,11 +274,19 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.locator('#quantity').inputValue(),'1');
  assert.equal(await page.locator('#confirm-proof').isChecked(),false);
  assert.equal(await page.locator('#use-credit').isChecked(),false);
- assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.storageKey),'notai-checkout:'+revision+'::reorder:'+shirt);
+ assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.storageKey),'notai-checkout:'+revision+':reorder:'+shirt);
  const repeatKey=await page.evaluate(()=>history.state.checkoutAttempt.key);
  assert.notEqual(repeatKey,terminalKey);
  await page.reload();await page.locator('#variant').waitFor();
  assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
+ const repeatUrl=page.url();
+ const soldOut=r=>r.fulfill({json:{stock:{[largeVariant]:'unavailable',[variant]:'available'}}});
+ await context.route('**/api/shirt-stock*',soldOut);
+ await page.goto(repeatUrl);await page.locator('#variant').waitFor();
+ assert.equal(await page.locator('#variant').inputValue(),'');
+ assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+ await page.getByText(/is currently unavailable. Choose a replacement/).waitFor();
+ await context.unroute('**/api/shirt-stock*',soldOut);
  await page.goto('http://127.0.0.1:4175/orders.html');
  await page.getByRole('link',{name:'View order'}).first().click();
  const originalTotal=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Original total',{exact:true})});await originalTotal.locator('dd').getByText('$32.99',{exact:true}).waitFor();
@@ -278,6 +306,7 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.goto(detail);await page.getByRole('button',{name:'Complete payment'}).click();
  await page.waitForURL('https://checkout.stripe.com/test-recovery');
  await page.goto(detail);await page.getByRole('button',{name:'Cancel unpaid order'}).click();
+ assert.equal(await page.getByRole('link',{name:'Buy this shirt again'}).count(),0);
  await page.getByRole('button',{name:'Keep order'}).click();assert.equal(cancelCount,0);
  await page.getByRole('button',{name:'Cancel unpaid order'}).click();await page.getByRole('button',{name:'Yes, cancel order'}).click();
  await page.getByText('Cancelled · Unpaid',{exact:true}).waitFor();assert.equal(cancelCount,1);
@@ -357,6 +386,9 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await trackingSection.getByRole('link',{name:'Track package 1'}).getAttribute('href'),'https://www.ups.com/track?tracknum=1Z-TEST');
  assert.equal(await trackingSection.getByRole('link',{name:'Track package 2'}).getAttribute('href'),'https://carrier.example/track/second');
  await trackingSection.getByText(/Returned to sender/).waitFor();
+ await trackingSection.getByRole('button',{name:'Copy tracking number for package 1'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),'1Z-TEST');
+ assert.equal(await trackingSection.getByRole('button',{name:/Copy tracking number/}).count(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  trackingOffline=true;await page.reload();
  await trackingSection.getByText(/Tracking is temporarily unavailable/).waitFor();

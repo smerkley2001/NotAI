@@ -261,7 +261,8 @@ async function checkout(){const account=await member();if(!account){login(locati
    }
  }
  const replacement=params.get('replaces');
- const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:reorder?':reorder:'+reorder:'');
+ const scope=reorder?'reorder:'+reorder:(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
+ const storageKey='notai-checkout:'+id+':'+scope;
  // Keep the active request identity even when this browser cannot persist it.
  let attempt=history.state?.checkoutAttempt;
  if(attempt?.storageKey!==storageKey){

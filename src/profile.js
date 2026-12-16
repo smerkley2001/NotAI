@@ -36,6 +36,7 @@ export function safeNext(value) {
      variant: v => uuidPattern.test(v),
      surprise: v => v==='1'&&!params.has('gift')&&!params.has('replaces'),
      replaces: v => path.pathname==='/checkout.html'&&uuidPattern.test(v)&&params.has('variant'),
+     reorder: v => path.pathname==='/checkout.html'&&uuidPattern.test(v)&&params.size===4&&params.has('size')&&params.has('style'),
      size: v => shirtSizes.includes(v),
      style: v => garments.some(garment => String(garment.id) === v),
      gift: v => /^[a-f0-9]{32}$/.test(v),

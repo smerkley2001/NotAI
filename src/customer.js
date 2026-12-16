@@ -1,3 +1,4 @@
+import {shareActions} from './share-actions.js';
 import {customerText,messageParagraph} from './customer-text.js';
 import {showReviewGuidance} from './design-guidance-ui.js';
 import {shareCard} from './share-card.js';
@@ -107,6 +108,8 @@ async function checkout(){const account=await member();if(!account){login(locati
    catalog.data=catalog.data.filter(v=>occasion.garment_colors.includes(v.color_key));
  }const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};const review=reviewCard(d,choice);root.append(review.card);
  const surprise=params.get('surprise')==='1'&&!params.get('gift');
+ const reorder=!params.get('gift')&&!params.get('replaces')&&uuidPattern.test(params.get('reorder'))?params.get('reorder'):null;
+ if(reorder)review.card.prepend(el('p','A new order with its own QR code. Review the current price, size and availability before paying.','page-guide'));
  let editLink;
  if(!params.get('gift')){
    const actions=el('div',undefined,'card-actions');
@@ -258,7 +261,8 @@ async function checkout(){const account=await member();if(!account){login(locati
    }
  }
  const replacement=params.get('replaces');
- const storageKey='notai-checkout:'+id+':'+(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
+ const scope=reorder?'reorder:'+reorder:(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
+ const storageKey='notai-checkout:'+id+':'+scope;
  // Keep the active request identity even when this browser cannot persist it.
  let attempt=history.state?.checkoutAttempt;
  if(attempt?.storageKey!==storageKey){
@@ -387,8 +391,17 @@ async function checkout(){const account=await member();if(!account){login(locati
    }
  };
 }
-async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:customerText('gift',message.value),p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');root.append(out,button('Make a private gift card',()=>shareCard({gift:true,invite:r.data})));notify('Invitation created. Copy the link and share it with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
- const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),messageParagraph(g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(g.status==='invited')c.append(button('Make a private gift card',()=>shareCard({gift:true,invite:g.token})));if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
+function giftSharing(invite){
+  const box=el('div',undefined,'gift-sharing');
+  const text='I’d love to give you a Not AI, Just I. shirt! Choose your design and size, and I’ll review it and pay. Use this private link to get started.';
+  box.append(el('p','Share only with your recipient. The invitation includes this message and your private link.','meta'),
+    el('p',text),shareActions({shareLabel:'Share gift invitation',copyLabel:'Copy invitation message',
+      text,url:canonicalOrigin+'/gift/'+invite,copied:'Invitation and link copied.'}),
+    button('Make a private gift card',()=>shareCard({gift:true,invite})));
+  return box;
+}
+async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:customerText('gift',message.value),p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');const created=el('section',undefined,'card');created.append(el('h2','Your new invitation'),out,giftSharing(r.data));form.after(created);out.focus();notify('Invitation created. Share it privately with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
+ const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),messageParagraph(g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(g.status==='invited')c.append(giftSharing(g.token));if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
 async function gift(){
   const t=token();
   const r=await client.rpc('read_gift',{p_token:t});

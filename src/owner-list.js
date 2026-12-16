@@ -91,7 +91,7 @@ export function autoFilters(form, {apply, reset, pending = () => {}}) {
   });
   form.onsubmit = event => { event.preventDefault(); pending(); run(); };
   clear.onclick = () => { clearTimeout(timer); pending(); reset(); run(); };
-  return {cancel: () => clearTimeout(timer)};
+  return {cancel: () => clearTimeout(timer),actions,note};
 }
 
 export function localOwnerList({root, form, noun, label, rows, render, read, reset, defaults, summary, suffix = () => ''}) {

@@ -1,6 +1,6 @@
 import {localOwnerList} from './owner-list.js';
 import {garmentId,garmentFor,colorLabel} from './garments.js';
-import {orderList} from './order-list.js';
+import {orderList,appendOrderAge} from './order-list.js';
 import {placedDate} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {client,login,notify,fail,requireWrites} from './member.js';
@@ -14,7 +14,7 @@ let catalogList,catalogData;
 function legacyDestination(){
   if(page!=='dashboard')return '';
   const sections={'#orders':'orders','#products-and-sizes':'products','#shipping-settings':'shipping','#payments':'payments'};
-  const target=sections[location.hash]||(['from','to','payment','production','occasion','page'].some(k=>new URLSearchParams(location.search).has(k))?'orders':'');
+  const target=sections[location.hash]||(['number','from','to','payment','production','occasion','page'].some(k=>new URLSearchParams(location.search).has(k))?'orders':'');
   return target?'/owner-'+target+'.html'+(target==='orders'?location.search:''):'';
 }
 async function call(body,query=''){
@@ -82,6 +82,7 @@ function renderOrders(data){
   for(const order of data.orders){
     const card=el('article','');card.className='card';
     card.append(el('h3','Order #'+order.order_number),el('p',[placedDate(order.created_at),money(order.total_minor,order.currency),order.order_items?.[0]?.occasion_name,order.payment_status.replaceAll('_',' '),order.fulfillment_status.replaceAll('_',' ')].filter(Boolean).join(' · ')));
+    appendOrderAge(card,order);
     const link=el('a','Open in Fulfillment desk');link.href='/fulfillment.html?payment=all&production=all#'+order.id;link.className='secondary';card.append(link);$('owner-orders').append(card);
   }
 }

@@ -10,8 +10,37 @@ export const productionChoices={
 };
 export const openStages=['unfulfilled','in_production','partially_shipped'];
 export function defaults(desk){
-  return {from:'',to:'',occasion:'',payment:desk?'paid':'all',production:desk?'open':'all',page:1};
+  return {number:'',from:'',to:'',occasion:'',payment:desk?'paid':'all',production:desk?'open':'all',page:1};
 }
 export function placedDate(value){
   return value?new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric'}).format(new Date(value)):'';
+}
+
+export function orderNumber(input){
+  if(typeof input!=='string')return null;
+  const digits=/^(?:order\s*)?#?\s*([1-9]\d{0,15})$/i.exec(input.trim())?.[1];
+  return digits&&Number.isSafeInteger(Number(digits))?Number(digits):null;
+}
+
+// Work with calendar dates, independently of the viewer's locale and DST.
+export function orderDateRanges(now=new Date()){
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
+  const value=type=>Number(parts.find(p=>p.type===type).value);
+  const date=ago=>new Date(Date.UTC(value('year'),value('month')-1,value('day')-ago)).toISOString().slice(0,10);
+  return [
+    {label:'Today',from:date(0),to:date(0)},
+    {label:'Yesterday',from:date(1),to:date(1)},
+    {label:'Last 7 days',from:date(6),to:date(0)},
+    {label:'Last 30 days',from:date(29),to:date(0)}
+  ];
+}
+
+export function orderAge(order,now=Date.now()){
+  if(!['paid','partially_refunded'].includes(order.payment_status)||!openStages.includes(order.fulfillment_status))return null;
+  const elapsed=now-Date.parse(order.paid_at);
+  if(!Number.isFinite(elapsed)||elapsed<0)return null;
+  const minutes=Math.floor(elapsed/60000),hours=Math.floor(minutes/60);
+  const age=hours>=24?Math.floor(hours/24)+'d '+hours%24+'h':hours?hours+'h '+minutes%60+'m':minutes?minutes+'m':'<1m';
+  const threshold=order.fulfillment_status==='unfulfilled'?24:168;
+  return {age,attention:hours>=threshold,threshold};
 }

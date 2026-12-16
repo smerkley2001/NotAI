@@ -2,7 +2,7 @@ import {packageTrackingUrl} from './shipment-tracking.js';
 import {deskRequests} from './order-help.js';
 import {safeNext} from './profile.js';
 import {fabricColor} from './garments.js';
-import {orderList} from './order-list.js';
+import {orderList,appendOrderAge} from './order-list.js';
 import {openStages,placedDate,paymentChoices,productionChoices} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {client,member,requireWrites,notify,fail,login} from './member.js';
@@ -381,6 +381,7 @@ function orderCard(order){
   const card=el('section',null,'card');card.id=order.id;
   card.append(el('h2','Order #'+order.order_number),orderedShirts(order),
     el('p',[placedDate(order.created_at),paymentChoices[order.payment_status],productionChoices[order.fulfillment_status]].filter(Boolean).join(' · ')));
+  appendOrderAge(card,order);
   for(const d of order.order_disputes||[])card.append(disputeDetails(d));
   if(order.order_disputes?.some(d=>!['won','warning_closed','prevented'].includes(d.status))){
     card.append(el('p','Further fulfillment is on hold. If production already started, check with Printful immediately.'));

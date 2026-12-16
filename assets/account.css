@@ -70,3 +70,20 @@
 .shipment-tracking p{margin:.25rem 0}
 .shipment-tracking .secondary{margin-top:.5rem}
 .tracking-package+.tracking-package{margin-top:1rem}
+
+.share-actions{align-items:center;margin-block:8px;min-width:0}
+.share-actions .meta:empty{display:none}
+.share-actions textarea{width:100%;min-width:0;min-height:0}
+.share-actions button{max-width:100%;overflow-wrap:anywhere}
+.gift-sharing{margin-block:12px}
+.gift-sharing p{overflow-wrap:anywhere}
+
+.purchased-shirt{display:flex;gap:12px;align-items:center;margin-block:12px;overflow-wrap:anywhere}
+.purchased-shirt .design-preview{flex:0 0 32%;max-width:112px;min-width:0;margin:0}
+.purchased-shirt .meta{margin:4px 0}
+.purchased-shirt+.purchased-shirt{border-top:1px solid var(--border);padding-top:12px}
+
+.date-shortcuts .secondary{padding:8px 12px}
+.date-shortcuts .secondary[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}
+.order-age{display:block;width:fit-content;margin-block:8px;padding:4px 8px;border-radius:8px;background:var(--surface);font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.order-age.attention{font-weight:650;color:#923b29;background:#fff1ed}

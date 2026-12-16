@@ -11,3 +11,9 @@ Catalog, order, occasion and finance list state survives refresh through the pag
 The finance and owner-directory APIs retain the legacy 20-row/cursor read behavior for older clients. New clients request the 25-row functions; owner authorization is checked by both the API and database. No calculation, payment, fulfillment or access-mutation rules change.
 
 Validation is in tests/owner-list-pagination.test.mjs and tests/owner-filters-browser.mjs, plus the existing owner, finance, access, occasion and garment browser suites. The GitHub Actions Owner list checks workflow runs the unit/database checks, build and mocked browser regressions without production credentials.
+
+## Finding a purchase
+
+Orders and Fulfillment accept a number such as `1234`, `#1234` or `Order #1234`. An exact lookup temporarily sets aside the queue filters and searches all authorized orders. Clear search or press Escape to return to the prior filters. Reset filters restores the page defaults. Today, Yesterday, Last 7 days and Last 30 days use Central calendar dates. Both endpoints are inclusive, with today counted in the 7- and 30-day ranges.
+
+Open paid and partially refunded orders show elapsed time from the earliest confirmed payment. The display refreshes each minute. A check-status reminder appears after 24 hours awaiting production or 7 days since payment while in production or partially shipped. These are visual reminders only. Missing payment times have no age indicator.

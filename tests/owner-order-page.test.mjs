@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {orderAge,orderDateRanges} from '../src/order-filters.js';
 import {orderFilters,ownerOrderPage} from '../lib/owner-order-page.js';
 
 test('occasion sales links include exactly paid and partially refunded orders',async()=>{
@@ -56,4 +57,50 @@ test('payment, production and inclusive Central dates combine before counting an
   }
   for(const p of [{page:'0'},{payment:'x'},{production:'x'},{from:'2026-02-30'},{from:'2026-04-01',to:'2026-03-01'}])
     assert.throws(()=>orderFilters(p),e=>e.status===400);
+});
+
+test('exact number finds a later page even outside active filters in both order views',async()=>{
+  for(const desk of [true,false]){
+    const store=database(rows);
+    const params={number:' Order #112 ',page:'4',payment:'paid',production:'open',from:'2026-08-01'};
+    const result=await ownerOrderPage(store,params,'*',desk);
+    assert.deepEqual(result.orders.map(r=>r.order_number),[112]);
+    assert.equal(result.pagination.total,1);assert.equal(result.pagination.page,1);
+    assert.equal((await ownerOrderPage(store,{number:'999'},'*',desk)).pagination.total,0);
+  }
+  assert.equal(orderFilters({number:'#15'}).number,15);
+  for(const number of ['0','-1','1.2','3 4','##1','1e3','9007199254740992',['15'],null])
+    assert.throws(()=>orderFilters({number}),e=>e.status===400);
+});
+test('Central shortcuts include today and respect midnight, leap days and DST',()=>{
+  const ranges=orderDateRanges(new Date('2024-03-11T04:59:59Z'));
+  assert.deepEqual(ranges.map(r=>[r.from,r.to]),[
+    ['2024-03-10','2024-03-10'],['2024-03-09','2024-03-09'],
+    ['2024-03-04','2024-03-10'],['2024-02-10','2024-03-10']
+  ]);
+  assert.equal(orderDateRanges(new Date('2024-03-11T05:00:00Z'))[0].from,'2024-03-11');
+  assert.equal(orderDateRanges(new Date('2026-01-01T06:00:00Z'))[1].from,'2025-12-31');
+});
+test('only confirmed payment starts an open order clock, without exposing raw events',async()=>{
+  const paid_at='2026-03-10T19:00:00Z',now=Date.parse(paid_at),hour=3600000;
+  const payment={event_type:'paid',processing_status:'processed',processed_at:paid_at};
+  const store=database([{...rows[0],payment_events:[
+    {...payment,processed_at:'2026-03-11T19:00:00Z'},payment,
+    {...payment,event_type:'expired',processed_at:'2026-03-07T09:00:00Z'},
+    {...payment,processing_status:'failed',processed_at:'2026-03-08T19:00:00Z'}
+  ]}]);
+  const [order]=(await ownerOrderPage(store,{},'*')).orders;
+  assert.equal(order.paid_at,paid_at);assert.ok(!Object.hasOwn(order,'payment_events'));
+  assert.equal(orderAge(order,now+24*hour-1).attention,false);
+  assert.equal(orderAge(order,now+24*hour).attention,true);
+  assert.equal(orderAge(order,now+49*hour).age,'2d 1h');
+  for(const fulfillment_status of ['partially_shipped','in_production']){
+    const open={...order,fulfillment_status,payment_status:'partially_refunded'};
+    assert.equal(orderAge(open,now+167*hour).attention,false);
+    assert.equal(orderAge(open,now+168*hour).attention,true);
+  }
+  for(const patch of [{paid_at:null},{paid_at:'invalid'},{payment_status:'pending'},{payment_status:'refunded'},
+    {fulfillment_status:'shipped'},{fulfillment_status:'delivered'},{fulfillment_status:'cancelled'}])
+    assert.equal(orderAge({...order,...patch},now+hour),null);
+  assert.equal(orderAge(order,now-1),null);
 });

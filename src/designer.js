@@ -5,7 +5,7 @@ import {tabRead,tabRemove} from './tab-storage.js';
 import {shirtCodePattern,shirtTokenPattern} from './qr.js';
 import {draftOwner,draftStorageKey} from './shirt-continuation.js';
 import {giftPath} from './profile.js';
-import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,illustratedBlank} from './garments.js';
+import {garments,garmentFor,garmentId,shirtColors,colorLabel,fabricColor,illustratedBlank,printInk} from './garments.js';
 import {setGarmentMockup} from './garment-mockup.js';
 import {mountWordingHelp} from './wording-help.js';
 import {mountInspiration} from './inspiration-gallery.js';
@@ -183,10 +183,59 @@ function useVariant(row){
   notify('Selected '+choiceLabel(selection(),row.color_key)+'. Your wording and artwork are unchanged.');
   measure('personalized');return true;
 }
+const comparison=document.getElementById('compare-colors');
+const comparisonGrid=comparison.querySelector('.color-comparisons');
+const comparisonButtons=new Map();
+let comparisonRows=[],comparisonQueued=false;
+function queueComparison(){
+  if(comparison.hidden||!comparison.open||comparisonQueued)return;
+  comparisonQueued=true;
+  queueMicrotask(()=>{comparisonQueued=false;renderComparison();});
+}
+function compareColors(rows){
+  comparisonRows=rows.filter(v=>garmentId(v)===Number(styleInput.value));
+  comparison.hidden=comparisonRows.length<2;
+  if(comparison.hidden)comparison.open=false;
+  queueComparison();
+}
+function renderComparison(){
+  if(comparison.hidden||!comparison.open)return;
+  const design=payload();
+  comparison.querySelector('p').textContent=garmentFor(styleInput.value).label+' · Size '+sizeInput.value+
+    '. Choose a color below. Illustrations are approximate. Stock is checked at checkout.';
+  // Use the existing swatch order and click path. Keep the same buttons focused
+  // as the selection or wording changes, and render the artwork once per ink.
+  const artworkByInk=new Map();
+  for(const swatch of document.querySelectorAll('#shirts .shirt')){
+    const key=swatch.dataset.color,row=comparisonRows.find(v=>v.color_key===key);
+    let button=comparisonButtons.get(key);
+    if(!button){
+      button=document.createElement('button');button.type='button';button.dataset.color=key;
+      button.onclick=()=>{if(key!==payload().shirt_color)swatch.click();};
+      comparisonButtons.set(key,button);comparisonGrid.append(button);
+    }
+    button.hidden=!row;
+    if(!row)continue;
+    const d={...design,...selection(),shirt_color:key};
+    const ink=printInk(key);
+    if(!artworkByInk.has(ink))artworkByInk.set(ink,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d)));
+    const options={view:'garment',artSrc:artworkByInk.get(ink)};
+    if(!button.firstElementChild){
+      button.append(shirtPreview(d,options),document.createElement('strong'),document.createElement('small'));
+    }else updateShirtPreview(button.firstElementChild,d,options);
+    const selected=key===design.shirt_color,price=money(row.price_minor,row.currency);
+    button.setAttribute('aria-pressed',String(selected));
+    button.setAttribute('aria-label','Choose '+colorLabel(key)+' · '+price);
+    button.querySelector('strong').textContent=(selected?'✓ ':'')+colorLabel(key);
+    button.querySelector('small').textContent=price;
+  }
+}
+comparison.addEventListener('toggle',renderComparison);
 function showAlternatives(){
   const host=document.getElementById('other-colors');
   if(!catalogLoaded)return;
   const sameSize=catalogPrices.filter(v=>v.size_key===sizeInput.value&&canUse(v));
+  compareColors(sameSize);
   const options=sameSize.filter(v=>!sameSize.some(other=>other.color_key===v.color_key&&garmentId(other)===Number(styleInput.value)));
   const key=options.map(v=>[garmentId(v),v.color_key,v.size_key].join('/')).join('|');
   if(host.dataset.key===key)return;
@@ -526,10 +575,20 @@ mountDesignGuidance({read:payload,apply:applySuggestion});
 window.notaiDesigner.previewDesign=()=>({...payload(),...selection()});
 window.notaiDesigner.createMockup=shirtPreview;
 window.notaiDesigner.updateMockup=updateShirtPreview;
+const swap=document.getElementById('swap-lines');
+swap.onclick=()=>{
+  const first=document.getElementById('l1'),second=document.getElementById('l2');
+  [first.value,second.value]=[second.value,first.value];
+  // Both fields change together. Save a single draft and refresh the proof once.
+  first.dispatchEvent(new Event('input',{bubbles:true}));
+};
 let renderedBackColor=null;
 function refreshProof(){
   const d=payload(),side=document.getElementById('front').style.display==='none'?'back':'front';
+  swap.disabled=Boolean(lineProblem(d.line2,true))||d.line1===d.line2;
+  swap.title=swap.disabled?'Add a different second line to swap your wording.':'Switch the first and second lines';
   window.notaiRenderBlank(d.shirt_color,side);checkLettering();displayPrice();
+  queueComparison();
   for(const [value,radio] of fontRefs)radio.checked=value===fontInput.value;
   document.getElementById('accent-selection').textContent=accentNames[d.accent_color.toLowerCase()]||d.accent_color;
   document.querySelectorAll('#colors .swatch').forEach(button=>{

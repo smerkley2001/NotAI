@@ -24,7 +24,7 @@ async function call(body,query=''){
     method:body?'POST':'GET',headers:{Authorization:'Bearer '+s.session.access_token,'Content-Type':'application/json'},
     ...(body?{body:JSON.stringify(body)}:{})
   });
-  const result=await response.json();if(!response.ok)throw new Error(result.error);return result;
+  const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error),{status:response.status});return result;
 }
 function el(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
 function reveal(){$('owner-content').hidden=false;mountOwnerMenu();}
@@ -77,8 +77,20 @@ function renderShop(data){
   });
   catalogList.refresh();
 }
+function orderReadError(error,retry){
+  fail(error);
+  // Until access is established, the pager and its retry button are hidden.
+  if(!$('owner-content').hidden||[401,403].includes(error.status))return;
+  const again=el('button','Retry loading orders');
+  again.type='button';again.className='secondary';
+  again.onclick=async()=>{
+    again.disabled=true;
+    if(await retry())document.querySelector('.owner-list-summary')?.focus();
+  };
+  $('status').append(' ',again);
+}
 function renderOrders(data){
-  reveal();$('owner-orders').replaceChildren();
+  notify('');reveal();$('owner-orders').replaceChildren();
   for(const order of data.orders){
     const card=el('article','');card.className='card';
     card.append(el('h3','Order #'+order.order_number),el('p',[placedDate(order.created_at),money(order.total_minor,order.currency),order.order_items?.[0]?.occasion_name,order.payment_status.replaceAll('_',' '),order.fulfillment_status.replaceAll('_',' ')].filter(Boolean).join(' · ')));
@@ -92,7 +104,7 @@ async function action(button,body){
   button.disabled=true;try{requireWrites();await call(body);notify('Saved.');await load();}catch(error){fail(error);}finally{button.disabled=false;}
 }
 function init(){
-  if(page==='orders')list=orderList({root:$('owner-orders'),onError:fail,fetchPage:query=>{query.set('list','orders');return call(null,query.toString());},render:renderOrders});
+  if(page==='orders')list=orderList({root:$('owner-orders'),onError:orderReadError,fetchPage:query=>{query.set('list','orders');return call(null,query.toString());},render:renderOrders});
   if($('settings-form'))$('settings-form').onsubmit=event=>{
     event.preventDefault();action(event.submitter,{action:'settings',shipping_minor:Math.round(Number($('shipping').value)*100),fulfillment_note:$('fulfillment-note').value,ordering_open:$('ordering-open').checked});
   };

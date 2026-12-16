@@ -45,7 +45,18 @@ await page.getByText('Showing 51–61 of 61 variants.',{exact:false}).waitFor();
 assert.equal(await page.locator('#products article').count(),11);
 for(const width of [320,390,1280]){await page.setViewportSize({width,height:850});await noOverflow();}
 
-await page.goto('http://127.0.0.1:4189/owner-orders.html');
+failOrders=true;
+await page.goto('http://127.0.0.1:4189/owner-orders.html?number=45');
+const initialRetry=page.getByRole('button',{name:'Retry loading orders'});
+await initialRetry.waitFor();
+assert.equal(await page.locator('#owner-content').isVisible(),false);
+failOrders=false;
+await initialRetry.press('Enter');
+await page.getByText('Showing order #45.',{exact:true}).waitFor();
+assert.equal(await page.locator('#status').textContent(),'');
+assert.equal(await initialRetry.count(),0);
+await page.getByRole('button',{name:'Clear search'}).click();
+await page.getByText('Showing 1–25 of 61 orders.',{exact:false}).waitFor();
 await pager('Order pages').getByRole('button',{name:'Next'}).click();
 await page.getByText('Showing 26–50 of 61 orders.',{exact:false}).waitFor();
 const filters=page.getByRole('form',{name:'Filter orders'});

@@ -92,7 +92,13 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
       if(!navigate&&locate)document.getElementById(locate)?.scrollIntoView();
       locate='';
       return true;
-    }catch(error){if(seq===version){paging.error(()=>load(state));onError(error);}return false;}
+    }catch(error){
+      if(seq===version){
+        const retry=()=>load(state,{full});
+        paging.error(retry);onError(error,retry);
+      }
+      return false;
+    }
   }
   const quick=document.createElement('div');
   quick.className='card-actions date-shortcuts';

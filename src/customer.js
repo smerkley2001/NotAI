@@ -146,7 +146,7 @@ async function checkout(){const account=await member();if(!account){login(locati
          const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,
            p_name:'My '+color+' shirt',p_design:{...validateDesign({...d,shirt_color:color}),...choice}});
          if(saved.error)throw saved.error;
-         location.assign(revisionUrl('/checkout.html',saved.data.revision_id,choice));
+         if(await sameAccount())location.assign(revisionUrl('/checkout.html',saved.data.revision_id,choice));
        }));
      }
      colors.append(choices,link('Back to my saved designs','/designs.html'));
@@ -191,6 +191,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    }
  }
  let key;
+ if(!root.isConnected)return;
  const form=el('form',undefined,'card purchase-form');const summary=el('section',undefined,'purchase-costs');summary.setAttribute('aria-live','polite');const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of sorted){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';
  size.value=chosen?.id||'';
  // Existing return links can name a different variant from the original saved preference.
@@ -277,7 +278,7 @@ async function checkout(){const account=await member();if(!account){login(locati
          const next=new URL(revisionUrl('/checkout.html',saved.data.revision_id,selected),location.href);
          if(quantity.validity.valid)next.searchParams.set('quantity',quantity.value);
          if(credit.checked)next.searchParams.set('credit','true');
-         location.assign(next);
+         if(await sameAccount())location.assign(next);
        }catch(error){unlock?.();throw error;}
      });
      b.type='button';colorOptions.append(b);
@@ -426,7 +427,7 @@ function invitationCard(g){
       requireWrites();
       const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});
       if(saved.error)throw saved.error;
-      location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);
+      if(await sameAccount())location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);
     }));
   }
   const url=canonicalOrigin+'/gift/'+g.token;
@@ -503,10 +504,10 @@ async function gift(){
   root.append(more);
   let offset=0;
   async function loadDesigns(){
-    if(sameAccount&&!await sameAccount())return;
+    if(!await sameAccount())return;
     const designs=await client.rpc('list_my_designs',{p_archived:false,p_offset:offset});
     if(designs.error)throw designs.error;
-    if(sameAccount&&!await sameAccount())return;
+    if(!await sameAccount())return;
     await showDesigns(designs.data);
     offset+=designs.data.length;
     more.hidden=designs.data.length<24;
@@ -561,5 +562,5 @@ async function gift(){
 
 async function shares(){const account=await member();if(!account){login('/shares.html');return;}const r=await client.from('design_shares').select('token,created_at,revoked_at').order('created_at',{ascending:false});if(r.error)throw r.error;if(!r.data.length)root.append(el('p','No shared links yet. Save a design, then choose Share saved design in the editor.'));for(const share of r.data){const c=el('section',undefined,'card');c.append(el('h2',share.revoked_at?'Revoked link':'Shared design link'));const out=el('input');out.readOnly=true;out.value=canonicalOrigin+'/d/'+share.token;out.setAttribute('aria-label','Share link');c.append(out);if(!share.revoked_at)c.append(button('Revoke link',async()=>{requireWrites();const done=await client.rpc('share_design',{p_revision:null,p_revoke:share.token});if(done.error)throw done.error;location.reload();}));root.append(c);}}
 demoEntry();
-const sameAccount=!demoActive()&&!['share','shirt'].includes(mode)?protectView(client):null;
+const sameAccount=['share','shirt'].includes(mode)?null:protectView(client);
 if(demoActive()&&['shares','gifts','checkout','proof'].includes(mode)){location.replace('/try.html?tab='+(['proof','checkout'].includes(mode)?'designs':mode));}else ({shares,share:publicPage,shirt:publicPage,proof,checkout,gifts,gift}[mode])().catch(fail);

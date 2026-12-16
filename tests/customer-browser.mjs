@@ -493,13 +493,24 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await switcher.goto('http://127.0.0.1:4175/session-fixture.html');
  const invitations=await context.newPage();
  invitations.on('pageerror',error=>errors.push(error.message));
- await invitations.route('**/rest/v1/rpc/gift_submissions*',r=>r.fulfill({json:[{token,message:'Private for Pat',status:'invited'}]}));
+ await invitations.route('**/rest/v1/rpc/gift_submissions*',r=>r.fulfill({json:[
+   {token,message:'Private for Pat',status:'invited'},
+   {token:secondToken,message:'A second gift',status:'submitted',design,variant_id:variant}
+ ]}));
  await invitations.goto('http://127.0.0.1:4175/gifts.html');
  await invitations.getByText('Private for Pat').waitFor();
  await invitations.getByRole('button',{name:'Copy invitation message'}).waitFor();
  let finishNext;
  const waiting=new Promise(done=>{finishNext=done;});
  const reads=[];
+ await invitations.route('**/rest/v1/rpc/save_design*',async route=>{
+   await waiting;
+   await route.fulfill({json:{revision_id:revision}});
+ });
+ const saving=invitations.waitForRequest(r=>r.url().includes('/rpc/save_design'));
+ const savedGift=invitations.waitForResponse(r=>r.url().includes('/rpc/save_design'));
+ await invitations.getByRole('button',{name:'Review and buy this gift'}).click();
+ await saving;
  await page.route('**/rest/v1/orders?*',async route=>{
    const offset=Number(new URL(route.request().url()).searchParams.get('offset')||0);
    reads.push(offset);
@@ -525,11 +536,13 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    await tab.getByRole('heading',{name:'Account changed'}).waitFor();
    assert.equal(await tab.locator('#items,.mockup-art,#load-more,.gift-sharing').count(),0);
  }
- finishNext();await delayed;
+ finishNext();await Promise.all([delayed,savedGift]);
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
  assert.deepEqual(reads,[0,24]);
  assert.doesNotMatch(await page.locator('body').innerText(),/Order #|A real human/);
  assert.doesNotMatch(await invitations.locator('body').innerText(),/Private for Pat/);
+ assert.equal(new URL(invitations.url()).pathname,'/account.html');
+ await invitations.getByRole('heading',{name:'Account changed'}).waitFor();
  await invitations.close();
  await page.goto('http://127.0.0.1:4175/orders.html');
  await page.getByRole('button',{name:'Load more'}).waitFor();

@@ -8,11 +8,11 @@ import {icons} from './design-model.js';
 import {iconSvg} from './icons-svg.js';
 import {proofImage} from './proof.js';
 
-protectView(client);
 const byId=id=>document.getElementById(id);
 const form=byId('occasion-form'),fields=form.elements;
 const builtins=[...new Set([...Object.keys(icons),'tree'])];
 let collections=[],sales=[],entry=null,dirty=false,busy=false,uploading=false;
+protectView(client,()=>{dirty=false;});
 let replaceSymbol=null,occasionList;
 
 const draft=()=>({id:null,slug:'',name:'',description:'',status:'draft',featured:false,colors:['#B93B42','#117957','#EFC660'],garment_colors:['black'],symbols:[{key:'heart',label:'Heart',image:null}],starters:[]});

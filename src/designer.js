@@ -430,7 +430,9 @@ async function saveCurrent(asCopy,draft){
     p_name:asCopy?validateName(Array.from(n).slice(0,113).join('')+' (copy)'):n,p_design:d
   });
   if(result.error)throw result.error;
+  if(!await sameAccount())return false;
   await load(result.data.design_id,atVersion);
+  if(!await sameAccount())return false;
   historyReplace(result.data.design_id);
   notify(dirty?`Version ${result.data.revision_number} saved. Your newer edits are still unsaved.`:
     asCopy?'Your copy is saved.':`Design saved as version ${result.data.revision_number}.`);

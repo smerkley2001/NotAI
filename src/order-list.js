@@ -16,7 +16,7 @@ export function appendOrderAge(card,order){
   time.dateTime=order.paid_at;time.dataset.stage=order.fulfillment_status;time.dataset.payment=order.payment_status;
   showAge(time);card.append(time);
 }
-export function orderList({desk=false,root,fetchPage,render,onError}){
+export function orderList({desk=false,root,fetchPage,render,onError,canRollDates=()=>true}){
   const initial={...defaults(desk),range:''};
   const url=new URL(location.href);
   let state={...initial};
@@ -69,7 +69,13 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
   function rollDates(){
     if(!preset||document.hidden||lookup.value.trim()||!form.isConnected)return;
     const range=orderDateRanges().find(r=>r.key===preset);
-    if(range.from!==controls.from.value||range.to!==controls.to.value)load({...state,range:preset,page:1});
+    if(range.from===controls.from.value&&range.to===controls.to.value)return;
+    if(!canRollDates()){
+      hint.textContent='The date changed. Your current results will stay here while you finish this review or entry.';
+      return;
+    }
+    sync();
+    load({...state,range:preset,page:1});
   }
   setInterval(()=>{
     root.querySelectorAll('time.order-age').forEach(showAge);

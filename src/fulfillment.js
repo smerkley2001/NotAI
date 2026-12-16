@@ -174,7 +174,7 @@ function showQuote(section,order,review,hold,closeReview){
 }
 function openReview(section,order,trigger,reviewAction){
   trigger.hidden=true;notify('');
-  const artwork=el('div'),pricing=el('div'),view=el('div');
+  const artwork=el('div'),pricing=el('div'),view=el('div',null,'artwork-review');
   const heading=el('h3','Saved print artwork');heading.tabIndex=-1;
   const hold=button(reviewAction==='review_printful_retry'?'Close retry review':reviewAction?'Keep on hold':'Close artwork','secondary',closeReview);
   let timer,loaded=false,ticket=null,polls=0;
@@ -509,7 +509,16 @@ function renderQueue(data){
 
 }
 const alerts=document.createElement('div');root.before(alerts);
-const list=orderList({desk:true,root,onError:fail,render:renderQueue,
+// Midnight must not dismiss an approval, refund review, or shipment draft.
+function canRollDates(){
+  if(document.querySelector('dialog[open],.artwork-review,textarea[id^="cancel-reason-"]'))return false;
+  for(const panel of [root,alerts]){
+    if(panel.querySelector('details[open],input:checked,form:focus-within'))return false;
+    if([...panel.querySelectorAll('input:not([type=checkbox]),textarea')].some(field=>field.value))return false;
+  }
+  return true;
+}
+const list=orderList({desk:true,root,onError:fail,render:renderQueue,canRollDates,
   fetchPage:async query=>(await call('/api/fulfillment'+(query.size?'?'+query:''))).json()
 });
 function load(){return list.refresh();}

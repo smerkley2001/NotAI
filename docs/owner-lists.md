@@ -17,3 +17,5 @@ Validation is in tests/owner-list-pagination.test.mjs and tests/owner-filters-br
 Orders and Fulfillment accept a number such as `1234`, `#1234` or `Order #1234`. An exact lookup temporarily sets aside the queue filters and searches all authorized orders. Clear search or press Escape to return to the prior filters. Reset filters restores the page defaults. Today, Yesterday, Last 7 days and Last 30 days use Central calendar dates. Both endpoints are inclusive, with today counted in the 7- and 30-day ranges.
 
 Open paid and partially refunded orders show elapsed time from the earliest confirmed payment. The display refreshes each minute. A check-status reminder appears after 24 hours awaiting production or 7 days since payment while in production or partially shipped. These are visual reminders only. Missing payment times have no age indicator.
+
+Choosing a date shortcut keeps the range relative to the current Central day, including when a bookmark is reopened. Editing either date switches to a fixed range. The list checks for a new day every minute and when the tab becomes active. While looking up a single order, clearing the lookup restores the current range.

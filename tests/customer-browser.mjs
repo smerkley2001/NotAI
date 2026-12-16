@@ -145,6 +145,30 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
  assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
+ assert.equal(await page.locator('#gift-message').inputValue(),'');
+ const secondToken='b'.repeat(32);
+ const inviteRequest=route=>{
+   const input=route.request().postDataJSON();
+   if(input.p_close)assert.equal(input.p_close,secondToken);
+   else assert.equal(input.p_message,'Second private note');
+   return route.fulfill({json:input.p_close?null:secondToken});
+ };
+ await context.route('**/rest/v1/rpc/gift_invite*',inviteRequest);
+ await page.locator('#gift-message').fill('Second private note');
+ await page.getByRole('button',{name:'Create gift invitation'}).click();
+ const newer=page.locator('section.card').filter({hasText:'Second private note'});
+ const original=page.locator('section.card').filter({hasText:'Your choice!'});
+ await newer.getByRole('button',{name:'Copy invitation message'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),invitation.text+' https://notaijusti.com/gift/'+secondToken);
+ await original.getByRole('button',{name:'Copy invitation message'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),invitation.text+' '+invitation.url);
+ await page.locator('#gift-message').fill('Next unsent message');
+ await newer.getByRole('button',{name:'Close invitation'}).click();
+ await newer.getByText('Status: closed').waitFor();
+ assert.equal(await newer.getByRole('button',{name:'Copy invitation message'}).count(),0);
+ assert.equal(await original.getByRole('button',{name:'Copy invitation message'}).count(),1);
+ assert.equal(await page.locator('#gift-message').inputValue(),'Next unsent message');
+ await context.unroute('**/rest/v1/rpc/gift_invite*',inviteRequest);
  const existingGifts=route=>route.fulfill({json:[
    {status:'invited',token,message:'For you'},{status:'closed',token:'b'.repeat(32),message:'Closed'},
    {status:'submitted',token:'c'.repeat(32),message:'Submitted'}

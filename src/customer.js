@@ -400,8 +400,71 @@ function giftSharing(invite){
     button('Make a private gift card',()=>shareCard({gift:true,invite})));
   return box;
 }
-async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:customerText('gift',message.value),p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');const created=el('section',undefined,'card');created.append(el('h2','Your new invitation'),out,giftSharing(r.data));form.after(created);out.focus();notify('Invitation created. Share it privately with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
- const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),messageParagraph(g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(g.status==='invited')c.append(giftSharing(g.token));if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
+function invitationCard(g){
+  const card=el('section',undefined,'card');
+  const heading=g.status==='submitted'?'Your recipient chose a design':'Gift invitation';
+  card.append(el('h2',heading),el('p','Invitation · '+g.token.slice(-8),'eyebrow'),
+    messageParagraph(g.message||'No personal message.'),el('p','Status: '+g.status));
+  if(g.design){
+    card.append(proofImage(validateDesign(g.design)));
+    if(g.status==='submitted')card.append(button('Review and buy this gift',async()=>{
+      requireWrites();
+      const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});
+      if(saved.error)throw saved.error;
+      location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);
+    }));
+  }
+  const url=canonicalOrigin+'/gift/'+g.token;
+  if(g.status==='invited'){
+    const out=el('input');out.readOnly=true;out.value=url;
+    out.setAttribute('aria-label','Gift invitation link');
+    card.append(out,giftSharing(g.token));
+  }
+  if(['invited','submitted'].includes(g.status)){
+    const close=button('Close invitation',async()=>{
+      requireWrites();
+      const result=await client.rpc('gift_invite',{p_message:'',p_close:g.token});
+      if(result.error)throw result.error;
+      const closed=invitationCard({...g,status:'closed'});
+      card.replaceWith(closed);closed.tabIndex=-1;closed.focus();
+      notify('Invitation closed. This private link no longer works.');
+    });
+    card.append(link('Open invitation',url),close);
+  }
+  return card;
+}
+async function gifts(){
+  const account=await member();
+  if(!account){login('/gifts.html');return;}
+  if(!account.profile)throw new Error('Complete your profile first.');
+  const form=el('form'),label=el('label','Message for your recipient');
+  const message=el('textarea');message.id='gift-message';message.maxLength=500;label.htmlFor=message.id;
+  const submit=el('button','Create gift invitation','primary');submit.type='submit';
+  form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);
+  root.append(form);
+  const created=new Set();
+  form.onsubmit=async event=>{
+    event.preventDefault();if(submit.disabled)return;
+    const draft=message.value;
+    submit.disabled=true;
+    try{
+      requireWrites();
+      const note=customerText('gift',draft);
+      const result=await client.rpc('gift_invite',{p_message:note,p_close:null});
+      if(result.error)throw result.error;
+      created.add(result.data);
+      const card=invitationCard({token:result.data,status:'invited',message:note});
+      form.after(card);
+      if(message.value===draft){
+        message.value='';
+        card.querySelector('input').focus();
+      }
+      notify('Invitation created. Share it privately with your recipient.');
+    }catch(error){fail(error);}finally{submit.disabled=false;}
+  };
+  const r=await client.rpc('gift_submissions');if(r.error)throw r.error;
+  for(const g of r.data)if(!created.has(g.token))root.append(invitationCard(g));
+}
 async function gift(){
   const t=token();
   const r=await client.rpc('read_gift',{p_token:t});

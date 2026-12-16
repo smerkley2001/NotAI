@@ -87,7 +87,7 @@ await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',r=>{
  return r.fulfill({json:api.endsWith('/user')?user:api.endsWith('/profiles')?{id:profile,archived_at:null}:{auth_user_id:uid}});
 });
 const garment={product_name:'Bella+Canvas 3001',fulfillment_provider:'Printful',color:'black',size:'2XL'};
-const queue={payment_status:'paid',fulfillment_status:'unfulfilled',id:order,order_number:42,order_items:[{product_snapshot:garment,quantity:2}],
+const queue={paid_at:new Date(Date.now()-3*3600000).toISOString(),payment_status:'paid',fulfillment_status:'unfulfilled',id:order,order_number:42,order_items:[{product_snapshot:garment,quantity:2}],
  order_print_jobs:{state:'ready'},printful_submissions:{state:'awaiting_approval'}};
 const preparing={payment_status:'paid',fulfillment_status:'unfulfilled',id:shirt,order_number:43,order_print_jobs:{state:'pending'},order_items:[
  {product_snapshot:{...garment,color:'navy',size:'S'},quantity:3},
@@ -141,6 +141,19 @@ await context.route('**/api/fulfillment',async route=>{
  return route.fulfill({json:{state:'submitted',provider_id:4321}});
 });
 await page.goto('http://127.0.0.1:4179/fulfillment.html');await page.getByText('Awaiting your approval.').waitFor();assert.equal(await menu.locator('[aria-current]').textContent(),'Fulfillment desk');
+assert.match(await page.locator('time.order-age').innerText(),/Paid 3h/);
+assert.equal(await page.locator('time.order-age.attention').count(),0);
+await context.route('**/api/fulfillment?number=90',r=>r.fulfill({json:{
+ orders:[{...preparing,order_number:90,fulfillment_status:'delivered',paid_at:queue.paid_at}],...requestView(1)
+}}));
+const findOrder=page.getByLabel('Find order by number');
+await findOrder.fill(' #90 ');
+await page.getByRole('heading',{name:'Order #90',exact:true}).waitFor();
+assert.equal(await page.locator('time.order-age').count(),0);
+await findOrder.press('Escape');
+await page.getByText('Awaiting your approval.').waitFor();
+assert.equal(await page.getByLabel('Payment status').inputValue(),'paid');
+assert.equal(await page.getByLabel('Production status').inputValue(),'open');
 const readyShirts=page.getByRole('list',{name:'Shirts in order 42'});
 const otherShirts=page.getByRole('list',{name:'Shirts in order 43'}).getByRole('listitem');
 assert.deepEqual(await readyShirts.locator('dt').allTextContents(),['Color','Size','Quantity']);

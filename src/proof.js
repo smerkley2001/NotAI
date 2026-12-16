@@ -5,6 +5,12 @@ import {iconGroup} from './icons-svg.js';
 import {icons,fonts,validateDesign} from './design-model.js';
 import {lettering,textWidth} from './print-lettering.js';
 export function escapeXml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));}
+export const rendererVersion='notai-print-v4';
+export const supportedRenderers=new Set(['notai-print-v1','notai-print-v2','notai-print-v3',rendererVersion]);
+export function frontArtwork(design,version=rendererVersion){
+  if(!supportedRenderers.has(version))throw new Error('Preview unavailable.');
+  return artwork(design,{legacy:version==='notai-print-v1',legacySymbols:version!==rendererVersion});
+}
 export function artwork(design,{legacy=false,legacySymbols=legacy}={}){
   const d=validateDesign(design),ink=printInk(d.shirt_color);
   const key=d.font_key,headline={key,weight:700,size:150,fill:ink};
@@ -22,12 +28,12 @@ export function artwork(design,{legacy=false,legacySymbols=legacy}={}){
 export function proofImage(d){const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork(d));img.alt=`Print proof: Not AI, Just I. ${d.line1}. ${d.line2}.`;img.className='proof-art';img.style.background=fabricColor(d.shirt_color);return img;}
 
 // Reusable display-only mockup. The proof and production artwork remain canonical.
-export function updateShirtPreview(wrap,design,{side=wrap.dataset.side||'front',view='model',artSrc}={}){
+export function updateShirtPreview(wrap,design,{side=wrap.dataset.side||'front',view='model',artSrc,version=rendererVersion}={}){
   const d=validateDesign(design);
   side=side==='back'?'back':'front';
   wrap.dataset.side=side;
   const photo=wrap.querySelector('.shirt-photo'),art=wrap.querySelector('.mockup-art');
-  const source=artSrc||'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(side==='front'?artwork(d):backArtwork(d));
+  const source=artSrc||'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(side==='front'?frontArtwork(d,version):backArtwork(d));
   if(art.getAttribute('src')!==source)art.src=source;
   art.alt=side==='front'?('Not AI, Just I. '+d.line1+'. '+d.line2):'Back artwork. A unique QR is assigned when ordered.';
   setGarmentMockup(photo,{color:d.shirt_color,side,product:design.preferred_style??71,view});

@@ -1,3 +1,4 @@
+import {iconGroup} from '../src/icons-svg.js';
 import {tmpdir} from 'node:os';import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{try{let file=new URL(req.url,'http://localhost').pathname;if(/^\/s\//.test(file))file='/shirt.html';if(/^\/d\//.test(file))file='/share.html';if(/^\/gift\//.test(file))file='/gift.html';if(file==='/')file='/index.html';const target=path.resolve('dist','.'+file);if(!target.startsWith(path.resolve('dist')+path.sep))throw new Error();const data=await readFile(target);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html');res.end(data);}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(4175,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/tmp/chromium',args:['--no-sandbox']});
 try{const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));const uid='00000000-0000-4000-8000-000000000041';const profile='10000000-0000-4000-8000-000000000041';const revision='20000000-0000-4000-8000-000000000041';const variant='30000000-0000-4000-8000-000000000041';const order='40000000-0000-4000-8000-000000000041';const shirt='50000000-0000-4000-8000-000000000041';const token='a'.repeat(32);const user={id:uid,email:'test@example.invalid',aud:'authenticated',is_anonymous:false,role:'authenticated',app_metadata:{},user_metadata:{}};const jwt=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.test';const session={access_token:jwt,refresh_token:'test',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user};await context.addInitScript(({session})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{session});
@@ -264,6 +265,12 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(offsets,[0,24]);
  assert.equal(await page.getByRole('button',{name:'Load more designs'}).isVisible(),false);
  // A failed customer page must be retryable at the same offset, with the existing rows intact.
+ let historyOnline=true;
+ await context.route('**/api/order-artwork?*',route=>{
+   assert.equal(route.request().headers().authorization,'Bearer '+session.access_token);
+   assert.equal(new URL(route.request().url()).searchParams.get('ids'),order);
+   return historyOnline?route.fulfill({json:{versions:{[order]:'notai-print-v3'}}}):route.fulfill({status:503,json:{}});
+ });
  const orderOffsets=[];let failed=false,refunded=1200;
  await context.route('**/rest/v1/orders?*',async route=>{
    const url=new URL(route.request().url()),start=Number(url.searchParams.get('offset')||0);
@@ -290,6 +297,9 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  const historyItem=page.locator('#items article').first();
  await historyItem.getByText('Black · Size 2XL · Qty 2').waitFor();
  assert.match(await historyItem.locator('.mockup-art').getAttribute('alt'),/A real human/);
+ const historicalFront=decodeURIComponent((await historyItem.locator('.mockup-art').getAttribute('src')).split(',')[1]);
+ assert.ok(historicalFront.includes(iconGroup('soccer',design.accent_color,{legacy:true})));
+ assert.ok(!historicalFront.includes(iconGroup('soccer',design.accent_color)));
  await page.getByText('Retired shirt',{exact:true}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('link',{name:'Buy this shirt again'}).click();
@@ -311,7 +321,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.locator('#confirm-proof').isChecked(),false);
  await page.getByText(/is currently unavailable. Choose a replacement/).waitFor();
  await context.unroute('**/api/shirt-stock*',soldOut);
+ historyOnline=false;
  await page.goto('http://127.0.0.1:4175/orders.html');
+ await historyItem.getByText('Preview unavailable').waitFor();
+ assert.equal(await historyItem.locator('.mockup-art').count(),0);
+ historyOnline=true;
  await page.getByRole('link',{name:'View order'}).first().click();
  const originalTotal=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Original total',{exact:true})});await originalTotal.locator('dd').getByText('$32.99',{exact:true}).waitFor();
  for(const text of ['Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();

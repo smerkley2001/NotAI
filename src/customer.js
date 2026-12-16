@@ -109,7 +109,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  }const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};const review=reviewCard(d,choice);root.append(review.card);
  const surprise=params.get('surprise')==='1'&&!params.get('gift');
  const reorder=!params.get('gift')&&!params.get('replaces')&&uuidPattern.test(params.get('reorder'))?params.get('reorder'):null;
- if(reorder)review.card.prepend(el('p','A new order with its own QR code. Review the current price, size and availability before paying.','page-guide'));
+ if(reorder)review.card.prepend(el('p','A new order with its own QR code. Lettering and symbols may have changed. Check the current proof, price, size and availability before paying.','page-guide'));
  let editLink;
  if(!params.get('gift')){
    const actions=el('div',undefined,'card-actions');

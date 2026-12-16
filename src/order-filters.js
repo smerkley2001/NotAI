@@ -16,6 +16,11 @@ export function placedDate(value){
   return value?new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric'}).format(new Date(value)):'';
 }
 
+export function validOrderDate(value){
+  if(typeof value!=='string'||value<'2000-01-01'||value>'2100-01-01')return false;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value;
+}
 export function orderNumber(input){
   if(typeof input!=='string')return null;
   const digits=/^(?:order\s*)?#?\s*([1-9]\d{0,15})$/i.exec(input.trim())?.[1];
@@ -28,10 +33,10 @@ export function orderDateRanges(now=new Date()){
   const value=type=>Number(parts.find(p=>p.type===type).value);
   const date=ago=>new Date(Date.UTC(value('year'),value('month')-1,value('day')-ago)).toISOString().slice(0,10);
   return [
-    {label:'Today',from:date(0),to:date(0)},
-    {label:'Yesterday',from:date(1),to:date(1)},
-    {label:'Last 7 days',from:date(6),to:date(0)},
-    {label:'Last 30 days',from:date(29),to:date(0)}
+    {key:'today',label:'Today',from:date(0),to:date(0)},
+    {key:'yesterday',label:'Yesterday',from:date(1),to:date(1)},
+    {key:'7d',label:'Last 7 days',from:date(6),to:date(0)},
+    {key:'30d',label:'Last 30 days',from:date(29),to:date(0)}
   ];
 }
 

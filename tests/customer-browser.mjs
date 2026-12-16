@@ -1,3 +1,4 @@
+import {iconGroup} from '../src/icons-svg.js';
 import {tmpdir} from 'node:os';import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';import {chromium} from 'playwright';
 const server=createServer(async(req,res)=>{try{let file=new URL(req.url,'http://localhost').pathname;if(/^\/s\//.test(file))file='/shirt.html';if(/^\/d\//.test(file))file='/share.html';if(/^\/gift\//.test(file))file='/gift.html';if(file==='/')file='/index.html';const target=path.resolve('dist','.'+file);if(!target.startsWith(path.resolve('dist')+path.sep))throw new Error();const data=await readFile(target);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html');res.end(data);}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(4175,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/tmp/chromium',args:['--no-sandbox']});
 try{const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));const uid='00000000-0000-4000-8000-000000000041';const profile='10000000-0000-4000-8000-000000000041';const revision='20000000-0000-4000-8000-000000000041';const variant='30000000-0000-4000-8000-000000000041';const order='40000000-0000-4000-8000-000000000041';const shirt='50000000-0000-4000-8000-000000000041';const token='a'.repeat(32);const user={id:uid,email:'test@example.invalid',aud:'authenticated',is_anonymous:false,role:'authenticated',app_metadata:{},user_metadata:{}};const jwt=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.test';const session={access_token:jwt,refresh_token:'test',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user};await context.addInitScript(({session})=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),{session});
@@ -145,6 +146,30 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('button',{name:'Make a private gift card'}).first().click();await page.locator('.share-card canvas').waitFor();
  assert.equal(await page.locator('#share-url').count(),0);await page.keyboard.press('Escape');
+ assert.equal(await page.locator('#gift-message').inputValue(),'');
+ const secondToken='b'.repeat(32);
+ const inviteRequest=route=>{
+   const input=route.request().postDataJSON();
+   if(input.p_close)assert.equal(input.p_close,secondToken);
+   else assert.equal(input.p_message,'Second private note');
+   return route.fulfill({json:input.p_close?null:secondToken});
+ };
+ await context.route('**/rest/v1/rpc/gift_invite*',inviteRequest);
+ await page.locator('#gift-message').fill('Second private note');
+ await page.getByRole('button',{name:'Create gift invitation'}).click();
+ const newer=page.locator('section.card').filter({hasText:'Second private note'});
+ const original=page.locator('section.card').filter({hasText:'Your choice!'});
+ await newer.getByRole('button',{name:'Copy invitation message'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),invitation.text+' https://notaijusti.com/gift/'+secondToken);
+ await original.getByRole('button',{name:'Copy invitation message'}).click();
+ assert.equal(await page.evaluate(()=>window.copied),invitation.text+' '+invitation.url);
+ await page.locator('#gift-message').fill('Next unsent message');
+ await newer.getByRole('button',{name:'Close invitation'}).click();
+ await newer.getByText('Status: closed').waitFor();
+ assert.equal(await newer.getByRole('button',{name:'Copy invitation message'}).count(),0);
+ assert.equal(await original.getByRole('button',{name:'Copy invitation message'}).count(),1);
+ assert.equal(await page.locator('#gift-message').inputValue(),'Next unsent message');
+ await context.unroute('**/rest/v1/rpc/gift_invite*',inviteRequest);
  const existingGifts=route=>route.fulfill({json:[
    {status:'invited',token,message:'For you'},{status:'closed',token:'b'.repeat(32),message:'Closed'},
    {status:'submitted',token:'c'.repeat(32),message:'Submitted'}
@@ -240,9 +265,23 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.deepEqual(offsets,[0,24]);
  assert.equal(await page.getByRole('button',{name:'Load more designs'}).isVisible(),false);
  // A failed customer page must be retryable at the same offset, with the existing rows intact.
+ let historyOnline=true;
+ await context.route('**/api/order-artwork?*',route=>{
+   assert.equal(route.request().headers().authorization,'Bearer '+session.access_token);
+   assert.equal(new URL(route.request().url()).searchParams.get('ids'),order);
+   return historyOnline?route.fulfill({json:{versions:{[order]:'notai-print-v3'}}}):route.fulfill({status:503,json:{}});
+ });
+ let previousRepeat=null;
+ const lookups=[];
  const orderOffsets=[];let failed=false,refunded=1200;
  await context.route('**/rest/v1/orders?*',async route=>{
    const url=new URL(route.request().url()),start=Number(url.searchParams.get('offset')||0);
+   if(url.searchParams.has('idempotency_key')){
+     assert.equal(url.searchParams.get('user_id'),'eq.'+profile);
+     lookups.push(url.searchParams.get('idempotency_key'));
+     if(previousRepeat==='offline')return route.fulfill({status:400,json:{message:'Unavailable'}});
+     return route.fulfill({json:previousRepeat?[previousRepeat]:[]});
+   }
    const row={id:order,order_number:1,payment_status:'partially_refunded',fulfillment_status:'shipped',
      total_minor:3299,refunded_minor:refunded,currency:'USD',created_at:design.created_at};
    if(url.searchParams.has('id'))return route.fulfill({json:{...row,subtotal_minor:2799,shipping_minor:500,tax_minor:0,discount_minor:0,credit_minor:0}});
@@ -266,6 +305,9 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  const historyItem=page.locator('#items article').first();
  await historyItem.getByText('Black · Size 2XL · Qty 2').waitFor();
  assert.match(await historyItem.locator('.mockup-art').getAttribute('alt'),/A real human/);
+ const historicalFront=decodeURIComponent((await historyItem.locator('.mockup-art').getAttribute('src')).split(',')[1]);
+ assert.ok(historicalFront.includes(iconGroup('soccer',design.accent_color,{legacy:true})));
+ assert.ok(!historicalFront.includes(iconGroup('soccer',design.accent_color)));
  await page.getByText('Retired shirt',{exact:true}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByRole('link',{name:'Buy this shirt again'}).click();
@@ -280,6 +322,42 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.reload();await page.locator('#variant').waitFor();
  assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
  const repeatUrl=page.url();
+ const visitAgain=async()=>{
+   const count=lookups.length;
+   await page.goto('http://127.0.0.1:4175/orders.html');
+   await page.getByRole('link',{name:'Buy this shirt again'}).click();
+   await page.locator('#variant').waitFor();
+   assert.equal(page.url(),repeatUrl);
+   assert.equal(lookups.length,count+1);
+   assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+   return page.evaluate(()=>history.state.checkoutAttempt.key);
+ };
+ const previousSubmission=terminalKey;
+ for(const status of [null,'offline',{payment_status:'pending',fulfillment_status:'unfulfilled'},
+   {payment_status:'failed',fulfillment_status:'unfulfilled'}]){
+   previousRepeat=status;
+   assert.equal(await visitAgain(),repeatKey);
+   assert.equal(lookups.at(-1),'eq.'+repeatKey);
+ }
+ previousRepeat={payment_status:'paid',fulfillment_status:'shipped'};
+ await page.reload();await page.locator('#variant').waitFor();
+ assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
+ let lastKey=repeatKey;
+ for(const [payment_status,fulfillment_status] of [['paid','unfulfilled'],['partially_refunded','shipped'],['refunded','cancelled'],['failed','cancelled']]){
+   previousRepeat={payment_status,fulfillment_status};
+   const fresh=await visitAgain();
+   assert.equal(lookups.at(-1),'eq.'+lastKey);
+   assert.notEqual(fresh,lastKey);
+   await page.reload();await page.locator('#variant').waitFor();
+   assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),fresh);
+   lastKey=fresh;
+ }
+ assert.equal(terminalKey,previousSubmission,'A fresh reorder must never submit itself');
+ await page.locator('#confirm-proof').check();
+ await page.getByRole('button',{name:'Continue to secure checkout'}).click();
+ await page.getByRole('link',{name:'View existing order'}).waitFor();
+ assert.equal(terminalKey,lastKey);
+ previousRepeat=null;
  const soldOut=r=>r.fulfill({json:{stock:{[largeVariant]:'unavailable',[variant]:'available'}}});
  await context.route('**/api/shirt-stock*',soldOut);
  await page.goto(repeatUrl);await page.locator('#variant').waitFor();
@@ -287,7 +365,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.locator('#confirm-proof').isChecked(),false);
  await page.getByText(/is currently unavailable. Choose a replacement/).waitFor();
  await context.unroute('**/api/shirt-stock*',soldOut);
+ historyOnline=false;
  await page.goto('http://127.0.0.1:4175/orders.html');
+ await historyItem.getByText('Preview unavailable').waitFor();
+ assert.equal(await historyItem.locator('.mockup-art').count(),0);
+ historyOnline=true;
  await page.getByRole('link',{name:'View order'}).first().click();
  const originalTotal=page.locator('.cost-rows > div').filter({has:page.locator('dt').getByText('Original total',{exact:true})});await originalTotal.locator('dd').getByText('$32.99',{exact:true}).waitFor();
  for(const text of ['Refunded: $12.00','Net paid: $20.99'])await page.getByText(text,{exact:true}).waitFor();
@@ -404,5 +486,69 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.goto('http://127.0.0.1:4175/order.html?id=40000000-0000-4000-8000-000000000043');
  await delivery.getByText('Included',{exact:true}).waitFor();
  assert.equal(await totalRow.locator('dd').innerText(),'$27.99');
+ // Another tab changes accounts while a page of customer orders is still in flight.
+ const sessionKey='sb-dompwdardnqvmoncawrk-auth-token';
+ const switcher=await context.newPage();
+ await switcher.route('**/session-fixture.html',r=>r.fulfill({contentType:'text/html',body:'Session fixture'}));
+ await switcher.goto('http://127.0.0.1:4175/session-fixture.html');
+ const invitations=await context.newPage();
+ invitations.on('pageerror',error=>errors.push(error.message));
+ await invitations.route('**/rest/v1/rpc/gift_submissions*',r=>r.fulfill({json:[
+   {token,message:'Private for Pat',status:'invited'},
+   {token:secondToken,message:'A second gift',status:'submitted',design,variant_id:variant}
+ ]}));
+ await invitations.goto('http://127.0.0.1:4175/gifts.html');
+ await invitations.getByText('Private for Pat').waitFor();
+ await invitations.getByRole('button',{name:'Copy invitation message'}).waitFor();
+ let finishNext;
+ const waiting=new Promise(done=>{finishNext=done;});
+ const reads=[];
+ await invitations.route('**/rest/v1/rpc/save_design*',async route=>{
+   await waiting;
+   await route.fulfill({json:{revision_id:revision}});
+ });
+ const saving=invitations.waitForRequest(r=>r.url().includes('/rpc/save_design'));
+ const savedGift=invitations.waitForResponse(r=>r.url().includes('/rpc/save_design'));
+ await invitations.getByRole('button',{name:'Review and buy this gift'}).click();
+ await saving;
+ await page.route('**/rest/v1/orders?*',async route=>{
+   const offset=Number(new URL(route.request().url()).searchParams.get('offset')||0);
+   reads.push(offset);
+   if(offset)await waiting;
+   await route.fulfill({json:Array.from({length:offset?1:24},(_,i)=>({
+     id:order,order_number:offset+i+1,created_at:design.created_at,total_minor:2799,currency:'USD',
+     payment_status:'paid',fulfillment_status:'shipped',
+     order_items:i?[]:[{id:shirt,revision_id:revision,quantity:1,personalization_snapshot:design,product_snapshot:{size:'M'}}]
+   }))});
+ });
+ await page.goto('http://127.0.0.1:4175/orders.html');
+ await page.locator('#items article').first().locator('.mockup-art').waitFor();
+ const rotate=async next=>switcher.evaluate(([key,next])=>localStorage.setItem(key,JSON.stringify(next)),[sessionKey,next]);
+ await rotate({...session,refresh_token:'same-user-renewal'});
+ const moreRequested=page.waitForRequest(r=>r.url().includes('/rest/v1/orders?')&&new URL(r.url()).searchParams.get('offset')==='24');
+ await page.getByRole('button',{name:'Load more'}).click();
+ await moreRequested;
+ const secondId='00000000-0000-4000-8000-000000000055';
+ const nextToken=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:secondId,exp:session.expires_at})).toString('base64url')+'.next';
+ const delayed=page.waitForResponse(r=>r.url().includes('/rest/v1/orders?')&&new URL(r.url()).searchParams.get('offset')==='24');
+ await rotate({...session,access_token:nextToken,user:{...user,id:secondId}});
+ for(const tab of [page,invitations]){
+   await tab.getByRole('heading',{name:'Account changed'}).waitFor();
+   assert.equal(await tab.locator('#items,.mockup-art,#load-more,.gift-sharing').count(),0);
+ }
+ finishNext();await Promise.all([delayed,savedGift]);
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+ assert.deepEqual(reads,[0,24]);
+ assert.doesNotMatch(await page.locator('body').innerText(),/Order #|A real human/);
+ assert.doesNotMatch(await invitations.locator('body').innerText(),/Private for Pat/);
+ assert.equal(new URL(invitations.url()).pathname,'/account.html');
+ await invitations.getByRole('heading',{name:'Account changed'}).waitFor();
+ await invitations.close();
+ await page.goto('http://127.0.0.1:4175/orders.html');
+ await page.getByRole('button',{name:'Load more'}).waitFor();
+ await switcher.evaluate(key=>localStorage.removeItem(key),sessionKey);
+ await page.getByRole('heading',{name:'You’re signed out'}).waitFor();
+ assert.equal(await page.locator('#items,.mockup-art,#load-more').count(),0);
+ await switcher.close();
  assert.deepEqual(errors,[]);console.log('PASS: shared designs, QR pages/referral capture, proof, checkout request, privacy settings, network, gift invitation/reply, order tracking, design starters, mobile layout');
 }finally{await browser.close();server.close();}

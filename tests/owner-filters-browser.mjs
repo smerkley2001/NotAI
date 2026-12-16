@@ -45,7 +45,18 @@ await page.getByText('Showing 51–61 of 61 variants.',{exact:false}).waitFor();
 assert.equal(await page.locator('#products article').count(),11);
 for(const width of [320,390,1280]){await page.setViewportSize({width,height:850});await noOverflow();}
 
-await page.goto('http://127.0.0.1:4189/owner-orders.html');
+failOrders=true;
+await page.goto('http://127.0.0.1:4189/owner-orders.html?number=45');
+const initialRetry=page.getByRole('button',{name:'Retry loading orders'});
+await initialRetry.waitFor();
+assert.equal(await page.locator('#owner-content').isVisible(),false);
+failOrders=false;
+await initialRetry.press('Enter');
+await page.getByText('Showing order #45.',{exact:true}).waitFor();
+assert.equal(await page.locator('#status').textContent(),'');
+assert.equal(await initialRetry.count(),0);
+await page.getByRole('button',{name:'Clear search'}).click();
+await page.getByText('Showing 1–25 of 61 orders.',{exact:false}).waitFor();
 await pager('Order pages').getByRole('button',{name:'Next'}).click();
 await page.getByText('Showing 26–50 of 61 orders.',{exact:false}).waitFor();
 const filters=page.getByRole('form',{name:'Filter orders'});
@@ -84,6 +95,29 @@ await filters.getByRole('button',{name:'Clear search'}).click();
 await page.getByText('Showing 1–25 of 61 orders.',{exact:false}).waitFor();
 assert.equal(orderQueries.at(-1).from,range);
 for(const width of [320,390,1280]){await page.setViewportSize({width,height:850});await noOverflow();}
+await filters.getByRole('button',{name:'Reset filters'}).click();
+await page.waitForFunction(()=>!new URL(location.href).searchParams.has('from'));
+// Cross midnight on the Central daylight-saving transition weekend.
+await page.clock.setFixedTime(new Date('2026-03-08T05:59:00Z'));
+await filters.getByRole('button',{name:'Today',exact:true}).click();
+const onDate=day=>page.waitForFunction(day=>new URL(location.href).searchParams.get('from')===day,day);
+await onDate('2026-03-07');
+await page.clock.setFixedTime(new Date('2026-03-08T06:01:00Z'));
+await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+await onDate('2026-03-08');
+assert.equal(orderQueries.at(-1).to,'2026-03-08');
+await page.clock.setFixedTime(new Date('2026-03-09T05:01:00Z'));
+await page.reload();
+await onDate('2026-03-09');
+assert.equal(await filters.getByRole('button',{name:'Today',exact:true}).getAttribute('aria-pressed'),'true');
+await filters.locator('[name=from]').fill('2026-03-06');
+await onDate('2026-03-06');
+assert.equal(new URL(page.url()).searchParams.has('range'),false);
+await page.clock.setFixedTime(new Date('2026-03-10T06:01:00Z'));
+await page.getByRole('button',{name:'Refresh orders'}).click();
+await page.waitForFunction(()=>document.querySelector('#owner-orders').getAttribute('aria-busy')==='false');
+assert.equal(await filters.locator('[name=to]').inputValue(),'2026-03-09');
+await page.clock.setFixedTime(new Date());
 await filters.getByRole('button',{name:'Reset filters'}).click();
 await page.waitForFunction(()=>!new URL(location.href).searchParams.has('from'));
 await filters.locator('[name=payment]').selectOption('paid');
@@ -139,6 +173,24 @@ await page.getByText('Showing 1–25 of 30 occasions.',{exact:true}).waitFor();
 await page.getByRole('form',{name:'Filter occasions'}).getByRole('searchbox').fill('Holiday 60');
 await page.getByText('Showing 1–1 of 1 occasions.',{exact:true}).waitFor();
 assert.equal(await page.locator('#occasion-list article').count(),1);
+await page.goto('http://127.0.0.1:4189/owner-orders.html?number=45');
+await page.getByText('Showing order #45.',{exact:true}).waitFor();
+const otherTab=await context.newPage();
+await otherTab.route('**/fixture',r=>r.fulfill({contentType:'text/html',body:'Session fixture'}));
+await otherTab.goto('http://127.0.0.1:4189/fixture');
+await otherTab.evaluate(()=>localStorage.removeItem('sb-dompwdardnqvmoncawrk-auth-token'));
+await page.getByRole('heading',{name:'You’re signed out'}).waitFor();
+assert.equal(await page.locator('#owner-content,.owner-menu,.owner-filters').count(),0);
+assert.equal(new URL(page.url()).search,'');
+await otherTab.close();
+const guest=await browser.newContext();
+const loggedOut=await guest.newPage();
+for(const bookmark of ['/owner-orders.html?number=45','/fulfillment.html?payment=all&production=all&range=7d#'+order]){
+  await loggedOut.goto('http://127.0.0.1:4189'+bookmark);
+  await loggedOut.waitForURL('**/signin.html?next=*');
+  assert.equal(new URL(loggedOut.url()).searchParams.get('next'),bookmark);
+}
+await guest.close();
 assert.deepEqual(errors,[]);
 console.log('PASS shared owner filters: immediate changes, debounce focus, stale requests, retry, dates, URL restore, 25-row pages and responsive layouts');
 }finally{await browser.close();server.close();}

@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {member,client,requireWrites,login,fail,notify} from './member.js';
 function el(tag,text){const e=document.createElement(tag);e.textContent=text||'';return e;}
 function button(label,callback){
@@ -14,6 +15,7 @@ export function handoffControls(id){
   panel.append(el('summary','Give this shirt to its wearer'),el('p','Match the short address on the shirt to its listing. You can also scan the QR and match the last six characters of its address. Send the private link to its wearer. It expires in seven days. Creating a new link cancels the previous one. After acceptance, the wearer controls the story and future referral credits.'),button('Create private handoff link',()=>manage(false)),input,button('Cancel handoff link',()=>manage(true)));return panel;
 }
 async function claimPage(){
+  protectView(client);
   const key='notai-private-shirt-handoff',fragment=location.hash.slice(1);
   if(fragment){history.replaceState(null,'','/wearer.html');sessionStorage.removeItem(key);if(/^[a-f0-9]{64}$/.test(fragment))sessionStorage.setItem(key,fragment);}
   const token=sessionStorage.getItem(key),host=document.getElementById('handoff-actions');

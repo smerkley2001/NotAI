@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {customerText,messageParagraph} from './customer-text.js';
 import {mountProtections} from './owner-protections.js';
 import {performancePanel} from './performance.js';
@@ -46,6 +47,7 @@ function reportPanel(data){
  const grid=el('div',undefined,'dashboard-grid');grid.append(table('Devices',data.devices),table('Acquisition sources',data.sources),table('Reviewed garment styles',data.styles,k=>garmentFor(k)?.name||k),table('Reviewed shirt colors',data.colors,colorLabel),table('Reviewed sizes',data.sizes));host.append(grid);
 }
 async function ownerPage(){
+ protectView(client);
  const {data}=await client.auth.getSession();if(!data.session){login('/owner-growth.html');return;}
  const check=await client.from('shop_owners').select('auth_user_id').eq('auth_user_id',data.session.user.id).maybeSingle();
  if(check.error||!check.data){notify('Owner access required.',true);return;}

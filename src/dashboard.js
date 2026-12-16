@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {shareActions} from './share-actions.js';
 import {customerText} from './customer-text.js';
 import {orderHelp} from './order-help.js';
@@ -15,13 +16,15 @@ import {client,member,requireWrites,notify,login,fail,writesEnabled} from './mem
 import {money,uuidPattern,validateDesign,shirtSizes} from './design-model.js';
 const mode=document.body.dataset.page;const list=document.getElementById('items');let archived=false,nextOffset=0,listRequest=0;
 const more=document.getElementById('load-more');
+const sameAccount=protectView(client,()=>{listRequest++;});
 async function loadPage(start){
  const request=++listRequest;
  const fragment=document.createDocumentFragment();
  more.disabled=true;
  try{
+   if(!await sameAccount()||request!==listRequest)return;
    const count=await ({designs,orders,network}[mode])(start,fragment);
-   if(request!==listRequest)return;
+   if(!await sameAccount()||request!==listRequest)return;
    if(start===0)list.replaceChildren(fragment);else list.append(fragment);
    nextOffset=start+count;more.hidden=count<24;more.textContent='Load more';
  }catch(error){
@@ -57,13 +60,26 @@ function reorderLink(order,item){
   const query=new URLSearchParams({revision:item.revision_id,style:String(style),size:product.size,reorder:item.id});
   return link('Buy this shirt again','/checkout.html?'+query);
 }
-function purchasedShirt(item){
+async function historyVersions(rows){
+  const ids=rows.filter(o=>!unpaidOrder(o)&&o.order_items?.some(item=>item.personalization_snapshot)).map(o=>o.id);
+  if(!ids.length)return {};
+  try{
+    const {data}=await client.auth.getSession();
+    if(!data.session)return {};
+    const result=await fetch('/api/order-artwork?'+new URLSearchParams({ids:ids.join(',')}),{
+      headers:{Authorization:'Bearer '+data.session.access_token},signal:AbortSignal.timeout(6000)
+    });
+    if(result.ok)return (await result.json()).versions||{};
+  }catch{/* A missing thumbnail must not block order history. */}
+  return {};
+}
+function purchasedShirt(item,version){
   const product=item.product_snapshot||{},design=item.personalization_snapshot;
   const row=el('div',undefined,'purchased-shirt');
   const color=design?.shirt_color||product.color;
   const copy=el('div');
   try{
-    row.append(shirtPreview({...validateDesign(design),preferred_style:garmentId(product)},{view:'garment'}));
+    row.append(shirtPreview({...validateDesign(design),preferred_style:garmentId(product)},{view:'garment',version}));
   }catch{
     // Retired artwork should never prevent history or payment recovery from loading.
     copy.append(el('small','Preview unavailable','meta'));
@@ -78,11 +94,15 @@ function purchasedShirt(item){
 async function orders(offset,target){
  const r=await client.from('orders').select('id,order_number,created_at,payment_status,fulfillment_status,total_minor,refunded_minor,currency,order_items(id,revision_id,quantity,product_snapshot,personalization_snapshot)').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+23);if(r.error)throw r.error;
  if(!r.data.length&&offset===0)target.append(el('p','Your order history will appear here after your first purchase.','empty'));
+ if(!await sameAccount())return 0;
+ const versions=await historyVersions(r.data);
  for(const o of r.data){
    const c=el('article',undefined,'card');
    c.append(el('h2','Order #'+o.order_number));
    const items=o.order_items||[];
-   for(const item of items)c.append(purchasedShirt(item));
+   // An unknown paid renderer must never silently substitute today's artwork.
+   const version=unpaidOrder(o)?undefined:versions[o.id]??null;
+   for(const item of items)c.append(purchasedShirt(item,version));
    c.append(el('p',new Date(o.created_at).toLocaleDateString()+' · '+money(o.total_minor,o.currency)),el('p',paymentLabel(o),'meta'));
    if(o.refunded_minor>0)c.append(el('p','Refunded: '+money(o.refunded_minor,o.currency)));
    const actions=el('div',undefined,'card-actions');

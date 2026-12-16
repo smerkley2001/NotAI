@@ -1,6 +1,8 @@
+import {protectView} from './private-view.js';
 import {ownerPager,autoFilters} from './owner-list.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {client,login,fail,notify,requireWrites} from './member.js';
+protectView(client);
 const $=id=>document.getElementById(id);
 let mode='owners',search='',page=1,busy=false,chosen=null,selfId,version=0;
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e;}

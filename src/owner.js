@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {localOwnerList} from './owner-list.js';
 import {garmentId,garmentFor,colorLabel} from './garments.js';
 import {orderList,appendOrderAge} from './order-list.js';
@@ -5,6 +6,7 @@ import {placedDate} from './order-filters.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {client,login,notify,fail,requireWrites} from './member.js';
 import {money} from './design-model.js';
+import {safeNext} from './profile.js';
 
 const $=id=>document.getElementById(id);
 const page=document.body.dataset.ownerPage;
@@ -14,17 +16,21 @@ let catalogList,catalogData;
 function legacyDestination(){
   if(page!=='dashboard')return '';
   const sections={'#orders':'orders','#products-and-sizes':'products','#shipping-settings':'shipping','#payments':'payments'};
-  const target=sections[location.hash]||(['number','from','to','payment','production','occasion','page'].some(k=>new URLSearchParams(location.search).has(k))?'orders':'');
+  const target=sections[location.hash]||(['number','from','to','payment','production','occasion','page','range'].some(k=>new URLSearchParams(location.search).has(k))?'orders':'');
   return target?'/owner-'+target+'.html'+(target==='orders'?location.search:''):'';
 }
 async function call(body,query=''){
   const {data:s}=await client.auth.getSession();
-  if(!s.session){login(location.pathname);throw new Error('Sign in with your owner account.');}
+  if(!s.session){
+    const target=safeNext(location.pathname+location.search);
+    login(page==='orders'&&target.startsWith('/owner-orders.html')?target:location.pathname);
+    throw new Error('Sign in with your owner account.');
+  }
   const response=await fetch('/api/owner'+(query?'?'+query:''),{
     method:body?'POST':'GET',headers:{Authorization:'Bearer '+s.session.access_token,'Content-Type':'application/json'},
     ...(body?{body:JSON.stringify(body)}:{})
   });
-  const result=await response.json();if(!response.ok)throw new Error(result.error);return result;
+  const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error),{status:response.status});return result;
 }
 function el(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
 function reveal(){$('owner-content').hidden=false;mountOwnerMenu();}
@@ -77,8 +83,20 @@ function renderShop(data){
   });
   catalogList.refresh();
 }
+function orderReadError(error,retry){
+  fail(error);
+  // Until access is established, the pager and its retry button are hidden.
+  if(!$('owner-content').hidden||[401,403].includes(error.status))return;
+  const again=el('button','Retry loading orders');
+  again.type='button';again.className='secondary';
+  again.onclick=async()=>{
+    again.disabled=true;
+    if(await retry())document.querySelector('.owner-list-summary')?.focus();
+  };
+  $('status').append(' ',again);
+}
 function renderOrders(data){
-  reveal();$('owner-orders').replaceChildren();
+  notify('');reveal();$('owner-orders').replaceChildren();
   for(const order of data.orders){
     const card=el('article','');card.className='card';
     card.append(el('h3','Order #'+order.order_number),el('p',[placedDate(order.created_at),money(order.total_minor,order.currency),order.order_items?.[0]?.occasion_name,order.payment_status.replaceAll('_',' '),order.fulfillment_status.replaceAll('_',' ')].filter(Boolean).join(' · ')));
@@ -92,7 +110,8 @@ async function action(button,body){
   button.disabled=true;try{requireWrites();await call(body);notify('Saved.');await load();}catch(error){fail(error);}finally{button.disabled=false;}
 }
 function init(){
-  if(page==='orders')list=orderList({root:$('owner-orders'),onError:fail,fetchPage:query=>{query.set('list','orders');return call(null,query.toString());},render:renderOrders});
+  protectView(client);
+  if(page==='orders')list=orderList({root:$('owner-orders'),onError:orderReadError,fetchPage:query=>{query.set('list','orders');return call(null,query.toString());},render:renderOrders});
   if($('settings-form'))$('settings-form').onsubmit=event=>{
     event.preventDefault();action(event.submitter,{action:'settings',shipping_minor:Math.round(Number($('shipping').value)*100),fulfillment_note:$('fulfillment-note').value,ordering_open:$('ordering-open').checked});
   };

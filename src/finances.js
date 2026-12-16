@@ -1,8 +1,10 @@
+import {protectView} from './private-view.js';
 import {ownerPager,autoFilters} from './owner-list.js';
 import {pageSize,pageInfo,pageNumber,saveListQuery} from './owner-list-state.js';
 import {mountOwnerMenu} from './owner-menu.js';
 import {printfulCostRows} from './printful-costs.js';
 import {client,login,fail,notify,requireWrites} from './member.js';import {money} from './design-model.js';
+protectView(client);
 const $=id=>document.getElementById(id),detail=location.pathname.endsWith('finance-entry.html'),orderId=new URLSearchParams(location.search).get('order');let orderOffset=0,entryOffset=0,busy=false,requestSignature=null,requestKey=null,loadVersion=0;
 const labels={cogs_product:'Printful / garment and printing',cogs_shipping:'Supplier shipping',cogs_supplier_tax:'Supplier tax',cogs_packaging:'Packaging',cogs_other:'Other fulfillment cost',payment_fee:'Payment processor fee',opex_software:'Software and hosting',opex_marketing:'Marketing',opex_other:'Other operating expense'};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

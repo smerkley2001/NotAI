@@ -1,3 +1,4 @@
+import {protectView} from './private-view.js';
 import {shareActions} from './share-actions.js';
 import {customerText,messageParagraph} from './customer-text.js';
 import {showReviewGuidance} from './design-guidance-ui.js';
@@ -109,7 +110,7 @@ async function checkout(){const account=await member();if(!account){login(locati
  }const variants={data:catalog.data.filter(v=>v.color_key===d.shirt_color)};const review=reviewCard(d,choice);root.append(review.card);
  const surprise=params.get('surprise')==='1'&&!params.get('gift');
  const reorder=!params.get('gift')&&!params.get('replaces')&&uuidPattern.test(params.get('reorder'))?params.get('reorder'):null;
- if(reorder)review.card.prepend(el('p','A new order with its own QR code. Review the current price, size and availability before paying.','page-guide'));
+ if(reorder)review.card.prepend(el('p','A new order with its own QR code. Lettering and symbols may have changed. Check the current proof, price, size and availability before paying.','page-guide'));
  let editLink;
  if(!params.get('gift')){
    const actions=el('div',undefined,'card-actions');
@@ -145,7 +146,7 @@ async function checkout(){const account=await member();if(!account){login(locati
          const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,
            p_name:'My '+color+' shirt',p_design:{...validateDesign({...d,shirt_color:color}),...choice}});
          if(saved.error)throw saved.error;
-         location.assign(revisionUrl('/checkout.html',saved.data.revision_id,choice));
+         if(await sameAccount())location.assign(revisionUrl('/checkout.html',saved.data.revision_id,choice));
        }));
      }
      colors.append(choices,link('Back to my saved designs','/designs.html'));
@@ -168,6 +169,29 @@ async function checkout(){const account=await member();if(!account){login(locati
  }catch{} // A slow preview must not block checkout. The server rechecks the submitted variant.
  const blocked=state=>state==='unavailable'||state==='unsupported';
  const stockLabel=state=>state==='unavailable'?'Out of stock':state==='unsupported'?'Unavailable for this print':state==='available'?'In stock':'Stock checked at checkout';
+ const replacement=params.get('replaces');
+ const scope=reorder?'reorder:'+reorder:(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
+ const storageKey='notai-checkout:'+id+':'+scope;
+ // Keep the active request identity even when this browser cannot persist it.
+ let attempt=history.state?.checkoutAttempt;
+ if(attempt?.storageKey!==storageKey){
+   try{attempt=JSON.parse(sessionStorage.getItem(storageKey));}catch{attempt=null;}
+   // A new visit from history may start another purchase. A refresh or Back
+   // always keeps the original attempt for that particular history entry.
+   if(reorder&&uuidPattern.test(attempt?.key||'')){
+     try{
+       const {data:previous,error}=await client.from('orders').select('payment_status,fulfillment_status')
+         .eq('user_id',account.profile.id).eq('idempotency_key',attempt.key)
+         .abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+       if(!error&&previous&&(['paid','partially_refunded','refunded'].includes(previous.payment_status)||
+          (previous.payment_status==='failed'&&previous.fulfillment_status==='cancelled'))){
+         attempt=null;
+       }
+     }catch{/* Retain the same key whenever payment status is uncertain. */}
+   }
+ }
+ let key;
+ if(!root.isConnected)return;
  const form=el('form',undefined,'card purchase-form');const summary=el('section',undefined,'purchase-costs');summary.setAttribute('aria-live','polite');const size=el('select');size.id='variant';const label=el('label','Shirt size');label.htmlFor=size.id;size.required=true;for(const v of sorted){const o=el('option',`${v.product_name} · ${v.size_key} · ${money(v.price_minor,v.currency)}`);o.value=v.id;o.disabled=blocked(stock[v.id]);o.textContent+=' · '+stockLabel(stock[v.id]);size.append(o);}const quantity=el('input');quantity.type='number';quantity.id='quantity';quantity.min='1';quantity.max='10';quantity.value=/^(?:[1-9]|10)$/.test(params.get('quantity')||'')?params.get('quantity'):'1';
  size.value=chosen?.id||'';
  // Existing return links can name a different variant from the original saved preference.
@@ -254,21 +278,12 @@ async function checkout(){const account=await member();if(!account){login(locati
          const next=new URL(revisionUrl('/checkout.html',saved.data.revision_id,selected),location.href);
          if(quantity.validity.valid)next.searchParams.set('quantity',quantity.value);
          if(credit.checked)next.searchParams.set('credit','true');
-         location.assign(next);
+         if(await sameAccount())location.assign(next);
        }catch(error){unlock?.();throw error;}
      });
      b.type='button';colorOptions.append(b);
    }
  }
- const replacement=params.get('replaces');
- const scope=reorder?'reorder:'+reorder:(params.get('gift')||'')+(uuidPattern.test(replacement||'')?':replacement:'+replacement:'');
- const storageKey='notai-checkout:'+id+':'+scope;
- // Keep the active request identity even when this browser cannot persist it.
- let attempt=history.state?.checkoutAttempt;
- if(attempt?.storageKey!==storageKey){
-   try{attempt=JSON.parse(sessionStorage.getItem(storageKey));}catch{attempt=null;}
- }
- let key;
  function refreshOrderEstimate(){
    const chosen=variants.data.find(v=>v.id===size.value);
    const count=Number(quantity.value),validCount=Number.isInteger(count)&&count>=1&&count<=10;
@@ -293,11 +308,11 @@ async function checkout(){const account=await member();if(!account){login(locati
    const signature=[size.value,quantity.value,credit.checked].join(':');
    if(!restart&&attempt?.signature===signature&&uuidPattern.test(attempt.key)){
      key=attempt.key;
-     return;
+   }else{
+     key=crypto.randomUUID();
+     attempt={storageKey,signature,key};
+     try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    }
-   key=crypto.randomUUID();
-   attempt={storageKey,signature,key};
-   try{sessionStorage.setItem(storageKey,JSON.stringify(attempt));}catch{}
    try{history.replaceState({...history.state,checkoutAttempt:attempt},'');}catch{}
  }
  quantity.addEventListener('input',()=>{check.checked=false;refreshOrderEstimate();});
@@ -337,7 +352,7 @@ async function checkout(){const account=await member();if(!account){login(locati
    try{
      requireWrites();
      const {data:{session}}=await client.auth.getSession();
-     if(!session||session.user.id!==account.user.id)throw Error('Sign in to the same account and review your order again.');
+     if(!session||session.user.id!==account.user.id||!await sameAccount())throw Error('Sign in to the same account and review your order again.');
      await bindShirt(client,session.user);
      const analyticsSession=measuredSession();
      const response=await fetch('/api/checkout',{
@@ -345,6 +360,7 @@ async function checkout(){const account=await member();if(!account){login(locati
        body:JSON.stringify({...submitted,...(analyticsSession?{analytics_session:analyticsSession}:{})})
      });
      const result=await response.json();
+     if(!await sameAccount())return;
      if(!response.ok){
        if(blocked(result.stock_state)){
          const variant=submitted.variant_id;
@@ -400,8 +416,71 @@ function giftSharing(invite){
     button('Make a private gift card',()=>shareCard({gift:true,invite})));
   return box;
 }
-async function gifts(){const account=await member();if(!account){login('/gifts.html');return;}if(!account.profile)throw new Error('Complete your profile first.');const form=el('form');const label=el('label','Message for your recipient');label.htmlFor='gift-message';const message=el('textarea');message.id='gift-message';message.maxLength=500;const submit=el('button','Create gift invitation','primary');submit.type='submit';form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);root.append(form);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{requireWrites();const r=await client.rpc('gift_invite',{p_message:customerText('gift',message.value),p_close:null});if(r.error)throw r.error;const url=canonicalOrigin+'/gift/'+r.data;const out=el('input');out.readOnly=true;out.value=url;out.setAttribute('aria-label','Gift invitation link');const created=el('section',undefined,'card');created.append(el('h2','Your new invitation'),out,giftSharing(r.data));form.after(created);out.focus();notify('Invitation created. Share it privately with your recipient.');}catch(e){fail(e);}finally{submit.disabled=false;}};
- const r=await client.rpc('gift_submissions');if(r.error)throw r.error;for(const g of r.data){const c=el('section',undefined,'card');c.append(el('h2',g.status==='submitted'?'Your recipient chose a design':'Gift invitation'),messageParagraph(g.message),el('p','Status: '+g.status));if(g.design){c.append(proofImage(validateDesign(g.design)));if(g.status==='submitted')c.append(button('Review and buy this gift',async()=>{requireWrites();const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});if(saved.error)throw saved.error;location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);}));}if(g.status==='invited')c.append(giftSharing(g.token));if(['invited','submitted'].includes(g.status)){c.append(link('Open invitation',canonicalOrigin+'/gift/'+g.token),button('Close invitation',async()=>{requireWrites();const closed=await client.rpc('gift_invite',{p_message:'',p_close:g.token});if(closed.error)throw closed.error;location.reload();}));}root.append(c);}}
+function invitationCard(g){
+  const card=el('section',undefined,'card');
+  const heading=g.status==='submitted'?'Your recipient chose a design':'Gift invitation';
+  card.append(el('h2',heading),el('p','Invitation · '+g.token.slice(-8),'eyebrow'),
+    messageParagraph(g.message||'No personal message.'),el('p','Status: '+g.status));
+  if(g.design){
+    card.append(proofImage(validateDesign(g.design)));
+    if(g.status==='submitted')card.append(button('Review and buy this gift',async()=>{
+      requireWrites();
+      const saved=await client.rpc('save_design',{p_design_id:null,p_expected_revision:0,p_name:'Gift design',p_design:validateDesign(g.design)});
+      if(saved.error)throw saved.error;
+      if(await sameAccount())location.assign('/checkout.html?revision='+saved.data.revision_id+'&gift='+g.token+'&variant='+g.variant_id);
+    }));
+  }
+  const url=canonicalOrigin+'/gift/'+g.token;
+  if(g.status==='invited'){
+    const out=el('input');out.readOnly=true;out.value=url;
+    out.setAttribute('aria-label','Gift invitation link');
+    card.append(out,giftSharing(g.token));
+  }
+  if(['invited','submitted'].includes(g.status)){
+    const close=button('Close invitation',async()=>{
+      requireWrites();
+      const result=await client.rpc('gift_invite',{p_message:'',p_close:g.token});
+      if(result.error)throw result.error;
+      const closed=invitationCard({...g,status:'closed'});
+      card.replaceWith(closed);closed.tabIndex=-1;closed.focus();
+      notify('Invitation closed. This private link no longer works.');
+    });
+    card.append(link('Open invitation',url),close);
+  }
+  return card;
+}
+async function gifts(){
+  const account=await member();
+  if(!account){login('/gifts.html');return;}
+  if(!account.profile)throw new Error('Complete your profile first.');
+  const form=el('form'),label=el('label','Message for your recipient');
+  const message=el('textarea');message.id='gift-message';message.maxLength=500;label.htmlFor=message.id;
+  const submit=el('button','Create gift invitation','primary');submit.type='submit';
+  form.append(label,message,el('p','Let someone choose a design first. This invitation does not charge you. After your recipient chooses a design and size, you can review and purchase it.'),submit);
+  root.append(form);
+  const created=new Set();
+  form.onsubmit=async event=>{
+    event.preventDefault();if(submit.disabled)return;
+    const draft=message.value;
+    submit.disabled=true;
+    try{
+      requireWrites();
+      const note=customerText('gift',draft);
+      const result=await client.rpc('gift_invite',{p_message:note,p_close:null});
+      if(result.error)throw result.error;
+      created.add(result.data);
+      const card=invitationCard({token:result.data,status:'invited',message:note});
+      form.after(card);
+      if(message.value===draft){
+        message.value='';
+        card.querySelector('input').focus();
+      }
+      notify('Invitation created. Share it privately with your recipient.');
+    }catch(error){fail(error);}finally{submit.disabled=false;}
+  };
+  const r=await client.rpc('gift_submissions');if(r.error)throw r.error;
+  for(const g of r.data)if(!created.has(g.token))root.append(invitationCard(g));
+}
 async function gift(){
   const t=token();
   const r=await client.rpc('read_gift',{p_token:t});
@@ -425,8 +504,10 @@ async function gift(){
   root.append(more);
   let offset=0;
   async function loadDesigns(){
+    if(!await sameAccount())return;
     const designs=await client.rpc('list_my_designs',{p_archived:false,p_offset:offset});
     if(designs.error)throw designs.error;
+    if(!await sameAccount())return;
     await showDesigns(designs.data);
     offset+=designs.data.length;
     more.hidden=designs.data.length<24;
@@ -480,4 +561,6 @@ async function gift(){
 }
 
 async function shares(){const account=await member();if(!account){login('/shares.html');return;}const r=await client.from('design_shares').select('token,created_at,revoked_at').order('created_at',{ascending:false});if(r.error)throw r.error;if(!r.data.length)root.append(el('p','No shared links yet. Save a design, then choose Share saved design in the editor.'));for(const share of r.data){const c=el('section',undefined,'card');c.append(el('h2',share.revoked_at?'Revoked link':'Shared design link'));const out=el('input');out.readOnly=true;out.value=canonicalOrigin+'/d/'+share.token;out.setAttribute('aria-label','Share link');c.append(out);if(!share.revoked_at)c.append(button('Revoke link',async()=>{requireWrites();const done=await client.rpc('share_design',{p_revision:null,p_revoke:share.token});if(done.error)throw done.error;location.reload();}));root.append(c);}}
-demoEntry();if(demoActive()&&['shares','gifts','checkout','proof'].includes(mode)){location.replace('/try.html?tab='+(['proof','checkout'].includes(mode)?'designs':mode));}else ({shares,share:publicPage,shirt:publicPage,proof,checkout,gifts,gift}[mode])().catch(fail);
+demoEntry();
+const sameAccount=['share','shirt'].includes(mode)?null:protectView(client);
+if(demoActive()&&['shares','gifts','checkout','proof'].includes(mode)){location.replace('/try.html?tab='+(['proof','checkout'].includes(mode)?'designs':mode));}else ({shares,share:publicPage,shirt:publicPage,proof,checkout,gifts,gift}[mode])().catch(fail);

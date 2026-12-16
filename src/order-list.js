@@ -1,6 +1,6 @@
 import {ownerPager,autoFilters} from './owner-list.js';
 import {client} from './member.js';
-import {defaults,paymentChoices,productionChoices,pageSize,orderNumber,orderAge,orderDateRanges} from './order-filters.js';
+import {defaults,paymentChoices,productionChoices,pageSize,orderNumber,validOrderDate,orderAge,orderDateRanges} from './order-filters.js';
 
 const paidDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 function showAge(time){
@@ -16,8 +16,8 @@ export function appendOrderAge(card,order){
   time.dateTime=order.paid_at;time.dataset.stage=order.fulfillment_status;time.dataset.payment=order.payment_status;
   showAge(time);card.append(time);
 }
-export function orderList({desk=false,root,fetchPage,render,onError}){
-  const initial=defaults(desk);
+export function orderList({desk=false,root,fetchPage,render,onError,canRollDates=()=>true}){
+  const initial={...defaults(desk),range:''};
   const url=new URL(location.href);
   let state={...initial};
   for(const key of Object.keys(state))if(url.searchParams.has(key))state[key]=url.searchParams.get(key);
@@ -25,11 +25,10 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
   if(!Object.hasOwn(paymentChoices,state.payment))state.payment=initial.payment;
   if(!Object.hasOwn(productionChoices,state.production))state.production=initial.production;
   if(!/^[1-9]\d{0,7}$/.test(state.page))state.page=1;
-  for(const k of ['from','to']){
-    const date=new Date(state[k]+'T00:00:00Z');
-    if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==state[k]||state[k]<'2000-01-01'||state[k]>'2100-01-01')state[k]='';
-  }
+  for(const k of ['from','to'])if(!validOrderDate(state[k]))state[k]='';
   if(state.from&&state.to&&state.from>state.to)state.to='';
+  let preset=orderDateRanges().find(r=>r.key===state.range)?.key||'';
+  state.range=preset;
   let version=0;
   const form=document.createElement('form');
   form.className='owner-filters';
@@ -67,16 +66,41 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
   }
   const anchor=desk&&/^#[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(location.hash)?location.hash.slice(1):'';
   let locate=anchor;
-  setInterval(()=>root.querySelectorAll('time.order-age').forEach(showAge),60000);
+  function rollDates(){
+    if(!preset||document.hidden||lookup.value.trim()||!form.isConnected)return;
+    const range=orderDateRanges().find(r=>r.key===preset);
+    if(range.from===controls.from.value&&range.to===controls.to.value)return;
+    if(!canRollDates()){
+      hint.textContent='The date changed. Your current results will stay here while you finish this review or entry.';
+      return;
+    }
+    sync();
+    load({...state,range:preset,page:1});
+  }
+  setInterval(()=>{
+    root.querySelectorAll('time.order-age').forEach(showAge);
+    rollDates();
+  },60000);
+  document.addEventListener('visibilitychange',rollDates);
+  window.addEventListener('pageshow',rollDates);
+  window.addEventListener('focus',rollDates);
   async function load(next=state,{full=false,navigate=false,focus=false}={}){
     const seq=++version;
+    if(next.range){
+      const range=orderDateRanges().find(r=>r.key===next.range);
+      if(range){
+        controls.from.value=range.from;controls.to.value=range.to;
+        next={...next,from:range.from,to:range.to};
+      }
+    }
     state={...next};
     paging.pending();
     const q=next.number?new URLSearchParams({number:next.number}):query(next);
+    q.delete('range'); // The API receives resolved dates. Only the bookmark needs the preset.
     if(locate&&!navigate)q.set('focus',locate);
     try{
       const data=await fetchPage(q,full);
-      if(seq!==version)return false;
+      if(seq!==version||!root.isConnected)return false;
       render(data);
       const info=data.pagination||{total:data.orders.length,page:1,pages:1,page_size:pageSize};
       state={...next,page:info.page};
@@ -92,19 +116,26 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
       if(!navigate&&locate)document.getElementById(locate)?.scrollIntoView();
       locate='';
       return true;
-    }catch(error){if(seq===version){paging.error(()=>load(state));onError(error);}return false;}
+    }catch(error){
+      if(seq===version&&root.isConnected){
+        const retry=()=>load(state,{full});
+        paging.error(retry);onError(error,retry);
+      }
+      return false;
+    }
   }
   const quick=document.createElement('div');
   quick.className='card-actions date-shortcuts';
   quick.setAttribute('role','group');quick.setAttribute('aria-label','Quick dates in U.S. Central time');
-  const dateButtons=orderDateRanges().map(({label},index)=>{
+  const dateButtons=orderDateRanges().map(({label,key})=>{
     const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;
     button.onclick=()=>{
-      const range=orderDateRanges()[index];
+      preset=key;
+      const range=orderDateRanges().find(r=>r.key===key);
       controls.from.value=range.from;controls.to.value=range.to;
-      controls.to.dispatchEvent(new Event('change',{bubbles:true}));
+      form.dispatchEvent(new Event('change',{bubbles:true}));
     };
-    quick.append(button);return button;
+    button.dataset.range=key;quick.append(button);return button;
   });
   const clear=document.createElement('button');
   clear.type='button';clear.textContent='Clear search';clear.className='secondary';
@@ -114,25 +145,25 @@ export function orderList({desk=false,root,fetchPage,render,onError}){
     const searching=!!lookup.value.trim();
     lookup.setCustomValidity(searching&&!orderNumber(lookup.value)?'Enter an order number, such as #1234.':'');
     for(const k of filters)controls[k].disabled=searching;
-    const ranges=orderDateRanges();
     quick.hidden=searching;
-    dateButtons.forEach((button,i)=>{
-      button.setAttribute('aria-pressed',String(controls.from.value===ranges[i].from&&controls.to.value===ranges[i].to));
-    });
+    dateButtons.forEach(button=>button.setAttribute('aria-pressed',String(preset===button.dataset.range)));
     clear.hidden=!searching;
     hint.textContent=searching?'Searching all orders. Clear search to restore your filters.':'Filters update automatically. Search by number across all dates and statuses.';
   }
   lookup.addEventListener('input',sync);
   lookup.addEventListener('keydown',event=>{if(event.key==='Escape'&&lookup.value){event.preventDefault();clear.click();}});
-  form.addEventListener('change',sync);
+  form.addEventListener('change',event=>{
+    if(event.target.type==='date')preset='';
+    sync();
+  });
   const {actions,note:hint}=autoFilters(form,{
     pending:message=>{version++;locate='';paging.pending(message);},
     apply:()=>{
-      const next={number:String(orderNumber(lookup.value)||''),page:1};
+      const next={number:String(orderNumber(lookup.value)||''),range:preset,page:1};
       for(const k of filters)next[k]=controls[k].value;
       load(next,{navigate:true});
     },
-    reset:()=>{for(const k of ['number',...filters])controls[k].value=initial[k];sync();}
+    reset:()=>{preset='';for(const k of ['number',...filters])controls[k].value=initial[k];sync();}
   });
   hint.id='lookup-hint';
   actions.prepend(clear);

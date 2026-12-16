@@ -323,8 +323,12 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),repeatKey);
  const repeatUrl=page.url();
  const visitAgain=async()=>{
-   await page.goto(repeatUrl);
+   const count=lookups.length;
+   await page.goto('http://127.0.0.1:4175/orders.html');
+   await page.getByRole('link',{name:'Buy this shirt again'}).click();
    await page.locator('#variant').waitFor();
+   assert.equal(page.url(),repeatUrl);
+   assert.equal(lookups.length,count+1);
    assert.equal(await page.locator('#confirm-proof').isChecked(),false);
    return page.evaluate(()=>history.state.checkoutAttempt.key);
  };

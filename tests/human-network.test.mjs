@@ -375,6 +375,32 @@ test('paid introductions, signup continuation, privacy, repeat purchases and ref
   await q('select public.reserve_ai($1)',[randomUUID()]);
   await assert.rejects(q('select public.reserve_ai($1)',[randomUUID()]),e=>e.code==='PT429');
   await role('service_role');assert.equal((await protections()).ai_spend,45);await limit(500,45);
+  await t.test('wording and preview limits are independent, including failed and unfinished attempts',async()=>{
+    const member=await customer('wordinglimit');
+    await role('authenticated',member);
+    const imageKeys=[randomUUID(),randomUUID(),randomUUID()];
+    for(const key of imageKeys)await q('select public.reserve_image($1)',[key]);
+    await q('select public.finish_image($1,false)',[imageKeys[0]]);
+    await q('select public.finish_image($1,true)',[imageKeys[1]]);
+    await assert.rejects(q('select public.reserve_image($1)',[randomUUID()]),/Image allowance/);
+    const ids=Array.from({length:10},()=>randomUUID());
+    for(const key of ids)await q('select public.reserve_ai($1)',[key]);
+    await role('service_role');
+    await q('select public.finish_ai($1,$2,null,null)',[ids[0],'gpt-6-luna']);
+    await q("select public.finish_ai($1,$2,'test','[]'::jsonb)",[ids[1],'gpt-6-luna']);
+    assert.equal((await protections()).ai_spend,45+3*40+10*5);
+    await role('authenticated',member);
+    await assert.rejects(q('select public.reserve_ai($1)',[randomUUID()]),/wording help/);
+    await db.exec('reset role');
+    await q("update notai_private.ai_requests set created_at=now()-interval '61 minutes' where id=$1",[ids[0]]);
+    await role('authenticated',member);
+    await q('select public.reserve_ai($1)',[randomUUID()]);
+    await assert.rejects(q('select public.reserve_ai($1)',[randomUUID()]),/wording help/);
+    await role('authenticated',supporter);
+    await q('select public.reserve_ai($1)',[randomUUID()]);
+    await role('service_role');
+    assert.equal((await protections()).ai_spend,45+3*40+12*5);
+  });
   const reserve=async(i)=>(await first('select public.reserve_signin_code($1,$2,$3,$4) r',
     ['b'.repeat(64),String(i).padStart(64,'0'),String(i+10).padStart(64,'0'),'d'.repeat(64)])).r;
   for(let i=0;i<6;i++)assert.equal(await reserve(i),'allow');

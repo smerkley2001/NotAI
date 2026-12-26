@@ -25,6 +25,13 @@ test('wording suggestions fit the shirt and reject missing, unsafe or unprintabl
   assert.throws(()=>wordingSuggestions(reply,'modern'),e=>e.status===503);
   for(const line of ['', 'x'.repeat(33), 'hello\nworld', 'hello\u200b', '\u{1f600}'])assert.throws(()=>wordingSuggestions(output([{line1:line,line2:'okay'},...suggestions.slice(1)]),'modern'));
   assert.throws(()=>wordingSuggestions(output(suggestions.slice(1)),'modern'));
+  for(const repeated of [
+    suggestions[0],{line1:'DAD jokes',line2:'on repeat! Soccer in my soul.'},
+    {line1:'Not AI',line2:'Just I'},{line1:'Fan of NOT A.I.,',line2:'Just I! Forever'},
+  ])assert.throws(()=>wordingSuggestions(output([suggestions[0],repeated,suggestions[2]]),'modern'),e=>e.status===503);
+  const distinct=[{line1:'Café fan',line2:'Here to play'},{line1:'Café fan',line2:'Here to coach'},{line1:'Not AI',line2:'Just independent'}];
+  assert.deepEqual(wordingSuggestions(output(distinct),'modern'),distinct);
+  assert.throws(()=>wordingSuggestions(output([...distinct.slice(0,2),{line1:'Cafe\u0301',line2:'FAN here to play!'}]),'modern'));
   assert.throws(()=>wordingSuggestions({output:[{content:[{type:'refusal'}]}]},'modern'),e=>e.status===422);
 });
 test('wording endpoint enforces sign-in, quota and preview isolation; failures close reservations',async()=>{
@@ -49,6 +56,8 @@ test('wording endpoint enforces sign-in, quota and preview isolation; failures c
       if(mode==='provider')return Response.json({error:{message:'private provider detail'}},{status:429});
       if(mode==='timeout')throw Object.assign(new Error('secret detail'),{name:'TimeoutError'});
       if(mode==='bad')return Response.json(output([]));
+      if(mode==='duplicates')return Response.json(output(Array(3).fill(suggestions[0])));
+      if(mode==='branding')return Response.json(output([...suggestions.slice(0,2),{line1:'Not AI',line2:'Just I'}]));
       return Response.json(output(suggestions));
     }
     throw new Error('Unexpected call '+url);
@@ -67,7 +76,7 @@ test('wording endpoint enforces sign-in, quota and preview isolation; failures c
     mode='okay';calls=[];const r=await invoke();assert.equal(r.code,200);assert.deepEqual(r.body.suggestions,suggestions);assert.equal(r.headers['Cache-Control'],'no-store');assert.equal(finishes.length,1);assert.deepEqual(finishes[0].p_suggestions,suggestions);
     assert.ok(calls.findIndex(u=>u.includes('reserve_ai'))<calls.findIndex(u=>u.includes('api.openai.com')));
     assert.equal(finishes[0].p_model,'gpt-6-luna');
-    for(const kind of ['provider','timeout','bad','partial']){mode=kind;finishes=[];calls=[];const r=await invoke();assert.equal(r.code,503);assert.doesNotMatch(r.body.error,/private|secret/);assert.equal(finishes.length,1);assert.equal(finishes[0].p_suggestions,null);
+    for(const kind of ['provider','timeout','bad','partial','duplicates','branding']){mode=kind;finishes=[];calls=[];const r=await invoke();assert.equal(r.code,503);assert.doesNotMatch(r.body.error,/private|secret/);assert.equal(finishes.length,1);assert.equal(finishes[0].p_suggestions,null);
       assert.equal(finishes[0].p_model,'gpt-6-luna');
       assert.equal(calls.filter(u=>u.includes('/rpc/reserve_ai')).length,1);
       assert.equal(calls.filter(u=>u.includes('api.openai.com')).length,1);
@@ -75,4 +84,13 @@ test('wording endpoint enforces sign-in, quota and preview isolation; failures c
     process.env.VERCEL_ENV='preview';delete process.env.NOTAI_PREVIEW_WRITES;calls=[];
     assert.equal((await invoke('GET')).body.available,false);assert.equal((await invoke()).code,503);assert.ok(!calls.some(u=>u.includes('reserve_ai')));
   }finally{globalThis.fetch=originalFetch;for(const n of names)if(old[n]===undefined)delete process.env[n];else process.env[n]=old[n];}
+});
+
+test('release checks reject unrelated sets and an off-topic third suggestion',async()=>{
+  const {onTopic,examples}=await import('../scripts/check-wording.mjs');
+  const sample=[suggestions[0],suggestions[1],{line1:'Dad is my title',line2:'Coach is my game'}];
+  assert.equal(onTopic(examples[0],sample),true);
+  assert.equal(onTopic(examples[1],sample),false);
+  assert.equal(onTopic(examples[0],[...sample.slice(0,2),{line1:'Mountain walks',line2:'All weekend'}]),false);
+  assert.equal(onTopic(examples[1],[{line1:'Santa',line2:'loves my cookies'},{line1:'Baking',line2:'for family'},{line1:'Merry Christmas',line2:'from my oven'}]),true);
 });

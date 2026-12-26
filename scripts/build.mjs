@@ -56,3 +56,15 @@ if(process.env.VERCEL_ENV==='production'&&process.env.NOTAI_VERIFY_COLOR_CATALOG
     await verifyShirtStyles();
   }
 }
+
+// Optional release check with a fixed fictional idea and no shop or customer access.
+if(process.env.VERCEL_ENV==='production'&&process.env.VERIFY_AI_ON_BUILD==='gpt-6-luna'){
+  const {wordingInput,generateWording}=await import('../lib/wording.js');
+  const model=process.env.NOTAI_WRITING_MODEL?.trim();
+  if(model!==process.env.VERIFY_AI_ON_BUILD||!process.env.OPENAI_API_KEY||process.env.NOTAI_AI_WRITING_ENABLED!=='true')
+    throw new Error('Check the writing model and production AI configuration.');
+  const input=wordingInput({idea:'Soccer dad who likes puns',font_key:'modern'});
+  const start=performance.now();
+  const {usage}=await generateWording(input,model);
+  console.log('AI verified wording',Math.round(performance.now()-start),'ms. AI tokens in/out',Number(usage?.input_tokens),Number(usage?.output_tokens));
+}

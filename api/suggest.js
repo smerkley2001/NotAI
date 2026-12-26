@@ -2,22 +2,23 @@ import {requestFields} from '../lib/request-input.js';
 import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
 import {db,authenticated,respondError,noStore} from '../lib/server.js';
-import {wordingInput,wordingRequest,wordingSuggestions} from '../lib/wording.js';
+import {wordingInput,generateWording} from '../lib/wording.js';
 import {SUPABASE_URL,SUPABASE_KEY} from '../src/config.js';
 
 const issue=(message,status)=>Object.assign(new Error(message),{status});
-function available(){
-  return process.env.NOTAI_AI_WRITING_ENABLED==='true'&&Boolean(process.env.OPENAI_API_KEY)&&Boolean(process.env.NOTAI_WRITING_MODEL)&&
+function available(model){
+  return process.env.NOTAI_AI_WRITING_ENABLED==='true'&&Boolean(process.env.OPENAI_API_KEY)&&Boolean(model)&&
     !(process.env.VERCEL_ENV==='preview'&&(process.env.NOTAI_PREVIEW_WRITES!=='true'||!process.env.SUPABASE_URL||process.env.SUPABASE_URL===SUPABASE_URL));
 }
 export default async function handler(req,res){
   noStore(res);
-  if(req.method==='GET')return res.status(200).json({available:available(),requires_sign_in:true});
+  const model=process.env.NOTAI_WRITING_MODEL?.trim();
+  if(req.method==='GET')return res.status(200).json({available:available(model),requires_sign_in:true});
   if(req.method!=='POST'){res.setHeader('Allow','GET, POST');return res.status(405).end();}
   let id,store;
   try{
     await authenticated(req);
-    if(!available())throw issue('AI wording help is temporarily unavailable. You can still write your own words or choose a design starter.',503);
+    if(!available(model))throw issue('AI wording help is temporarily unavailable. You can still write your own words or choose a design starter.',503);
     const body=requestFields(req,['idea','font_key','occasion']);
     const input=wordingInput(body);
     store=db();
@@ -30,18 +31,13 @@ export default async function handler(req,res){
       throw issue('Wording help could not start. Please try again in a moment.',503);
     }
     id=key;
-    const response=await fetch('https://api.openai.com/v1/responses',{
-      method:'POST',headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify(wordingRequest(input,process.env.NOTAI_WRITING_MODEL)),signal:AbortSignal.timeout(20000)
-    });
-    if(!response.ok)throw issue(response.status===429?'AI wording help is busy. Please try again in a few minutes.':'AI wording help is temporarily unavailable. Please try again shortly.',503);
-    const data=await response.json();const suggestions=wordingSuggestions(data,input.font);
-    const done=await store.rpc('finish_ai',{p_key:id,p_model:process.env.NOTAI_WRITING_MODEL,p_provider:data.id,p_suggestions:suggestions});
+    const {suggestions,provider}=await generateWording(input,model);
+    const done=await store.rpc('finish_ai',{p_key:id,p_model:model,p_provider:provider,p_suggestions:suggestions});
     if(done.error)throw issue('Your ideas could not be recorded. Please try again.',503);
     id=null;
     return res.status(200).json({generation_id:key,suggestions});
   }catch(error){
-    if(id&&store){try{await store.rpc('finish_ai',{p_key:id,p_model:process.env.NOTAI_WRITING_MODEL||null,p_provider:null,p_suggestions:null});}catch{}}
+    if(id&&store){try{await store.rpc('finish_ai',{p_key:id,p_model:model||null,p_provider:null,p_suggestions:null});}catch{}}
     if(error.name==='TimeoutError'||error.name==='AbortError')error=issue('Wording help took too long. Please try again.',503);
     respondError(res,error);
   }

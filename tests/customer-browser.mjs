@@ -368,11 +368,11 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
    assert.equal(await page.locator('#confirm-proof').isChecked(),false);
    return page.evaluate(()=>history.state.checkoutAttempt.key);
  }
- assert.equal(await ordinaryVisit('offline'),terminalKey);
- assert.equal(await ordinaryVisit({payment_status:'pending',fulfillment_status:'unfulfilled'}),terminalKey);
+ assert.equal(await ordinaryVisit('offline'),previousSubmission);
+ assert.equal(await ordinaryVisit({payment_status:'pending',fulfillment_status:'unfulfilled'}),previousSubmission);
  const newKey=await ordinaryVisit({payment_status:'paid',fulfillment_status:'unfulfilled'});
- assert.equal(lookups.at(-1),'eq.'+terminalKey);
- assert.notEqual(newKey,terminalKey);
+ assert.equal(lookups.at(-1),'eq.'+previousSubmission);
+ assert.notEqual(newKey,previousSubmission);
  await page.reload();await page.locator('#variant').waitFor();
  assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),newKey);
  assert.equal(terminalKey,lastKey,'A new visit must not send a checkout request');

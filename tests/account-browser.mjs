@@ -19,7 +19,7 @@ await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async route=>{
  if(u.pathname.endsWith('/signup'))body={user,session:null};
  else if(u.pathname.endsWith('/token'))body=session;
  else if(u.pathname.endsWith('/user'))body=user;
- else if(u.pathname.endsWith('/rpc/save_design')){design={...design,...r.postDataJSON().p_design,revision_number:++saveCalls};body={design_id:designId,revision_id:designId,revision_number:saveCalls};}
+ else if(u.pathname.endsWith('/rpc/save_design')){design={...design,...r.postDataJSON().p_design,revision_number:++saveCalls};body={design_id:designId,revision_id:designId,revision_number:saveCalls,revision:{...design,id:designId}};}
  else if(u.pathname.endsWith('/rpc/archive_design')){archived=r.postDataJSON().p_archived;body=null;}
  else if(u.pathname.endsWith('/rpc/list_my_designs'))body=r.postDataJSON().p_archived===archived?[{id:designId,name:'My first design',updated_at:design.created_at,revision:design}]:[];
  else if(u.pathname.endsWith('/design_revisions'))body=r.headers().accept?.includes('object')?design:[design];

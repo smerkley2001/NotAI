@@ -21,7 +21,7 @@ try{
    if(name==='user')body=user;
    else if(name==='profiles')body={id:id(2),full_name:'Test Human'};
    else if(name==='product_variants')body=variants;
-   else if(name==='save_design'){design={...req.postDataJSON().p_design,id:id(3),design_id:id(4),revision_number:1};body={revision_id:id(3),design_id:id(4),revision_number:1};}
+   else if(name==='save_design'){design={...req.postDataJSON().p_design,id:id(3),design_id:id(4),revision_number:1};body={revision_id:id(3),design_id:id(4),revision_number:1,revision:design};}
    else if(name==='designs')body={id:id(4),name:'My shirt'};
    else if(name==='design_revisions')body=req.headers().accept?.includes('object')?design:[design];
    else if(name==='read_gift')body={message:'Choose a shirt',status:'invited'};

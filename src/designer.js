@@ -2,7 +2,7 @@ import {protectView} from './private-view.js';
 import {shareCard} from './share-card.js';
 import {attachSizeGuide} from './size-guide.js';
 import {garmentChoice,choiceLabel} from './garment-choice.js';
-import {tabRead,tabRemove} from './tab-storage.js';
+import {tabRead,tabRemove,tabWrite} from './tab-storage.js';
 import {shirtCodePattern,shirtTokenPattern} from './qr.js';
 import {draftOwner,draftStorageKey} from './shirt-continuation.js';
 import {giftPath} from './profile.js';
@@ -49,7 +49,18 @@ const history=document.getElementById('design-history');
 const revisionSelect=document.getElementById('revision-select');
 const proofLink=document.getElementById('proof-link');
 const sizeInput=document.getElementById('shirt-size');
-const draftKey=draftStorageKey(giftReturn);
+const draftKey=(id=current)=>draftStorageKey(giftReturn,account?.user.id,id);
+function readDraft(key){
+  try{
+    const saved=JSON.parse(tabRead(key));
+    if(!saved||typeof saved.name!=='string'||saved.name.length>120)return null;
+    if(saved.account_id&&saved.account_id!==account?.user.id)return null;
+    if(saved.design_id&&!saved.account_id)return null;
+    if(!saved.account_id&&draftOwner(giftReturn)&&draftOwner(giftReturn)!==account?.user.id)return null;
+    saved.design=validateDesign(saved.design);
+    return saved;
+  }catch{return null;}
+}
 let selectedOccasion=null;
 const originalRead=window.notaiDesigner.read;
 window.notaiDesigner.read=()=>({...originalRead(),...(selectedOccasion?{occasion:selectedOccasion}:{})});
@@ -326,7 +337,7 @@ function updateProofLink(){
 let reviewRequested=false;
 function rememberDraft(){
   try{
-    sessionStorage.setItem(draftKey,JSON.stringify({
+    sessionStorage.setItem(draftKey(),JSON.stringify({
       name:name.value,design:payload(),preferred_size:sizeInput.value,preferred_style:Number(styleInput.value),design_id:current,expected_revision:revision,
       account_id:account?.user.id||null,review:reviewRequested&&!giftReturn,surprise:isGift()
     }));
@@ -350,33 +361,37 @@ async function load(id,atVersion=editVersion,params=new URLSearchParams()){
   const r=await client.from('design_revisions').select('*').eq('design_id',id).order('revision_number',{ascending:false});
   if(r.error)throw r.error;
   if(!r.data.length)throw new Error('No saved revision found.');
+  displayDesign(id,d.data.name,r.data,atVersion,params);
+}
+function displayDesign(id,title,rows,atVersion,params=new URLSearchParams(),append=false){
   current=id;
-  revision=r.data[0].revision_number;
+  revision=rows[0].revision_number;
   // A slow save must preserve any typing that happened after its snapshot.
   if(editVersion===atVersion){
-    name.value=d.data.name;
+    name.value=title;
     const requested=params.get('revision');
-    const source=requested?r.data.find(row=>row.id===requested):r.data[0];
+    const source=requested?rows.find(row=>row.id===requested):rows[0];
     if(!source)throw new Error('That version is unavailable. Open the design from My designs.');
     setChoice(source,params);
     apply(source);
-    dirty=source.id!==r.data[0].id;
-    if(dirty)rememberDraft();else tabRemove(draftKey);
+    dirty=source.id!==rows[0].id;
+    if(dirty&&!tabRead(draftKey()))rememberDraft();
   }else{
     dirty=true;
     rememberDraft();
   }
-  revisionSelect.replaceChildren();
-  for(const rev of r.data){
+  if(!append)revisionSelect.replaceChildren();
+  for(const rev of rows){
     const opt=document.createElement('option');
     opt.value=rev.id;
     opt.textContent=`Version ${rev.revision_number} · ${new Date(rev.created_at).toLocaleString()}`;
     opt.dataset.design=JSON.stringify({...validateDesign(rev),...garmentChoice(rev)});
-    revisionSelect.append(opt);
+    if(append)revisionSelect.prepend(opt);else revisionSelect.append(opt);
   }
+  revisionSelect.selectedIndex=0;
   history.hidden=false;
   copy.hidden=false;
-  proofHref='/checkout.html?revision='+r.data[0].id;
+  proofHref='/checkout.html?revision='+rows[0].id;
   updateProofLink();
 }
 function persist(asCopy=false,draft=null){
@@ -387,6 +402,20 @@ function persist(asCopy=false,draft=null){
     for(const b of [save,copy,restore])b.disabled=false;
   });
   return pendingSave;
+}
+// Reuse the request only for this account, source design, operation and exact
+// payload. Keep an in-memory copy if the browser blocks tab storage.
+let pendingRequest;
+function saveRequest(slot,params){
+  const signature=JSON.stringify(params);
+  let request=pendingRequest?.slot===slot?pendingRequest:null;
+  if(!request)try{request=JSON.parse(tabRead(slot));}catch{}
+  if(request?.signature!==signature||!uuidPattern.test(request.key||'')){
+    request={slot,signature,key:crypto.randomUUID()};
+    tabWrite(slot,JSON.stringify(request));
+  }
+  pendingRequest=request;
+  return request.key;
 }
 async function saveCurrent(asCopy,draft){
   await initialization;
@@ -425,14 +454,20 @@ async function saveCurrent(asCopy,draft){
     return false;
   }
   notify('Saving your design…');
-  const result=await client.rpc('save_design',{
+  const originalKey=draftKey(),slot=originalKey+(asCopy?':copy':':save');
+  const params={
     p_design_id:asCopy?null:current,p_expected_revision:asCopy?0:revision,
     p_name:asCopy?validateName(Array.from(n).slice(0,113).join('')+' (copy)'):n,p_design:d
-  });
+  };
+  const result=await client.rpc('save_design',{...params,p_request_key:saveRequest(slot,params)});
   if(result.error)throw result.error;
   if(!await sameAccount())return false;
-  await load(result.data.design_id,atVersion);
-  if(!await sameAccount())return false;
+  // Display the immutable revision returned by the write itself. A separate
+  // read could fail after commit or pick up a newer edit from another tab.
+  const saved=result.data;
+  displayDesign(saved.design_id,params.p_name,[saved.revision],atVersion,undefined,!!params.p_design_id);
+  if(originalKey!==draftKey()||!dirty)tabRemove(originalKey);
+  tabRemove(slot);pendingRequest=null;
   historyReplace(result.data.design_id);
   notify(dirty?`Version ${result.data.revision_number} saved. Your newer edits are still unsaved.`:
     asCopy?'Your copy is saved.':`Design saved as version ${result.data.revision_number}.`);
@@ -505,18 +540,16 @@ async function init(){
   }
   if(!writesEnabled)notify('This preview is for reviewing the pages. Changes are disabled.');
   const atVersion=editVersion;
-  let saved;
-  try{
-    saved=JSON.parse(tabRead(draftKey));
-    if(saved){
-      saved.design=validateDesign(saved.design);
-      if(typeof saved.name!=='string'||saved.name.length>120)throw new Error();
-    }
-  }catch{tabRemove(draftKey);saved=null;}
   account=await member();
-  const owner=saved?.account_id||(giftReturn&&draftOwner(giftReturn));
-  if(owner&&owner!==account?.user.id)saved=null;
+  if(!await sameAccount())return;
   const params=new URLSearchParams(location.search);
+  // The unscoped slot is also the guest sign-in handoff. Only consume it
+  // after restoring a matching design into this account's own storage.
+  const legacyKey=draftStorageKey(giftReturn);
+  const legacy=readDraft(legacyKey);
+  const requested=params.get('design');
+  const scoped=account&&readDraft(draftKey(requested));
+  const saved=(!requested&&legacy&&!legacy.account_id?legacy:scoped||legacy);
   const from=params.get('from'),token=params.get('token');
   if(['share','shirt'].includes(from)&&(shirtTokenPattern.test(token||'')||from==='shirt'&&shirtCodePattern.test(token||''))){
     const result=await client.rpc(from==='share'?'read_share':'read_shirt',{p_token:token});
@@ -540,7 +573,7 @@ async function init(){
     // Retain the original revision check if another tab saved in the meantime.
     if(id&&Number.isInteger(saved.expected_revision))revision=saved.expected_revision;
     dirty=true;
-    rememberDraft();
+    if(rememberDraft()&&saved===legacy&&draftKey()!==legacyKey)tabRemove(legacyKey);
     updateProofLink();
     notify('Your unsaved idea is back. Save it when you’re ready.');
     if(saved.review&&account?.profile)queueMicrotask(()=>document.getElementById('review-shirt').click());

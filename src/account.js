@@ -116,7 +116,7 @@ bind('profile-form',async f=>{
    if(gift){
       const key=draftStorageKey(gift);
       let draft;
-      try{draft=JSON.parse(tabRead(key));}catch{}
+      try{draft=JSON.parse(tabRead(draftStorageKey(gift,user.id))||tabRead(key));}catch{}
       if(draft?.account_id===user.id){location.assign('/index.html?gift='+gift.slice(6));return;}
       if(await resumeShirt(client))tabRemove(key);
       location.assign(gift);return;
@@ -124,7 +124,7 @@ bind('profile-form',async f=>{
  }
  if(firstProfile&&tabRead('notai-private-shirt-handoff')){location.assign('/wearer.html');return;}
  if(firstProfile){
-   let draft;try{draft=JSON.parse(sessionStorage.getItem('notai-unsaved-design'));}catch{}
+   let draft;try{draft=JSON.parse(tabRead(draftStorageKey(null,user.id))||tabRead(draftStorageKey(null)));}catch{}
    if(draft?.review===true&&draft.account_id===user.id){location.assign('/index.html');return;}
    await bindShirt(client,user,shirtState(user.id,true));
    const destination=await resumeShirt(client);

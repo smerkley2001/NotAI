@@ -10,7 +10,7 @@ import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
 import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
 import {printfulClient,issue} from '../lib/printful.js';
 import {trackPrintfulAttempt} from '../lib/printful-errors.js';
-import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,reviewPrintfulRetry,approvePrintful,approvePrintfulRetry,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
+import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,reviewPrintfulRetry,approvePrintful,approvePrintfulRetry,checkStripePayment,refreshPrintful,interruptedApproval} from '../lib/printful-orders.js';
 export default async function handler(req,res){
   noStore(res);
   if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -61,6 +61,7 @@ export default async function handler(req,res){
       }
       if(!validUuid(b.request_key)||b.confirmed_handoff!==true)throw Object.assign(new Error('Confirm the actual shipment handoff first.'),{status:400});
       const result=await store.rpc('record_shipment',{p_order:b.order_id,p_carrier:b.carrier,p_tracking:b.tracking,p_key:b.request_key,p_delivered:false});
+      if(result.error?.code==='NA409')throw issue('This shipment was already saved with different details. Refresh the order and check the tracking before continuing.',409);
       if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});
       const [email]=await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);
       return res.status(200).json({shipment_id:result.data,email});
@@ -78,7 +79,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,checkout_requested_at,stripe_session_id,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,checkout_requested_at,stripe_session_id,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason,lease_until)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
@@ -90,6 +91,10 @@ export default async function handler(req,res){
       }
       const page=await ownerOrderPage(store,req.query,fields,true);
       for(const row of page.orders){
+        if(row.printful_submissions){
+          row.printful_submissions.interrupted=interruptedApproval(row.printful_submissions);
+          delete row.printful_submissions.lease_until;
+        }
         row.interrupted_checkout=!!row.checkout_requested_at&&!row.stripe_session_id&&row.payment_status==='pending'&&row.fulfillment_status==='unfulfilled';
         delete row.stripe_session_id;delete row.checkout_requested_at;
       }

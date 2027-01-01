@@ -13,7 +13,8 @@ do $$declare r jsonb;entry_id uuid;begin
  entry_id:=public.finance_record('{"request_key":"93000000-0000-4000-8000-000000000102","order_id":"92000000-0000-4000-8000-000000000101","category":"cogs_product","basis":"actual","amount_minor":1700,"occurred_on":"2026-10-01","note":"Invoice"}');
  if entry_id is distinct from public.finance_record('{"request_key":"93000000-0000-4000-8000-000000000102"}') then raise exception 'Idempotency failed';end if;
  perform public.finance_record('{"request_key":"93000000-0000-4000-8000-000000000103","order_id":"92000000-0000-4000-8000-000000000101","category":"payment_fee","basis":"actual","amount_minor":130,"occurred_on":"2026-10-01","note":"Stripe fee"}');
- perform public.finance_review('92000000-0000-4000-8000-000000000101',true,true,null);
+ r:=public.finance_report('2026-10-01','2026-10-01',0,'92000000-0000-4000-8000-000000000101');
+ perform public.finance_review('92000000-0000-4000-8000-000000000101',true,true,null,r->'orders'->0->>'review_version');
  r:=public.finance_report('2026-10-01','2026-10-01',0,'92000000-0000-4000-8000-000000000101');
  if (r->'summary'->>'gross_profit')::bigint<>1500 or (r->'summary'->>'contribution')::bigint<>1370 then raise exception 'Profit formula incorrect';end if;
  perform public.finance_record(jsonb_build_object('request_key','93000000-0000-4000-8000-000000000104','reverses_id',entry_id,'note','Wrong invoice'));
@@ -27,7 +28,8 @@ set local role authenticated;
 do $$declare r jsonb;begin
  r:=public.finance_report('2026-10-01','2026-10-01',0,'92000000-0000-4000-8000-000000000101');
  if (r->'orders'->0->>'net_revenue')::bigint<>1600 or (r->'orders'->0->>'refund_estimated')::boolean<>true then raise exception 'Partial refund allocation incorrect';end if;
- perform public.finance_review('92000000-0000-4000-8000-000000000101',true,true,100);
+ r:=public.finance_report('2026-10-01','2026-10-01',0,'92000000-0000-4000-8000-000000000101');
+ perform public.finance_review('92000000-0000-4000-8000-000000000101',true,true,100,r->'orders'->0->>'review_version');
  r:=public.finance_report('2026-10-01','2026-10-01',0,'92000000-0000-4000-8000-000000000101');
  if (r->'orders'->0->>'net_revenue')::bigint<>1560 or (r->'orders'->0->>'refund_estimated')::boolean<>false then raise exception 'Exact refund split incorrect';end if;
  perform public.finance_record('{"request_key":"93000000-0000-4000-8000-000000000106","category":"opex_software","basis":"actual","amount_minor":1000,"occurred_on":"2026-10-01","note":"Hosting"}');

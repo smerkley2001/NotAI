@@ -27,11 +27,17 @@ async function scenario({signed=true,hasProfile=true}={}){
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
   if(signed)await context.addInitScript(session=>localStorage.setItem('sb-dompwdardnqvmoncawrk-auth-token',JSON.stringify(session)),session);
   const state={profile:hasProfile,name:'My saved shirt',rows:[{id:revision(1),revision_number:1,line1:'Saved words',line2:'A soccer fan',shirt_color:'charcoal',accent_color:'#22b8ff',font_key:'modern',icon_key:'soccer',created_at:'2026-11-01T12:00:00Z'}],release:null,wait:null,saveStarted:null};
+  const receipts=new Map();
+  state.keys=[];state.reads=0;
   await context.route('https://dompwdardnqvmoncawrk.supabase.co/**',async route=>{
     const req=route.request(),url=new URL(req.url()),key=url.pathname.split('/').pop();
     let body=null,status=200;
     if(key==='user')body=user;
     if(key==='profiles')body=state.profile?{id:pid,full_name:'Fixture Human',archived_at:null}:null;
+    if(['designs','design_revisions'].includes(key)){
+      state.reads++;
+      if(state.failReads)return route.fulfill({status:400,json:{message:'Read unavailable'}});
+    }
     if(key==='designs')body={id:did,name:state.name,archived_at:null};
     if(key==='design_revisions'){
       const id=url.searchParams.get('id')?.replace('eq.','');
@@ -41,6 +47,9 @@ async function scenario({signed=true,hasProfile=true}={}){
     if(key==='share_design')body='a'.repeat(32);
     if(key==='save_design'){
       const data=req.postDataJSON();
+      assert.match(data.p_request_key,/^[a-f0-9-]{36}$/);
+      state.keys.push(data.p_request_key);
+      if(receipts.has(data.p_request_key))return route.fulfill({json:receipts.get(data.p_request_key)});
       state.saveStarted?.();
       if(state.wait)await state.wait;
       if(data.p_design_id&&data.p_expected_revision!==state.rows[0].revision_number){
@@ -49,7 +58,9 @@ async function scenario({signed=true,hasProfile=true}={}){
         const n=state.rows[0].revision_number+1;
         state.rows.unshift({...state.rows[0],...data.p_design,id:revision(n),revision_number:n});
         state.name=data.p_name;
-        body={design_id:did,revision_id:revision(n),revision_number:n};
+        body={design_id:did,revision_id:revision(n),revision_number:n,revision:state.rows[0]};
+        receipts.set(data.p_request_key,body);
+        if(state.loseResponse){state.loseResponse=false;return route.fulfill({status:400,json:{message:'Lost save response'}});}
       }
     }
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
@@ -150,6 +161,51 @@ try{
   });
   assert.ok(Math.abs(top-.37)<.002,'Gallery places proof below the collar');
   await s.context.close();
+
+  const retry=await scenario();
+  await retry.editor('/');
+  await retry.page.locator('#l1').fill('My recoverable design');
+  retry.state.loseResponse=true;
+  await retry.page.locator('#save-design').click();
+  await retry.page.getByText('Lost save response',{exact:true}).waitFor();
+  await retry.page.reload();
+  await retry.page.getByText(/Your unsaved idea is back/).waitFor();
+  retry.state.failReads=true;
+  const reads=retry.state.reads;
+  await retry.page.locator('#save-design').click();
+  await retry.page.getByText('Design saved as version 2.',{exact:true}).waitFor();
+  assert.equal(retry.state.keys[0],retry.state.keys[1]);
+  assert.equal(retry.state.rows.length,2);
+  assert.equal(new URL(retry.page.url()).searchParams.get('design'),did);
+  assert.equal(await retry.page.locator('#l1').inputValue(),'My recoverable design');
+  retry.state.loseResponse=true;
+  await retry.page.locator('#save-copy').click();
+  await retry.page.getByText('Lost save response',{exact:true}).waitFor();
+  await retry.page.locator('#save-copy').click();
+  await retry.page.getByText('Your copy is saved.',{exact:true}).waitFor();
+  assert.notEqual(retry.state.keys[1],retry.state.keys[2]);
+  assert.equal(retry.state.keys[2],retry.state.keys[3]);
+  assert.equal(retry.state.rows.length,3);
+  assert.equal(retry.state.reads,reads,'A committed save must not depend on a following read');
+  assert.match(await retry.page.locator('#proof-link').getAttribute('href'),new RegExp(revision(3)));
+  await retry.context.close();
+
+  const switcher=await scenario();
+  const second='20000000-0000-4000-8000-000000000082';
+  await switcher.editor();
+  await switcher.page.locator('#l1').fill('First design in progress');
+  await switcher.page.locator('#shirt-size').selectOption('XL');
+  await switcher.editor('/index.html?design='+second);
+  await switcher.page.getByText('Saved version 1.',{exact:true}).waitFor();
+  assert.equal(await switcher.page.locator('#l1').inputValue(),'Saved words');
+  await switcher.page.locator('#l1').fill('Second design in progress');
+  for(const [id,words] of [[did,'First design in progress'],[second,'Second design in progress']]){
+    await switcher.editor('/index.html?design='+id);
+    await switcher.page.getByText(/Your unsaved idea is back/).waitFor();
+    assert.equal(await switcher.page.locator('#l1').inputValue(),words);
+    if(id===did)assert.equal(await switcher.page.locator('#shirt-size').inputValue(),'XL');
+  }
+  await switcher.context.close();
 
   const incomplete=await scenario({hasProfile:false});
   await incomplete.editor('/');

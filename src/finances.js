@@ -104,10 +104,12 @@ function entries(data){const root=$('finance-entries');root.replaceChildren();if
 function pendingReport(message='Updating report…'){
  if(!detail){$('finance-summary').setAttribute('aria-busy','true');$('coverage').textContent=message;}
 }
-let reviewEdits=0,savedReviewEdits=0;
+let reviewEdits=0,savedReviewEdits=0,reviewVersion=null;
 $('review-form')?.addEventListener('input',()=>{reviewEdits++;});
 function updateReviewForm(order){
   if(reviewEdits!==savedReviewEdits)return;
+  // Paging the ledger must not silently rebase edits onto a newer refund.
+  reviewVersion=order.review_version;
   $('cogs-complete').checked=order.cogs_complete;
   $('fees-complete').checked=order.fees_complete;
   const taxIsCurrent=order.recorded_refund_total_minor===order.refunded_minor&&order.recorded_refund_tax_minor!=null;
@@ -147,7 +149,7 @@ function tag(){
 $('category').addEventListener('change',tag);campaign.oninput=reference.oninput=tag;tag();
 $('entry-form').onsubmit=async e=>{e.preventDefault();
 const taggedReference=tag();if(!$('entry-form').reportValidity())return;
-const amount=Math.round(Number($('amount').value)*100)*($('cost-credit').checked?-1:1);const body={action:'entry',order_id:orderId||null,category:$('category').value,basis:$('basis').value,amount_minor:amount,occurred_on:$('occurred').value,provider:$('provider').value,reference:taggedReference,note:$('note').value};const signature=JSON.stringify(body);if(requestSignature!==signature){requestSignature=signature;requestKey=crypto.randomUUID();}if(await mutation(e.submitter,{...body,request_key:requestKey})){$('amount').value='';$('note').value='';$('reference').value='';campaign.value='';tag();$('cost-credit').checked=false;}};$('review-form').onsubmit=e=>{e.preventDefault();mutation(e.submitter,{action:'review',order_id:orderId,cogs_complete:$('cogs-complete').checked,fees_complete:$('fees-complete').checked,refund_tax_minor:$('refund-tax').value===''?null:Math.round(Number($('refund-tax').value)*100)});};}
+const amount=Math.round(Number($('amount').value)*100)*($('cost-credit').checked?-1:1);const body={action:'entry',order_id:orderId||null,category:$('category').value,basis:$('basis').value,amount_minor:amount,occurred_on:$('occurred').value,provider:$('provider').value,reference:taggedReference,note:$('note').value};const signature=JSON.stringify(body);if(requestSignature!==signature){requestSignature=signature;requestKey=crypto.randomUUID();}if(await mutation(e.submitter,{...body,request_key:requestKey})){$('amount').value='';$('note').value='';$('reference').value='';campaign.value='';tag();$('cost-credit').checked=false;}};$('review-form').onsubmit=e=>{e.preventDefault();mutation(e.submitter,{action:'review',order_id:orderId,review_version:reviewVersion,cogs_complete:$('cogs-complete').checked,fees_complete:$('fees-complete').checked,refund_tax_minor:$('refund-tax').value===''?null:Math.round(Number($('refund-tax').value)*100)});};}
 else{
  autoFilters($('period-form'),{
    pending:message=>{loadVersion++;entryPager.pending(message);orderPager.pending(message);pendingReport(message);},

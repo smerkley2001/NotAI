@@ -358,6 +358,25 @@ try{const context=await browser.newContext({viewport:{width:390,height:844}});co
  await page.getByRole('link',{name:'View existing order'}).waitFor();
  assert.equal(terminalKey,lastKey);
  previousRepeat=null;
+ // Returning from a saved design should work just like buying again from order history.
+ const ordinaryUrl='http://127.0.0.1:4175/checkout.html?revision='+revision+'&variant='+largeVariant;
+ async function ordinaryVisit(status){
+   previousRepeat=status;
+   await page.goto('http://127.0.0.1:4175/orders.html');
+   await page.goto(ordinaryUrl);
+   await page.locator('#variant').waitFor();
+   assert.equal(await page.locator('#confirm-proof').isChecked(),false);
+   return page.evaluate(()=>history.state.checkoutAttempt.key);
+ }
+ assert.equal(await ordinaryVisit('offline'),terminalKey);
+ assert.equal(await ordinaryVisit({payment_status:'pending',fulfillment_status:'unfulfilled'}),terminalKey);
+ const newKey=await ordinaryVisit({payment_status:'paid',fulfillment_status:'unfulfilled'});
+ assert.equal(lookups.at(-1),'eq.'+terminalKey);
+ assert.notEqual(newKey,terminalKey);
+ await page.reload();await page.locator('#variant').waitFor();
+ assert.equal(await page.evaluate(()=>history.state.checkoutAttempt.key),newKey);
+ assert.equal(terminalKey,lastKey,'A new visit must not send a checkout request');
+ previousRepeat=null;
  const soldOut=r=>r.fulfill({json:{stock:{[largeVariant]:'unavailable',[variant]:'available'}}});
  await context.route('**/api/shirt-stock*',soldOut);
  await page.goto(repeatUrl);await page.locator('#variant').waitFor();

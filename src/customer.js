@@ -176,9 +176,9 @@ async function checkout(){const account=await member();if(!account){login(locati
  let attempt=history.state?.checkoutAttempt;
  if(attempt?.storageKey!==storageKey){
    try{attempt=JSON.parse(sessionStorage.getItem(storageKey));}catch{attempt=null;}
-   // A new visit from history may start another purchase. A refresh or Back
+   // A new visit to an ordinary checkout or reorder may start another purchase. A refresh or Back
    // always keeps the original attempt for that particular history entry.
-   if(reorder&&uuidPattern.test(attempt?.key||'')){
+   if(!params.get('gift')&&!replacement&&uuidPattern.test(attempt?.key||'')){
      try{
        const {data:previous,error}=await client.from('orders').select('payment_status,fulfillment_status')
          .eq('user_id',account.profile.id).eq('idempotency_key',attempt.key)

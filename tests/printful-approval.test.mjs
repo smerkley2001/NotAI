@@ -266,10 +266,25 @@ test('owner finances show the saved quote, distinguish missing and reconciled co
   const net=await report(id,20);
   assert.equal(net.cost_sources.cogs_actual,true);assert.deepEqual(net.entries,[]);
   assert.equal((await report(id)).orders[0].cogs_actual,0);
-  await query('select finance_review($1,true,true,null)',[id]);
+  const review=(version,tax=null)=>query('select finance_review($1,true,true,$2,$3)',[id,tax,version]);
+  await assert.rejects(review(first.orders[0].review_version),{code:'40001'});
+  const currentVersion=(await report(id)).orders[0].review_version;
+  await review(currentVersion);
+  await assert.rejects(review(currentVersion),{code:'40001'});
   const complete=(await report(id)).orders[0];
   assert.equal(complete.gross_profit,complete.net_revenue);
   assert.equal(complete.fees_complete,true);assert.equal(complete.fees_actual,0);
+  await pg.exec('set role service_role');
+  await query("update orders set payment_status='partially_refunded',refunded_minor=200 where id=$1",[id]);
+  await pg.exec('set role authenticated');
+  await assert.rejects(review(complete.review_version,0),{code:'40001'});
+  const refunded=(await report(id)).orders[0];
+  await review(refunded.review_version,0);
+  const checked=(await report(id)).orders[0];
+  await entry({basis:'actual',amount_minor:250});
+  await assert.rejects(review(checked.review_version,0),{code:'40001'});
+  assert.equal((await report(id)).orders[0].cogs_complete,false);
+  assert.equal((await query("select has_function_privilege('authenticated','public.finance_review(uuid,boolean,boolean,bigint)','execute') as allowed"))[0].allowed,false);
 });
 test('paid Printful orders require individual approval and recover without duplicate costs or shipments',async t=>{
   const {pg,store,query,seed}=await database();

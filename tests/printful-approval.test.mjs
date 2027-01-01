@@ -286,6 +286,42 @@ test('owner finances show the saved quote, distinguish missing and reconciled co
   assert.equal((await report(id)).orders[0].cogs_complete,false);
   assert.equal((await query("select has_function_privilege('authenticated','public.finance_review(uuid,boolean,boolean,bigint)','execute') as allowed"))[0].allowed,false);
 });
+test('an expired pre-checkpoint approval reconciles Printful without submitting or reusing approval',async t=>{
+  const {pg,store,query,seed}=await database();
+  t.after(()=>pg.close());
+  const pf=fakeProvider();
+  for(const [n,status] of [[1800,null],[1900,'draft'],[2000,'pending']]){
+    const id=await seed(n),q=await reviewPrintful(store,pf,id);
+    const row=async()=> (await query('select * from printful_submissions where order_id=$1',[id]))[0];
+    const {quote_hash}=await row();
+    const {data:claim,error}=await store.rpc('claim_reviewed_printful',{p_order:id,p_quote:q.quote_id,p_hash:quote_hash,p_owner:owner,p_loss:null});
+    assert.ifError(error);
+    const refresh=()=>refreshPrintful(store,pf,id,paid);
+    await assert.rejects(refresh(),/no submitted/);
+    await assert.rejects(query('select recover_printful_approval($1,$2,null)',[id,claim.lease]),/approval changed/);
+    await query("update printful_submissions set lease_until=now()-interval '1 second' where order_id=$1",[id]);
+    await assert.rejects(query('select recover_printful_approval($1,$2,null)',[id,uuid(750)]),/approval changed/);
+    const ext=externalId(id);
+    const remote={id:n,external_id:ext,store:0,status,updated:123,costs:usd('35.00'),shipments:[]};
+    pf.orders.set(ext,remote);
+    await assert.rejects(refresh(),/identity/);
+    assert.equal((await row()).state,'submitting');
+    if(status)remote.store=Number(pf.storeId);else pf.orders.delete(ext);
+    const before=pf.calls.length;
+    await refresh();
+    assert.deepEqual(pf.calls.slice(before),[['GET','/orders/@'+ext]]);
+    const recovered=await row();
+    assert.equal(recovered.state,status==='pending'?'submitted':'awaiting_approval');
+    assert.equal(recovered.lease_id,null);assert.equal(recovered.quote_id,null);
+    assert.equal(recovered.provider_id,status?n:null);
+    if(status!=='pending'){
+      await assert.rejects(approvePrintful(store,pf,id,owner,q.quote_id,paid),/expired/);
+      const fresh=await reviewPrintful(store,pf,id);
+      assert.notEqual(fresh.quote_id,q.quote_id);
+      await query("select claim_order_cancellation($1,$2,'Cancel after recovery',5598,$3)",[id,owner,uuid(n+5)]);
+    }
+  }
+});
 test('paid Printful orders require individual approval and recover without duplicate costs or shipments',async t=>{
   const {pg,store,query,seed}=await database();
   t.after(()=>pg.close());

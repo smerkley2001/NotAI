@@ -127,6 +127,10 @@ await context.route('**/api/fulfillment',async route=>{
    if(pending){pending=false;return route.fulfill({json:{pending:true,estimate_ticket:{id:'ticket'}}});}
    return route.fulfill({json:quote});
  }
+ if(b.action==='refresh_printful'&&queue.printful_submissions.interrupted){
+   queue.printful_submissions={state:'awaiting_approval',review_reason:'check_draft'};
+   return route.fulfill({json:{state:'awaiting_approval'}});
+ }
  if(b.action==='refresh_printful')return route.fulfill({json:{state:queue.printful_submissions.provider_status}});
  if(b.action==='review_printful_retry')return route.fulfill({json:{...quote,margin:{net:-325,fees:175,pretax:4000,reward:300},retry:true,provider_id:4321,quote_id:'retry-ticket'}});
  if(b.action==='approve_printful_retry'){
@@ -181,6 +185,15 @@ assert.equal(buyerRequests.length,0);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 assert.equal(await page.getByRole('button',{name:'Approve and send to Printful'}).count(),0);
 assert.equal(await page.getByRole('button',{name:'Record shipment'}).count(),0);
+queue.printful_submissions={state:'submitting',interrupted:false};
+await page.reload();await page.getByText('Submission in progress.').waitFor();
+assert.equal(await page.getByRole('button',{name:'Check interrupted submission'}).count(),0);
+queue.printful_submissions.interrupted=true;
+await page.reload();
+await page.getByRole('button',{name:'Check interrupted submission'}).press('Enter');
+await page.getByRole('button',{name:'Review for Printful'}).waitFor();
+assert.equal(deskActions.at(-1).action,'refresh_printful');
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await context.route('**/api/fulfillment?from=*',route=>route.fulfill({json:{orders:[queue,preparing],...requestView(1)}}));
 await page.clock.setFixedTime(new Date('2026-03-08T05:59:00Z'));
 await page.getByRole('button',{name:'Today',exact:true}).click();

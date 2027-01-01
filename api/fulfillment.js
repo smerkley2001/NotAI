@@ -10,7 +10,7 @@ import {db,respondError,noStore,validUuid,stripe} from '../lib/server.js';
 import {readPrintFiles,requireOrderPrintFiles,downloadPrintFile} from '../lib/order-print-files.js';
 import {printfulClient,issue} from '../lib/printful.js';
 import {trackPrintfulAttempt} from '../lib/printful-errors.js';
-import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,reviewPrintfulRetry,approvePrintful,approvePrintfulRetry,checkStripePayment,refreshPrintful} from '../lib/printful-orders.js';
+import {previewPrintFiles,previewGarments,readPrintfulCosts,reviewPrintful,reviewPrintfulRetry,approvePrintful,approvePrintfulRetry,checkStripePayment,refreshPrintful,interruptedApproval} from '../lib/printful-orders.js';
 export default async function handler(req,res){
   noStore(res);
   if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -79,7 +79,7 @@ export default async function handler(req,res){
       return res.status(200).json({errors:errors.data});
     }
     if(!req.query.order){
-      const fields='id,order_number,payment_status,fulfillment_status,created_at,checkout_requested_at,stripe_session_id,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason)';
+      const fields='id,order_number,payment_status,fulfillment_status,created_at,checkout_requested_at,stripe_session_id,shipments(id,carrier,tracking_number,tracking_url,shipped_at,delivered_at,returned_at),order_disputes(dispute_id,status,amount_minor,currency,evidence_due),order_cancellations(state,reason,refund_status),order_items(quantity,product_snapshot,occasion_name:personalization_snapshot->occasion->>name),order_print_jobs(state,attempts,updated_at),printful_submissions(state,provider_id,provider_status,approved_at,submitted_at,review_reason,lease_until)';
       // Support already-open versions of the desk that still send an order-number cursor.
       if(req.query.after){
         if(!/^[1-9]\d{0,15}$/.test(req.query.after))throw issue('Invalid order page.',400);
@@ -91,6 +91,10 @@ export default async function handler(req,res){
       }
       const page=await ownerOrderPage(store,req.query,fields,true);
       for(const row of page.orders){
+        if(row.printful_submissions){
+          row.printful_submissions.interrupted=interruptedApproval(row.printful_submissions);
+          delete row.printful_submissions.lease_until;
+        }
         row.interrupted_checkout=!!row.checkout_requested_at&&!row.stripe_session_id&&row.payment_status==='pending'&&row.fulfillment_status==='unfulfilled';
         delete row.stripe_session_id;delete row.checkout_requested_at;
       }

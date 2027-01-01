@@ -341,8 +341,9 @@ function packageControls(order,pkg,index){
   return block;
 }
 function refreshStatus(order){
-  return button('Refresh Printful status','secondary',async()=>{
+  return button(order.printful_submissions?.interrupted?'Check interrupted submission':'Refresh Printful status','secondary',async()=>{
     const result=await post(order,'refresh_printful');await load();
+    if(result.state==='awaiting_approval')return notify('Printful checked. Review the current estimate and artwork before sending.');
     notify(result.delivery_pending?'Shipment refreshed. Delivery tracking is temporarily unavailable.':'Printful status refreshed.');
   });
 }
@@ -413,6 +414,9 @@ function orderCard(order){
   if(order.order_cancellations)return card;
   if(order.interrupted_checkout)card.append(interruptedPayment(order));
   for(const [index,pkg] of (order.shipments||[]).entries())card.append(packageControls(order,pkg,index));
+  if(item?.interrupted){
+    card.append(el('p','Submission interrupted. Check Printful before approving or cancelling this order.'),refreshStatus(order));
+  }
   if(item?.provider_id&&order.fulfillment_status==='shipped')card.append(refreshStatus(order));
   if(order.payment_status!=='paid'||!openStages.includes(order.fulfillment_status)){
     if(item?.provider_status)card.append(el('p','Printful status · '+item.provider_status));
@@ -423,7 +427,7 @@ function orderCard(order){
   if(mapped&&ready)status=item?.provider_status?'Printful status · '+item.provider_status:item?.state==='submitting'?'Submission in progress.':'Awaiting your approval.';
   if(item?.state==='waiting_for_printful')status='Approved · waiting for Printful to finish checking files and cost.';
   if(item?.state==='awaiting_approval'&&item.review_reason)status=item.review_reason==='price_changed'?'Printful’s price changed. Review the new total.':'Review the current order and artwork before sending.';
-  card.append(el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
+  if(!item?.interrupted)card.append(el('p',status+(item?.provider_id?' · Printful order #'+item.provider_id:'')));
   if(item?.provider_status==='failed'){
     const note=el('p'),link=el('a','Open Printful order');
     link.href='https://www.printful.com/dashboard/default/orders?order_id='+encodeURIComponent(item.provider_id);

@@ -151,6 +151,23 @@ try{
   assert.ok(Math.abs(top-.37)<.002,'Gallery places proof below the collar');
   await s.context.close();
 
+  const switcher=await scenario();
+  const second='20000000-0000-4000-8000-000000000082';
+  await switcher.editor();
+  await switcher.page.locator('#l1').fill('First design in progress');
+  await switcher.page.locator('#shirt-size').selectOption('XL');
+  await switcher.editor('/index.html?design='+second);
+  await switcher.page.getByText('Saved version 1.',{exact:true}).waitFor();
+  assert.equal(await switcher.page.locator('#l1').inputValue(),'Saved words');
+  await switcher.page.locator('#l1').fill('Second design in progress');
+  for(const [id,words] of [[did,'First design in progress'],[second,'Second design in progress']]){
+    await switcher.editor('/index.html?design='+id);
+    await switcher.page.getByText(/Your unsaved idea is back/).waitFor();
+    assert.equal(await switcher.page.locator('#l1').inputValue(),words);
+    if(id===did)assert.equal(await switcher.page.locator('#shirt-size').inputValue(),'XL');
+  }
+  await switcher.context.close();
+
   const incomplete=await scenario({hasProfile:false});
   await incomplete.editor('/');
   await incomplete.page.locator('#l1').fill('My idea before my profile');

@@ -49,7 +49,18 @@ const history=document.getElementById('design-history');
 const revisionSelect=document.getElementById('revision-select');
 const proofLink=document.getElementById('proof-link');
 const sizeInput=document.getElementById('shirt-size');
-const draftKey=draftStorageKey(giftReturn);
+const draftKey=(id=current)=>draftStorageKey(giftReturn,account?.user.id,id);
+function readDraft(key){
+  try{
+    const saved=JSON.parse(tabRead(key));
+    if(!saved||typeof saved.name!=='string'||saved.name.length>120)return null;
+    if(saved.account_id&&saved.account_id!==account?.user.id)return null;
+    if(saved.design_id&&!saved.account_id)return null;
+    if(!saved.account_id&&draftOwner(giftReturn)&&draftOwner(giftReturn)!==account?.user.id)return null;
+    saved.design=validateDesign(saved.design);
+    return saved;
+  }catch{return null;}
+}
 let selectedOccasion=null;
 const originalRead=window.notaiDesigner.read;
 window.notaiDesigner.read=()=>({...originalRead(),...(selectedOccasion?{occasion:selectedOccasion}:{})});
@@ -326,7 +337,7 @@ function updateProofLink(){
 let reviewRequested=false;
 function rememberDraft(){
   try{
-    sessionStorage.setItem(draftKey,JSON.stringify({
+    sessionStorage.setItem(draftKey(),JSON.stringify({
       name:name.value,design:payload(),preferred_size:sizeInput.value,preferred_style:Number(styleInput.value),design_id:current,expected_revision:revision,
       account_id:account?.user.id||null,review:reviewRequested&&!giftReturn,surprise:isGift()
     }));
@@ -361,7 +372,7 @@ async function load(id,atVersion=editVersion,params=new URLSearchParams()){
     setChoice(source,params);
     apply(source);
     dirty=source.id!==r.data[0].id;
-    if(dirty)rememberDraft();else tabRemove(draftKey);
+    if(dirty&&!tabRead(draftKey()))rememberDraft();
   }else{
     dirty=true;
     rememberDraft();
@@ -431,7 +442,9 @@ async function saveCurrent(asCopy,draft){
   });
   if(result.error)throw result.error;
   if(!await sameAccount())return false;
+  const originalKey=draftKey();
   await load(result.data.design_id,atVersion);
+  if(originalKey!==draftKey()||!dirty)tabRemove(originalKey);
   if(!await sameAccount())return false;
   historyReplace(result.data.design_id);
   notify(dirty?`Version ${result.data.revision_number} saved. Your newer edits are still unsaved.`:
@@ -505,18 +518,16 @@ async function init(){
   }
   if(!writesEnabled)notify('This preview is for reviewing the pages. Changes are disabled.');
   const atVersion=editVersion;
-  let saved;
-  try{
-    saved=JSON.parse(tabRead(draftKey));
-    if(saved){
-      saved.design=validateDesign(saved.design);
-      if(typeof saved.name!=='string'||saved.name.length>120)throw new Error();
-    }
-  }catch{tabRemove(draftKey);saved=null;}
   account=await member();
-  const owner=saved?.account_id||(giftReturn&&draftOwner(giftReturn));
-  if(owner&&owner!==account?.user.id)saved=null;
+  if(!await sameAccount())return;
   const params=new URLSearchParams(location.search);
+  // The unscoped slot is also the guest sign-in handoff. Only consume it
+  // after restoring a matching design into this account's own storage.
+  const legacyKey=draftStorageKey(giftReturn);
+  const legacy=readDraft(legacyKey);
+  const requested=params.get('design');
+  const scoped=account&&readDraft(draftKey(requested));
+  const saved=(!requested&&legacy&&!legacy.account_id?legacy:scoped||legacy);
   const from=params.get('from'),token=params.get('token');
   if(['share','shirt'].includes(from)&&(shirtTokenPattern.test(token||'')||from==='shirt'&&shirtCodePattern.test(token||''))){
     const result=await client.rpc(from==='share'?'read_share':'read_shirt',{p_token:token});
@@ -540,7 +551,7 @@ async function init(){
     // Retain the original revision check if another tab saved in the meantime.
     if(id&&Number.isInteger(saved.expected_revision))revision=saved.expected_revision;
     dirty=true;
-    rememberDraft();
+    if(rememberDraft()&&saved===legacy&&draftKey()!==legacyKey)tabRemove(legacyKey);
     updateProofLink();
     notify('Your unsaved idea is back. Save it when you’re ready.');
     if(saved.review&&account?.profile)queueMicrotask(()=>document.getElementById('review-shirt').click());

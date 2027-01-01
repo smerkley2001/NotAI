@@ -17,7 +17,8 @@ function currentScan(userId){
      (scan.owner&&scan.owner!==userId))return null;
   return {token:scan.token,scanned_at:scan.scanned_at??scan.expires-lifetime};
 }
-export const draftStorageKey=gift=>'notai-unsaved-design'+(gift?':'+gift:'');
+export const draftStorageKey=(gift,accountId,designId)=>'notai-unsaved-design'+(gift?':'+gift:'')+
+  (accountId?':'+accountId+':'+(designId||'new'):'');
 const receiptKey=gift=>'notai-onboarding-draft'+(gift?':'+gift:'');
 export const draftOwner=gift=>read('sessionStorage',receiptKey(gift))?.owner;
 function guestIdea(userId,gift){

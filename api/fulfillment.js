@@ -61,6 +61,7 @@ export default async function handler(req,res){
       }
       if(!validUuid(b.request_key)||b.confirmed_handoff!==true)throw Object.assign(new Error('Confirm the actual shipment handoff first.'),{status:400});
       const result=await store.rpc('record_shipment',{p_order:b.order_id,p_carrier:b.carrier,p_tracking:b.tracking,p_key:b.request_key,p_delivered:false});
+      if(result.error?.code==='NA409')throw issue('This shipment was already saved with different details. Refresh the order and check the tracking before continuing.',409);
       if(result.error)throw Object.assign(new Error('Shipment could not be recorded. Verify the paid order and tracking details.'),{status:400});
       const [email]=await Promise.all([dispatchQuietly(store,b.order_id),tryCustomerEmails(store,b.order_id)]);
       return res.status(200).json({shipment_id:result.data,email});

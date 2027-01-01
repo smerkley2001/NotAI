@@ -118,6 +118,17 @@ test('cancellation holds production, cancels the supplier and refunds once with 
   const partial=await fixture();partial.refunds.push({id:'previous',amount:250,status:'succeeded',metadata:{}});
   assert.equal((await reviewCancellation(store,partial.payments,partial.id)).refund_minor,750);
   assert.equal((await partial.run()).state,'complete');assert.equal(partial.refunds[1].amount,750);
+  const manual=await fixture(),key=randomUUID();
+  const record=(carrier,tracking)=>query('select record_shipment($1,$2,$3,$4,false) as id',[manual.id,carrier,tracking,key]);
+  const [{id:shipment}]=await record('Carrier 1','A123');
+  await assert.rejects(record('Carrier 2','A123'),{code:'NA409'});
+  await assert.rejects(record('Carrier 1','B123'),{code:'NA409'});
+  await query("select confirm_package_delivery($1,$2,null,null,$3,'A123')",[manual.id,shipment,owner]);
+  assert.equal((await record(' Carrier 1 ',' A123 '))[0].id,shipment);
+  assert.deepEqual(await query(`select o.fulfillment_status,s.tracking_number,s.delivered_at is not null as delivered,
+    (select count(*) from order_events where order_id=o.id and event_type='shipment_recorded') as events
+    from orders o join shipments s on s.order_id=o.id where o.id=$1`,[manual.id]),
+    [{fulfillment_status:'delivered',tracking_number:'A123',delivered:true,events:1}]);
   const shipped=await fixture();
   await query("update orders set fulfillment_status='shipped' where id=$1",[shipped.id]);
   await assert.rejects(shipped.run(),/not shipped/);assert.equal(shipped.calls.length,0);

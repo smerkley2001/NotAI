@@ -121,6 +121,7 @@ try{
  await page.locator('#shirt-review').getByText('U.S. shipping included').waitFor();
  await page.locator('#continue-shirt').click();await page.waitForURL('**/signin.html?**');
  await page.getByRole('link',{name:'Create an account'}).waitFor();
+ assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex');
  const signup=await page.getByRole('link',{name:'Create an account'}).boundingBox();
  assert.ok(signup.y+signup.height<=690,'Registration visible before scrolling');
  const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('notai-unsaved-design')));
@@ -140,6 +141,20 @@ try{
  assert.match(await page.locator('#returns').innerText(),/before production begins/);
  assert.match(await page.locator('#returns').innerText(),/size you selected incorrectly/);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ for(const width of [320,1280]){
+   await page.setViewportSize({width,height:840});
+   await page.goto(origin+'/occasions.html');
+   await page.getByText('Everyday Originals').waitFor();
+   assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://www.notaijusti.com/occasions.html');
+   assert.equal(await page.getByRole('link',{name:'Create a gift invitation'}).getAttribute('href'),'/gifts.html');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
+ await page.getByRole('link',{name:'Design a surprise gift'}).press('Enter');
+ await page.waitForURL('**/?surprise=1');
+ await page.locator('#gift-intent').waitFor();
+ assert.ok(await page.locator('#gift-for-them').isChecked());
+ assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://www.notaijusti.com/');
+ assert.equal(await page.locator('meta[name=robots]').count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS: landing, opt-in attribution, scan demo, alternate garments, fit, image sharing and surprise gifts.');
 }finally{await browser.close();server.close();}

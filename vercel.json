@@ -28,6 +28,31 @@
       ]
     },
     {
+      "source": "/:path*",
+      "has": [{ "type": "query", "key": "design" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "query", "key": "draft" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "query", "key": "revision" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "query", "key": "gift" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "query", "key": "token" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
       "source": "/account.html",
       "headers": [
         {
@@ -284,6 +309,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
     {
       "source": "/s/:token",
       "destination": "/shirt.html"

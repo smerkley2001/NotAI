@@ -144,7 +144,8 @@ const entries=variants.slice(0,53).map((v,i)=>({id:v.id,category:'opex_software'
 let financeQueries=[];
 await context.route('**/api/finance**',r=>{
  const q=new URL(r.request().url()).searchParams;financeQueries.push(Object.fromEntries(q));
- const offset=Number(q.get('offset')||0),empty=q.get('from')==='2026-12-03';
+ // The default 30-day window can start on the same day as the two-day fixture.
+ const offset=Number(q.get('offset')||0),empty=q.get('from')==='2026-12-03'&&q.get('to')==='2026-12-04';
  return r.fulfill({json:{orders:empty?[]:allOrders.slice(offset,offset+25),entries:empty?[]:entries.slice(offset,offset+25),entry_count:empty?0:53,credit_liability:0,summary:{order_count:empty?0:61,net_revenue:100,refunds_excluding_tax:0,recorded_cogs:0,recorded_fees:0,gross_profit:null,gross_margin_percent:null,contribution:null,operating_expenses:0,after_expenses:null,net_customer_tax:0,missing_cogs:61,missing_fees:61,estimated_refunds:0}}});
 });
 await page.goto('http://127.0.0.1:4189/finances.html');
@@ -157,6 +158,7 @@ await page.getByText('Showing 26–50 of 61 orders.',{exact:true}).waitFor();
 await page.locator('#from').fill('2026-12-03');await page.locator('#to').fill('2026-12-04');
 await page.getByText('No orders match these filters.',{exact:true}).waitFor();
 await page.getByText('No entries match these filters.',{exact:true}).waitFor();
+assert.equal(financeQueries.at(-1).from,'2026-12-03');assert.equal(financeQueries.at(-1).to,'2026-12-04');
 assert.equal(financeQueries.at(-1).offset,'0');assert.equal(financeQueries.at(-1).page_size,'25');
 await page.getByRole('button',{name:'Reset filters'}).click();
 await page.getByText('Showing 1–25 of 53 entries.',{exact:true}).waitFor();

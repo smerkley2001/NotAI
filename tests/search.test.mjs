@@ -34,6 +34,17 @@ test('only public storefront pages receive canonicals and enter the sitemap',asy
   assert.match(searchMetadata('future-account.html',''),/noindex/);
 });
 
+test('personalized query links use the same all-path matcher as the storefront security headers',async()=>{
+  const {headers}=JSON.parse(await readFile('vercel.json','utf8'));
+  const allPaths=headers.find(rule=>rule.headers.some(h=>h.key==='X-Frame-Options')).source;
+  assert.equal(allPaths,'/(.*)');
+  for(const key of ['design','draft','revision','gift','token']){
+    const rule=headers.find(rule=>rule.has?.length===1&&rule.has[0].type==='query'&&rule.has[0].key===key);
+    assert.equal(rule?.source,allPaths,key);
+    assert.ok(rule.headers.some(h=>h.key==='X-Robots-Tag'&&h.value==='noindex'),key);
+  }
+});
+
 test('collections use their final public URLs and archived or invalid entries stay out',()=>{
   const row=(slug,status='published',starter={})=>({slug,status,starter});
   const xml=sitemapXml([row('soccer'),row('dog-lovers','archived'),row('teachers','draft'),
